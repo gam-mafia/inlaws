@@ -54,6 +54,7 @@ reference:
       - dirichlet
       - dirmult
       - logistic_normal
+      - multinomial
   - title: Model diagnostics
     contents:
       - family_diagnostics

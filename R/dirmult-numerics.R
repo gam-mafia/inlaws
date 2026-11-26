@@ -1,11 +1,6 @@
 .dirmult_prob <- function(eta) {
-  z <- cbind(0, eta[, -ncol(eta), drop = FALSE])
-  maximum <- cbind(seq_len(nrow(z)), max.col(z, ties.method = "first"))
-  z <- z - z[maximum]
-  mass <- exp(z)
-  mass[maximum] <- 0
-  lp <- z - log1p(rowSums(mass))
-  list(p = exp(lp), lp = lp, logphi = eta[, ncol(eta)])
+  pr <- .multinomial_prob(eta[, -ncol(eta), drop = FALSE])
+  list(p = pr$p, lp = pr$logp, logphi = eta[, ncol(eta)])
 }
 
 # EFS only needs i2. The fourth-order array has C^4 entries, so cache each
@@ -33,32 +28,6 @@
   tri
 }
 
-# Derivatives of a common log shape of order 3 or 4 are the negatives of
-# joint categorical cumulants. Grouping by index multiplicity preserves
-# factors of 1 - p when probabilities approach one.
-.dirmult_logshape <- function(index, p, complement) {
-  if (any(index > ncol(p))) return(numeric(nrow(p)))
-  distinct <- unique(index)
-  multiplicity <- tabulate(match(index, distinct))
-  distinct <- distinct[order(multiplicity, decreasing = TRUE)]
-  a <- p[, distinct[1L]]
-  q <- complement[, distinct[1L]]
-  if (length(index) == 3L)
-    return(switch(length(distinct),
-      -a * q * (q - a),
-      a * p[, distinct[2L]] * (q - a),
-      -2 * a * p[, distinct[2L]] * p[, distinct[3L]]))
-  switch(length(distinct),
-    -a * q * (1 - 6 * a * q),
-    {
-      b <- p[, distinct[2L]]
-      if (max(multiplicity) == 3L) a * b * (1 - 6 * a * q)
-      else a * b * ((q - a) * (1 - 2 * b) + 2 * a * b)
-    },
-    -2 * a * p[, distinct[2L]] * p[, distinct[3L]] * (1 - 3 * a),
-    6 * a * p[, distinct[2L]] * p[, distinct[3L]] * p[, distinct[4L]])
-}
-
 .dirmult_higher <- function(a, a0, sa, sd, d2j, logshape2, p, complement, order) {
   n <- nrow(p); C <- ncol(p) + 1L
   # J holds the first derivatives of all log shapes for each predictor.
@@ -75,7 +44,7 @@
     col <- col + 1L
     l3[, col] <- rowSums(d3 * J[[i]] * J[[j]] * J[[k]]) +
       logshape2[, i, j] * d2j[, k] + logshape2[, i, k] * d2j[, j] +
-      logshape2[, j, k] * d2j[, i] + sa * .dirmult_logshape(c(i, j, k), p, complement)
+      logshape2[, j, k] * d2j[, i] + sa * .inlaws_log_softmax_deriv(c(i, j, k), p, complement)
   }
   l3[, col] <- l3[, col] - a0$D3
   if (order == 3L) return(list(l3 = l3))
@@ -97,11 +66,11 @@
       hij * d3jj[, k, l] + hik * d3jj[, j, l] + hil * d3jj[, j, k] +
       hjk * d3jj[, i, l] + hjl * d3jj[, i, k] + hkl * d3jj[, i, j] +
       (hij * hkl + hik * hjl + hil * hjk) * sd +
-      .dirmult_logshape(c(i, j, k), p, complement) * d2j[, l] +
-      .dirmult_logshape(c(i, j, l), p, complement) * d2j[, k] +
-      .dirmult_logshape(c(i, k, l), p, complement) * d2j[, j] +
-      .dirmult_logshape(c(j, k, l), p, complement) * d2j[, i] +
-      sa * .dirmult_logshape(c(i, j, k, l), p, complement)
+      .inlaws_log_softmax_deriv(c(i, j, k), p, complement) * d2j[, l] +
+      .inlaws_log_softmax_deriv(c(i, j, l), p, complement) * d2j[, k] +
+      .inlaws_log_softmax_deriv(c(i, k, l), p, complement) * d2j[, j] +
+      .inlaws_log_softmax_deriv(c(j, k, l), p, complement) * d2j[, i] +
+      sa * .inlaws_log_softmax_deriv(c(i, j, k, l), p, complement)
   }
   l4[, col] <- l4[, col] - a0$D4
   list(l3 = l3, l4 = l4)

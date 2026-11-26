@@ -2,6 +2,10 @@
 
 ## New features
 
+* Added `multinomial()` to model counts by category, with one formula for each
+  category after the first. `gam()` supports REML, NCV and QNCV.
+  `gratia::appraise()` simulates counts at the observed totals for each group.
+
 * Added `dirichlet_multinomial()` as an alias for `dirmult()`.
 
 * Added `hurdle_gamma()` and `hurdle_lognormal()` for responses with a
