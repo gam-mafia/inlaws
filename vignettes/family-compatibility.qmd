@@ -44,6 +44,7 @@ The checks use free smoothing parameters and verify the criterion that actually 
 | `pig()` | Extended | Tested / Tested | Tested / Checked | Tested / Tested / Tested | Tested / Tested |
 | `pigls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `scatlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `von_mises()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `weibull()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
 | `weibulls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `zanb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |

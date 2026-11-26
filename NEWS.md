@@ -2,6 +2,12 @@
 
 ## New features
 
+* Added `von_mises()` for directions, times of day and other circular data in
+  `gam()`. It models the mean direction and how closely observations cluster
+  around it. Use `period` to fit angles in degrees or times in decimal hours.
+  Supports tan-half and identity links for direction, REML, NCV and QNCV,
+  and gratia diagnostics with simulation and probability functions for angles.
+
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center

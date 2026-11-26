@@ -5,8 +5,8 @@ Authors@R: person("Gavin", "Simpson", email = "ucfagls@gmail.com",
     role = c("aut", "cre"))
 Description: Additional response distribution families for generalized additive
     models fitted with 'mgcv'. Includes censored, count, ordinal, compositional,
-    and extreme-value families, their distribution callbacks, and mathematical
-    validation notes.
+    circular, and extreme-value families, their distribution callbacks, and
+    mathematical validation notes.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends:

@@ -51,6 +51,9 @@ reference:
       - dirichlet
       - dirmult
       - logistic_normal
+  - title: Circular families
+    contents:
+      - von_mises
   - title: Model diagnostics
     contents:
       - family_diagnostics
