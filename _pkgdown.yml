@@ -28,6 +28,9 @@ reference:
       - log_logisticls
       - weibull
       - weibulls
+  - title: Continuous hurdle families
+    contents:
+      - hurdle_gamma
   - title: Censored and extreme-value families
     contents:
       - cgamma

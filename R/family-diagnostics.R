@@ -11,6 +11,8 @@
 #'
 #' @details Count families supply CDF left limits, including at zero and between
 #'   integers. Mixture and ordered-beta moments describe the complete response.
+#'   Continuous hurdle families include the probability jump at zero. Their
+#'   moments and simulations combine the zero and positive components.
 #'   Cumulative-link probability functions use the latent predictor `eta` and
 #'   its moments describe numeric category values. Blended GEV, GPD,
 #'   generalized gamma and log-logistic families report whether moments exist.

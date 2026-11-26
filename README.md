@@ -48,6 +48,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Ordered beta | `ordbeta()` |
 | Configurable zero/one inflated beta | `zoibetals()` |
 | Zero-inflated / hurdle negative binomial | `zinb()`, `zanb()` |
+| Hurdle gamma and lognormal | `hurdle_gamma()`, `hurdle_lognormal()` |
 | Generalized Pareto | `gpdlss()` |
 | Extended generalized Pareto | `egpdlss()` |
 | Blended GEV location, spread and shape | `bgevlss()` |
@@ -97,6 +98,17 @@ upstream missing-row preprocessing defect can corrupt explicit neighbourhoods;
 affected requests error with instructions to clean rows and rebuild `nei`. See
 `?scatlss`, the compatibility vignette, and `inst/examples/scatlss.R` for
 covariate-dependent tail weight and limitations.
+
+`hurdle_gamma()` and `hurdle_lognormal()` model genuine zeros and positive
+continuous responses. In `gam()`, use `list(y ~ s(x), ~ s(z), ~ s(w))` to
+model the arithmetic mean of the positive responses with a log link,
+dispersion with a log link, and the probability of zero with a logit link,
+in that order. Gamma dispersion `phi` is the reciprocal of the shape.
+Lognormal dispersion `sigma` is the standard deviation on the log scale.
+Response predictions give `mu`, `phi` or `sigma`, `p0`, and the overall mean
+`(1 - p0) * mu`. Both families support REML, NCV, and QNCV in `gam()`.
+For measurements censored at a detection limit, use `cgammals()` or
+`clognormalls()`.
 
 The package contains families and their distribution callbacks, without general
 simulation or quantile wrappers for fitted models. Callback parameter scales and

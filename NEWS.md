@@ -4,6 +4,13 @@
 
 * Added `dirichlet_multinomial()` as an alias for `dirmult()`.
 
+* Added `hurdle_gamma()` and `hurdle_lognormal()` for responses with a
+  point mass at zero and a positive continuous component. Both model
+  the positive-part arithmetic mean, dispersion, and zero probability
+  with separate predictors. Both support REML with Newton and BFGS and
+  NCV/QNCV with BFGS in `gam()`. They supply predictions for the complete
+  response mean, distribution callbacks, and native gratia diagnostics.
+
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center

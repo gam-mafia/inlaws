@@ -35,6 +35,8 @@ The checks use free smoothing parameters and verify the criterion that actually 
 | `gen_gammalss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gpdlss()` | General | Tested / — | Tested¹ / Tested | — / — / — | — / — |
 | `gpoisson()` | Extended | Tested / Tested | Tested² ³ / Tested² ³ | Tested / Tested / Tested | Tested / Tested |
+| `hurdle_gamma()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `hurdle_lognormal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hyper_poissonls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `log_logistic()` | Extended | Tested / Tested | Tested / Checked | Tested / Tested / Tested | Tested / Tested |
 | `log_logisticls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
@@ -131,10 +133,14 @@ and the criterion, including the QNCV flag.
   grouped neighbourhoods; QNCV and shared coefficients are unsupported.
   Response columns are `mu`, `phi`, with variance `mu * (1 - mu) / (1 + phi)`.
   Tests are in `tests/betals.R` and `tests/betals-derivatives.R`.
-- **General families:** mgcv fits these families with `gam()`. An ML
-  request falls back to REML. Requests for GCV, GACV, Pearson
-  likelihood criteria, or fREML also fall back to REML for the families
-  above. Check the criterion in `fit$method`.
+- **General families** use `gam()`. An ML request generally falls back
+  to REML. Requests for GCV, GACV, Pearson likelihood criteria, or fREML
+  can also fall back to REML. Check the criterion in `fit$method`.
+- **Continuous hurdle families** `hurdle_gamma()` and `hurdle_lognormal()`
+  accept REML with Newton or BFGS and NCV/QNCV with BFGS. The three
+  predictors describe the arithmetic mean and dispersion of the positive
+  component and the probability of zero. Regression tests for both
+  families are in `tests/hurdle-positive.R`.
 - **Dirichlet-multinomial counts:** `dirmult()` supports REML with Newton, BFGS
   and EFS, and NCV/QNCV with BFGS. Neighbourhoods delete complete count
   vectors. The tests cover grouped deletions, offsets, case weights and
@@ -376,14 +382,15 @@ family's help for response encoding, links, parameter constraints, and
 prediction semantics; a **Yes** here is not a guarantee of convergence for
 every dataset.
 
-The evidence for each row is in the correspondingly named test file (for
-example, `tests/cgamma.R`); ordinal tests are in `tests/cumulative-link.R`,
-zero-inflated and hurdle tests in `tests/zinb-models.R` and `tests/zinb-ncv.R`,
-Poisson inverse Gaussian checks in `tests/pig-models.R`, `tests/pigls-models.R`
-and `tests/pigls-ncv.R`,
-and additional NCV checks in `tests/clognormal-ncv.R` and
-`tests/betabinomial-smoothing.R`. Update this table when adding fitting routes
-or extending their validation.
+The evidence for each row is in the correspondingly named test file
+(for example, `tests/cgamma.R`). Ordinal tests are in `tests/cumulative-link.R`.
+The continuous hurdle tests are in `tests/hurdle-positive.R`, and the
+negative-binomial hurdle and zero-inflation tests are in `tests/zinb-models.R`
+and `tests/zinb-ncv.R`. Poisson inverse Gaussian checks are in
+`tests/pig-models.R`, `tests/pigls-models.R`, and `tests/pigls-ncv.R`.
+Additional NCV checks are in `tests/clognormal-ncv.R` and
+`tests/betabinomial-smoothing.R`. Update this table when adding fitting
+routes or extending their validation.
 
 The four extended-family rows above are additionally covered by
 `tests/extended-family-routes.R` and `tests/extended-family-ncv.R`, including
