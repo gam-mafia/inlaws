@@ -22,6 +22,13 @@
 #'   Its CDF and quantiles enumerate the relevant count support; very large trial
 #'   totals can make these calculations expensive.
 #'
+#'   For [beta_nb()], a response residual is the observed count minus the
+#'   expected count. A Pearson check in gratia requires finite variance for every
+#'   fitted observation (`shape > 1`). Use
+#'   `gratia::appraise(fit, type = "quantile")` to check the fit even when
+#'   variance is infinite. Probability and simulation checks also work
+#'   in that case.
+#'
 #'   Dirichlet and Dirichlet-multinomial diagnostics provide a matrix of marginal
 #'   response moments and CDFs, and simulate response columns jointly. They do
 #'   not supply a joint inverse CDF. Componentwise Pearson residuals use marginal
@@ -58,6 +65,8 @@ NULL
   factory <- function(mu, wt, scale, y, eta) {
     if (kind == "hyper_poissonls")
       return(.hp_diagnostics(family, mu, wt, scale, y, eta))
+    if (kind == "beta_nb")
+      return(.beta_nb_diagnostics(family, mu, wt, scale))
     out <- list()
     count <- kind %in% c("nbls", "cmp", "cmpls", "gpoisson", "pig", "pigls", "mixture")
     censored <- kind %in% c("cgamma", "cgammals", "clognormal", "clognormalls", "cgen_gammalss")

@@ -2,6 +2,13 @@
 
 ## New features
 
+* Added `beta_nb()` for counts that can take very large values. It models
+  the expected count, size and tail shape on the log scale in `gam()`, using
+  Stan's beta-negative binomial distribution. It supports REML, NCV and QNCV
+  for choosing smoothness, with analytic likelihood derivatives through
+  fourth order. Includes model checks in gratia and functions for simulation,
+  probabilities and quantiles.
+
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center
