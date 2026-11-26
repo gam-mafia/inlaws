@@ -2,6 +2,10 @@
 
 ## New features
 
+* Added `multinomial()` to model counts by category, with one formula for each
+  category after the first. `gam()` supports REML, NCV and QNCV.
+  `gratia::appraise()` simulates counts at the observed totals for each group.
+
 * Added `mvt()` to fit several continuous responses together with a
   Student-t distribution. Each response column has its own centre and scale
   predictors, and the columns share one degrees-of-freedom predictor. The
