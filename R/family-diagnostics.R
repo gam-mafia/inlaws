@@ -18,11 +18,12 @@
 #'   generalized gamma and log-logistic families report whether moments exist.
 #'   Probability diagnostics remain available when a required moment is undefined.
 #'
-#'   Beta-binomial diagnostics describe success counts and require the fitted
-#'   family's trial totals or a two-column success/failure response in `y`.
-#'   Totals are recorded after fitting subsets and missing rows are removed.
-#'   Its CDF and quantiles enumerate the relevant count support; very large trial
-#'   totals can make these calculations expensive.
+#'   For [betabinomial()] and [zibeta_binomial()], model checks use the number
+#'   of successes. The trial totals come from the rows used to fit the model or
+#'   from a two-column response in `y` that gives successes and failures. For
+#'   `zibeta_binomial()`, the chance of observing zero includes zeros from both
+#'   parts of the model. The cumulative probability just below zero is zero.
+#'   CDF and quantile calculations can be slow for groups with many trials.
 #'
 #'   For [beta_nb()], a response residual is the observed count minus the
 #'   expected count. A Pearson check in gratia requires finite variance for every

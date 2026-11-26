@@ -101,27 +101,33 @@ betabinomial <- function(link = list("logit", "log")) {
   .inlaws_ncv_family(.inlaws_diagnostic_family(family, "betabinomial"))
 }
 
-.bb_preinitialize <- function(G) {
+.bb_grouped_response <- function(G, name) {
   y <- G$y; wt <- G$w
   nr <- NROW(y)
   if (is.null(wt)) wt <- rep.int(1, nr)
   if (any(!is.finite(wt) | wt < 0))
-    stop("betabinomial requires finite nonnegative weights")
+    stop(name, " requires finite nonnegative weights", call. = FALSE)
   integerish <- function(z) all(is.finite(z) & z >= 0 &
     abs(z - round(z)) <= pmin(1e-7, 64 * .Machine$double.eps * pmax(1, abs(z))))
   if (is.matrix(y)) {
     if (ncol(y) != 2L || !integerish(y))
-      stop("betabinomial requires two columns of nonnegative integer counts")
+      stop(name, " requires two columns of nonnegative integer counts", call. = FALSE)
     y <- round(y)
     m <- rowSums(y); y <- y[, 1L]
   } else {
     if (any(!is.finite(y) | y < 0 | y > 1) || !integerish(wt) ||
         !integerish(y * wt))
-      stop("betabinomial proportions require integer trial totals and implied successes")
+      stop(name, " proportions require integer trial totals and implied successes", call. = FALSE)
     m <- round(wt); y <- round(y * wt); wt <- rep.int(1, nr)
   }
   if (any(!is.finite(m) | m > 2^53))
-    stop("betabinomial trial totals must be finite and at most 2^53")
+    stop(name, " trial totals must be finite and at most 2^53", call. = FALSE)
+  list(y = y, trials = m, weights = wt)
+}
+
+.bb_preinitialize <- function(G) {
+  response <- .bb_grouped_response(G, "betabinomial")
+  y <- response$y; m <- response$trials; wt <- response$weights
   keep <- wt > 0 & m > 0
   if (!any(wt > 0 & m >= 2))
     stop("betabinomial precision requires positive-weight rows with at least two trials")

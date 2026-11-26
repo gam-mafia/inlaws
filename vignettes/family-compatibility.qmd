@@ -51,6 +51,7 @@ The checks use free smoothing parameters and verify the criterion that actually 
 | `weibull()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
 | `weibulls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `zanb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `zibeta_binomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `zinb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `zoibetals()` | General | Tested (EFS) / — | — / — | — / — / — | — / — |
 
@@ -161,7 +162,8 @@ and the criterion, including the QNCV flag.
   `nbls()`, `zinb()`, and `zanb()` also have tested EFS routes. NCV for
   `zinb()` and `zanb()` uses BFGS, not EFS.
 - **NCV and QNCV:** NCV uses approximate neighbourhood deletions.
-  `betabinomial()` deletes entire rows of aggregated binomial counts.
+  For `betabinomial()` and `zibeta_binomial()`, NCV leaves out all the trials
+  in a row together.
   The general-family scores and gradients align offsets with prediction
   rows. Discrete `bam()` NCV uses the working linear model, so its
   optimum can differ from `gam()` NCV.
@@ -328,7 +330,7 @@ scores/offsets and unpenalized jackknife covariance.
 
 `betabinomial()`, `betals()`, `cgammals()`, `clognormalls()`, `cmpls()`,
 `pigls()`, `log_logisticls()`, `gen_gammalss()`, `cgen_gammalss()`, `scatlss()`,
-`egpdlss()`, `zinb()`, `zanb()`, `weibulls()`, `bgevlss()`, `gpdlss()`,
+`egpdlss()`, `zibeta_binomial()`, `zinb()`, `zanb()`, `weibulls()`, `bgevlss()`, `gpdlss()`,
 `dirichlet()`, `nbls()`, and `hyper_poissonls()` install a shared
 check in the `gam()` general-family `presetup` hook.
 It rejects inconsistent adjusted neighbourhoods before upstream validation
