@@ -35,6 +35,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Generalized gamma mean, scale and shape | `gen_gammalss()` |
 | Student-t location, scale and degrees of freedom | `scatlss()` |
 | Several continuous responses (multivariate Student-t) | `mvt()` |
+| Circular data such as wind direction or time of day | `von_mises()` |
 | Censored generalized gamma | `cgen_gammalss()` |
 | Censored log-normal | `clognormal()`, `clognormalls()` |
 | Conway-Maxwell-Poisson | `cmp()`, `cmpls()` |

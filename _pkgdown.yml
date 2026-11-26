@@ -58,6 +58,9 @@ reference:
       - dirmult
       - logistic_normal
       - multinomial
+  - title: Circular families
+    contents:
+      - von_mises
   - title: Model diagnostics
     contents:
       - family_diagnostics
