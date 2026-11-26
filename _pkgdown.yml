@@ -42,6 +42,7 @@ reference:
     contents:
       - cumulative_link
       - betals
+      - extended_beta
       - ordbeta
       - zoibetals
       - predict_zoibetals

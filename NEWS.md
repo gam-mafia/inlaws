@@ -2,6 +2,12 @@
 
 ## New features
 
+* Added `extended_beta()` for responses on a continuous scale from zero to one,
+  including exact zeros and ones. Separate formulae model the mean and precision
+  of an underlying beta distribution and how far it extends past each end of
+  the response range. Supports REML, NCV and QNCV in `gam()`, response predictions,
+  simulation and randomised quantile residuals with gratia.
+
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center
