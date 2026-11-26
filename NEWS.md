@@ -2,6 +2,11 @@
 
 ## New features
 
+* Added `zibeta_binomial()` for counts of successes in groups of trials. It
+  models the chance of success, how much that chance varies between similar
+  groups, and the chance that a group can only produce zeros. Fits support
+  REML, NCV and QNCV in `gam()` and model checks in gratia.
+
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center

@@ -17,6 +17,7 @@ reference:
       - pig
       - pigls
       - nbls
+      - zibeta_binomial
       - zinb
   - title: Real-valued continuous families
     contents:
