@@ -2,6 +2,13 @@
 
 ## New features
 
+* Added `mvt()` to fit several continuous responses together with a
+  Student-t distribution. Each response column has its own centre and scale
+  predictors, and the columns share one degrees-of-freedom predictor. The
+  family estimates a residual correlation matrix and supports REML, NCV and
+  QNCV in `gam()`, joint simulation and gratia diagnostics for each response
+  column.
+
 * Added `beta_nb()` for counts that can take very large values. It models
   the expected count, size and tail shape on the log scale in `gam()`, using
   Stan's beta-negative binomial distribution. It supports REML, NCV and QNCV
