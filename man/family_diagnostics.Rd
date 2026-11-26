@@ -29,6 +29,13 @@ Totals are recorded after fitting subsets and missing rows are removed.
 Its CDF and quantiles enumerate the relevant count support; very large trial
 totals can make these calculations expensive.
 
+For \code{\link[=beta_nb]{beta_nb()}}, a response residual is the observed count minus the
+expected count. A Pearson check in gratia requires finite variance for every
+fitted observation (\code{shape > 1}). Use
+\code{gratia::appraise(fit, type = "quantile")} to check the fit even when
+variance is infinite. Probability and simulation checks also work
+in that case.
+
 Dirichlet and Dirichlet-multinomial diagnostics provide a matrix of marginal
 response moments and CDFs, and simulate response columns jointly. They do
 not supply a joint inverse CDF. Componentwise Pearson residuals use marginal

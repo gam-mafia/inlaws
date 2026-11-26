@@ -18,6 +18,7 @@ The checks use free smoothing parameters and verify the criterion that actually 
 
 | Family | Class | `gam()` REML / ML | `gam()` NCV / QNCV | Ordinary `bam()` REML / ML / fREML | Discrete `bam()` fREML / NCV |
 |:--|:--|:--|:--|:--|:--|
+| `beta_nb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `betabinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `betals()` | General | Tested / — | Tested / — | — / — / — | — / — |
 | `bgevlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |

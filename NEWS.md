@@ -2,6 +2,13 @@
 
 ## New features
 
+* Added `beta_nb()` for counts that can take very large values. It models
+  the expected count, size and tail shape on the log scale in `gam()`, using
+  Stan's beta-negative binomial distribution. It supports REML, NCV and QNCV
+  for choosing smoothness, with analytic likelihood derivatives through
+  fourth order. Includes model checks in gratia and functions for simulation,
+  probabilities and quantiles.
+
 * Added `dirichlet_multinomial()` as an alias for `dirmult()`.
 
 * Added `hurdle_gamma()` and `hurdle_lognormal()` for responses with a

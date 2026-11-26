@@ -9,6 +9,7 @@ home:
 reference:
   - title: Count families
     contents:
+      - beta_nb
       - betabinomial
       - cmp
       - cmpls
