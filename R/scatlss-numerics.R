@@ -1,3 +1,8 @@
+# Log-Gamma ratio for the univariate Student-t normalizer, expanded
+# in inverse degrees of freedom through its fifteenth power.
+.student_t_normalizer_coefficients <- c(-.5 * log(2 * pi), -1/4, 0, 1/24, 0,
+  -1/20, 0, 17/112, 0, -31/36, 0, 691/88, 0, -5461/52, 0, 929569/480)
+
 # Student-t log density as analytic Taylor coefficients. The existing jet
 # algebra is distribution-independent and stores only convolution tables.
 .scatlss_eval <- function(y, eta, order = 0L, min.df = 3) {
@@ -29,9 +34,8 @@
   if (any(asym)) {
     # log Gamma((nu+1)/2) - log Gamma(nu/2) - log(pi*nu)/2.
     # Stirling's ratio series through nu^-15 retains finite-df information.
-    coefficients <- c(-.5*log(2*pi), -1/4, 0, 1/24, 0, -1/20, 0,
-      17/112, 0, -31/36, 0, 691/88, 0, -5461/52, 0, 929569/480)
-    normalizer[asym, ] <- j$polynomial(h[asym, , drop = FALSE], coefficients)
+    normalizer[asym, ] <- j$polynomial(h[asym, , drop = FALSE],
+      .student_t_normalizer_coefficients)
   }
   if (any(!asym)) {
     df <- j$inverse(h[!asym, , drop = FALSE])

@@ -65,10 +65,16 @@
 
 .logistic_normal_derivatives <- function(z, jacobian, eta, wt, tri,
                                          order = 0L) {
-  n <- nrow(z)
-  m <- ncol(z)
+  .inlaws_chol_derivatives(z, eta, wt, tri, order, jacobian = jacobian)
+}
+
+.inlaws_chol_derivatives <- function(y, eta, wt, tri, order, jacobian = NULL,
+                                    shape = integer(0), radial = NULL) {
+  n <- nrow(y)
+  m <- ncol(y)
   q <- ncol(eta)
-  if (is.null(wt)) wt <- rep.int(1, n)
+  wt <- if (is.null(wt)) rep.int(1, n) else rep_len(wt, n)
+  if (is.null(jacobian)) jacobian <- numeric(n)
   active <- which(wt > 0)
   n2 <- q * (q + 1) / 2
   n3 <- n2 * (q + 2) / 3
@@ -84,17 +90,19 @@
 
   lower_rows <- rep(seq_len(m), seq_len(m) - 1L)
   lower_cols <- sequence(seq_len(m) - 1L)
-  predictors <- list(row = c(seq_len(m), seq_len(m), lower_rows),
-    col = c(integer(2L * m), lower_cols),
-    kind = rep.int(1:3, c(m, m, length(lower_rows))))
+  extra <- length(shape)
+  predictors <- list(row = c(seq_len(m), seq_len(m), integer(extra), lower_rows),
+    col = c(integer(2L * m + extra), lower_cols),
+    kind = rep.int(c(1L, 2L, 0L, 3L), c(m, m, extra, length(lower_rows))))
   # The result itself has packed derivatives per observation. Batch the
   # triangular solve for second derivatives to bound additional storage.
   batch_size <- if (order >= 3L) max(1L, floor(2^20 / (m * n2))) else
     length(active)
   for (first in seq.int(1L, length(active), by = batch_size)) {
     rows <- active[first:min(length(active), first + batch_size - 1L)]
-    batch <- .logistic_normal_batch(z[rows, , drop = FALSE], jacobian[rows],
-      eta[rows, , drop = FALSE], wt[rows], predictors, tri, order, n2, n3)
+    batch <- .inlaws_chol_batch(y[rows, , drop = FALSE], jacobian[rows],
+      eta[rows, , drop = FALSE], wt[rows], predictors, tri, order, n2, n3,
+      shape, radial)
     if (is.null(batch)) {
       out$l0[rows] <- -Inf
       return(list(l = -Inf, l0 = out$l0))
@@ -108,15 +116,16 @@
   out
 }
 
-.logistic_normal_batch <- function(z, jacobian, eta, wt, predictors, tri,
-                                   order, n2, n3) {
-  n <- nrow(z)
-  m <- ncol(z)
+.inlaws_chol_batch <- function(y, jacobian, eta, wt, predictors, tri,
+                               order, n2, n3, shape, radial) {
+  n <- nrow(y)
+  m <- ncol(y)
   q <- ncol(eta)
   means <- seq_len(m)
   log_sd <- eta[, m + means, drop = FALSE]
-  cor_cols <- lapply(means, function(i) 2L * m + (i - 1L) * (i - 2L) / 2 +
-    seq_len(i - 1L))
+  cor_begin <- 2L * m + length(shape)
+  cor_cols <- lapply(means, function(i) cor_begin +
+    (i - 1L) * (i - 2L) / 2 + seq_len(i - 1L))
   log_norm <- matrix(0, n, m)
   normalized <- matrix(0, n, q)
   if (m > 1L) for (i in 2L:m) {
@@ -136,10 +145,14 @@
     rhs
   }
   scale_residual <- exp(log_norm - log_sd)
-  rhs <- (z - eta[, means, drop = FALSE]) * scale_residual
+  rhs <- (y - eta[, means, drop = FALSE]) * scale_residual
   white <- forward(rhs)
-  out <- list(l0 = wt * (jacobian - m / 2 * log(2 * pi) +
-    rowSums(log_norm - log_sd) - rowSums(white^2) / 2))
+  distance <- rowSums(white^2) / 2
+  if (any(!is.finite(distance))) return(NULL)
+  has_shape <- length(shape) > 0L
+  distribution <- if (has_shape) radial(distance, eta[, shape], order) else
+    list(l = -m / 2 * log(2 * pi) - distance, r = -1, rr = 0, rrr = 0)
+  out <- list(l0 = wt * (jacobian + rowSums(log_norm - log_sd) + distribution$l))
   if (any(!is.finite(out$l0))) return(NULL)
   if (!order) return(out)
 
@@ -211,36 +224,71 @@
     b
   }
   dot <- function(a, b) rowSums(a * b)
+  geometry <- setdiff(seq_len(q), shape)
   first <- vector("list", q)
+  distance1 <- matrix(0, n, q)
   out$l1 <- matrix(0, n, q)
-  for (a in seq_len(q)) {
+  for (a in geometry) {
     b <- change_rhs(a, list(white))
     first[[a]] <- forward(b)
-    out$l1[, a] <- wt * (logdet_derivative(a) - dot(adjoint, b))
+    distance1[, a] <- dot(adjoint, b)
+    out$l1[, a] <- wt * (logdet_derivative(a) + distribution$r * distance1[, a])
   }
+  if (has_shape) out$l1[, shape] <- wt * distribution$v
   if (order >= 2L) {
-    if (order >= 3L) second <- vector("list", n2)
+    if (order >= 3L) {
+      second <- vector("list", n2)
+      if (has_shape) distance2 <- matrix(0, n, n2)
+      out$l3 <- matrix(0, n, n3)
+    }
     out$l2 <- matrix(0, n, n2)
-    for (a in seq_len(q)) for (b in a:q) {
-      ab <- tri$i2[a, b]
-      indices <- c(a, b)
-      v <- change_rhs(indices, list(first[[b]], first[[a]]))
-      out$l2[, ab] <- wt * (logdet_derivative(indices) -
-        dot(first[[a]], first[[b]]) - dot(adjoint, v))
-      if (order >= 3L) second[[ab]] <- forward(v)
+    for (a in geometry) {
+      for (b in geometry[geometry >= a]) {
+        ab <- tri$i2[a, b]
+        indices <- c(a, b)
+        v <- change_rhs(indices, list(first[[b]], first[[a]]))
+        r_ab <- dot(first[[a]], first[[b]]) + dot(adjoint, v)
+        radial_second <- distribution$r * r_ab
+        if (has_shape) {
+          r_a_r_b <- distance1[, a] * distance1[, b]
+          radial_second <- radial_second + distribution$rr * r_a_r_b
+        }
+        out$l2[, ab] <- wt * (logdet_derivative(indices) + radial_second)
+        if (order >= 3L) {
+          second[[ab]] <- forward(v)
+          if (has_shape) {
+            distance2[, ab] <- r_ab
+            out$l3[, tri$i3[a, b, shape]] <- wt *
+              (distribution$rv * r_ab + distribution$rrv * r_a_r_b)
+          }
+        }
+      }
+      if (has_shape) {
+        out$l2[, tri$i2[a, shape]] <- wt * distribution$rv * distance1[, a]
+        if (order >= 3L)
+          out$l3[, tri$i3[a, shape, shape]] <- wt * distribution$rvv * distance1[, a]
+      }
+    }
+    if (has_shape) {
+      out$l2[, tri$i2[shape, shape]] <- wt * distribution$vv
+      if (order >= 3L) out$l3[, tri$i3[shape, shape, shape]] <- wt * distribution$vvv
     }
   }
   if (order >= 3L) {
-    out$l3 <- matrix(0, n, n3)
-    for (a in seq_len(q)) for (b in a:q) for (c in b:q) {
+    for (a in geometry) for (b in geometry[geometry >= a]) for (c in geometry[geometry >= b]) {
       indices <- c(a, b, c)
-      ab <- second[[tri$i2[a, b]]]
-      ac <- second[[tri$i2[a, c]]]
-      bc <- second[[tri$i2[b, c]]]
-      v <- change_rhs(indices, list(bc, ac, ab))
-      out$l3[, tri$i3[a, b, c]] <- wt * (logdet_derivative(indices) -
-        dot(ab, first[[c]]) - dot(ac, first[[b]]) - dot(bc, first[[a]]) -
-        dot(adjoint, v))
+      pairs <- c(tri$i2[a, b], tri$i2[a, c], tri$i2[b, c])
+      v <- change_rhs(indices, second[rev(pairs)])
+      r_abc <- dot(second[[pairs[1L]]], first[[c]]) +
+        dot(second[[pairs[2L]]], first[[b]]) + dot(second[[pairs[3L]]], first[[a]]) +
+        dot(adjoint, v)
+      radial_third <- distribution$r * r_abc
+      if (has_shape)
+        radial_third <- radial_third +
+          distribution$rr * (distance2[, pairs[1L]] * distance1[, c] +
+            distance2[, pairs[2L]] * distance1[, b] + distance2[, pairs[3L]] * distance1[, a]) +
+          distribution$rrr * distance1[, a] * distance1[, b] * distance1[, c]
+      out$l3[, tri$i3[a, b, c]] <- wt * (logdet_derivative(indices) + radial_third)
     }
   }
   if (!all(vapply(out, function(x) all(is.finite(x)), logical(1L)))) return(NULL)

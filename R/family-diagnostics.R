@@ -34,6 +34,13 @@
 #'   differences from the compositional center. Obtain row-level Pearson
 #'   distances with `residuals(fit, type = "pearson")`.
 #'
+#'   For [mvt()], diagnostics report means, variances, probabilities,
+#'   quantiles and residuals for each response column. Simulated reference
+#'   plots use draws that preserve the dependence between columns. Response
+#'   residuals require degrees of freedom above 1 and Pearson residuals
+#'   require degrees of freedom above 2. Probability integral transform
+#'   (PIT) and quantile residuals also work when these moments are undefined.
+#'
 #'   Censored families decode the observed intervals for probability diagnostics.
 #'   Traditional simulated QQ and worm references additionally require an
 #'   explicit `observe` rule, even when all realised observations are exact:

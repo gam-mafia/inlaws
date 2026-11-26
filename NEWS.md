@@ -2,6 +2,13 @@
 
 ## New features
 
+* Added `mvt()` to fit several continuous responses together with a
+  Student-t distribution. Each response column has its own centre and scale
+  predictors, and the columns share one degrees-of-freedom predictor. The
+  family estimates a residual correlation matrix and supports REML, NCV and
+  QNCV in `gam()`, joint simulation and gratia diagnostics for each response
+  column.
+
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center
