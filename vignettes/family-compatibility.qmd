@@ -33,6 +33,7 @@ The checks use free smoothing parameters and verify the criterion that actually 
 | `dirichlet()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `dirmult()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `egpdlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `extended_beta()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gen_gammalss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gpdlss()` | General | Tested / — | Tested¹ / Tested | — / — / — | — / — |
 | `gpoisson()` | Extended | Tested / Tested | Tested² ³ / Tested² ³ | Tested / Tested / Tested | Tested / Tested |
@@ -330,7 +331,7 @@ and reordered or repeated predictions. It is a preprocessing defect, separate
 from held-out response attributes, signed-curvature deletion updates, QNCV
 scores/offsets and unpenalized jackknife covariance.
 
-`betabinomial()`, `betals()`, `cgammals()`, `clognormalls()`, `cmpls()`,
+`betabinomial()`, `betals()`, `extended_beta()`, `cgammals()`, `clognormalls()`, `cmpls()`,
 `pigls()`, `log_logisticls()`, `gen_gammalss()`, `cgen_gammalss()`, `scatlss()`,
 `egpdlss()`, `zibeta_binomial()`, `zinb()`, `zanb()`, `weibulls()`, `bgevlss()`, `gpdlss()`,
 `dirichlet()`, `nbls()`, and `hyper_poissonls()` install a shared

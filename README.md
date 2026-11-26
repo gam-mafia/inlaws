@@ -49,6 +49,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Negative binomial location and size | `nbls()` |
 | Ordered beta | `ordbeta()` |
 | Configurable zero/one inflated beta | `zoibetals()` |
+| Extended-support beta for responses including zero and one | `extended_beta()` |
 | Zero-inflated / hurdle negative binomial | `zinb()`, `zanb()` |
 | Hurdle gamma and lognormal | `hurdle_gamma()`, `hurdle_lognormal()` |
 | Generalized Pareto | `gpdlss()` |
