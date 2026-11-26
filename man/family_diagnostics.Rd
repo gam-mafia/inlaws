@@ -37,9 +37,12 @@ Dirichlet-multinomial interface also requires PIT, quantile, response or
 Pearson residuals. Its existing native row-level deviance remains available
 through \code{residuals()}.
 
-Logistic-normal diagnostics provide joint simulation and componentwise
-differences from the compositional center. Obtain row-level Pearson
-distances with \code{residuals(fit, type = "pearson")}.
+Logistic-normal diagnostics provide arithmetic response means, marginal
+variances and CDFs, and joint simulation. The moments and CDFs for three
+or more parts use deterministic numerical integration; two-part CDFs are
+evaluated on the logit scale. Componentwise response and Pearson
+diagnostics use the arithmetic means and marginal variances. Obtain
+row-level Pearson distances with \code{residuals(fit, type = "pearson")}.
 
 Censored families decode the observed intervals for probability diagnostics.
 Traditional simulated QQ and worm references additionally require an

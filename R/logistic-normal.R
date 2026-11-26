@@ -78,6 +78,11 @@
 #' residuals are unsigned Mahalanobis distances on the log-ratio scale,
 #' multiplied by the square root of the prior weight. Deviance residuals
 #' are undefined because the saturated likelihood with free scales is unbounded.
+#' The `gratia_diagnostics()` hook supplies arithmetic response means, marginal
+#' variances, and marginal CDFs for componentwise response, Pearson, PIT and
+#' quantile diagnostics. It computes the moments and higher-dimensional CDFs
+#' by deterministic numerical integration. Two-part marginal CDFs use the
+#' normal distribution on the logit scale. See [family_diagnostics].
 #' @template ncv-neighbourhoods
 #' @seealso [dirichlet()], [mgcv::mvn()]
 #' @export
@@ -136,7 +141,7 @@ logistic_normal <- function(D = 2, refcat = 1, lkj = 1) {
     fam <- G$family
     fam$data <- list(refcat = ref, component.names = colnames(y))
     fam$rd <- .logistic_normal_rng(m, ref, colnames(y))
-    fam$gratia_diagnostics <- .logistic_normal_diagnostics(fam$rd, m, ref)
+    fam$gratia_diagnostics <- .logistic_normal_diagnostics(m, ref, colnames(y))
     list(y = y / totals, family = fam)
   }
 
@@ -253,7 +258,7 @@ logistic_normal <- function(D = 2, refcat = 1, lkj = 1) {
       (length(nei$a) != length(nei$ma) ||
         (!is.null(nei$d) && !isTRUE(all.equal(nei$a, nei$d)))),
     rd = rd, residuals = residuals, chol = .logistic_normal_chol,
-    gratia_diagnostics = .logistic_normal_diagnostics(rd, m, refcat),
+    gratia_diagnostics = .logistic_normal_diagnostics(m, refcat),
     sandwich = function(y, X, coef, wt, family, offset = NULL)
       ll(y, X, coef, wt, family, offset, deriv = 1L, sandwich = TRUE)$lbb,
     data = list(refcat = refcat), component.count = D, lkj = lkj,
@@ -349,7 +354,8 @@ logistic_normal_formula <- function(formula, family, scale = ~ 1) {
 .logistic_normal_center <- function(mu, ref) {
   logits <- matrix(0, nrow(mu), ncol(mu) + 1L)
   logits[, -ref] <- mu
-  p <- exp(logits - apply(logits, 1L, max))
+  largest <- cbind(seq_len(nrow(logits)), max.col(logits, ties.method = "first"))
+  p <- exp(logits - logits[largest])
   p / rowSums(p)
 }
 
@@ -388,19 +394,35 @@ logistic_normal_formula <- function(formula, family, scale = ~ 1) {
   ans
 }
 
-.logistic_normal_diagnostics <- function(rd, m, ref) {
-  force(rd); force(m); force(ref)
+.logistic_normal_diagnostics <- function(m, ref, component_names = NULL) {
+  force(m); force(ref); force(component_names)
   function(mu, wt, scale, y, eta) {
-    if (is.null(wt)) wt <- rep(1, nrow(mu))
-    list(mean = matrix(NA_real_, nrow(mu), m + 1L),
-         mean_available = FALSE, variance_available = FALSE,
-         moment_reason = "Estimate response moments by averaging jointly simulated compositions.",
-         independent = FALSE, continuous = TRUE,
-         rd = function() rd(mu, wt, scale),
-         diagnostic_residuals = function(y, type) {
-           if (type != "response")
-             stop("Use residuals(fit, type = 'pearson') for logistic-normal row-level distances", call. = FALSE)
-           .logistic_normal_residuals(y, mu, wt, m, ref, type)
-         })
+    pars <- if (is.null(eta)) mu else eta
+    if (!is.matrix(pars) || ncol(pars) != 2L * m + choose(m, 2L))
+      stop("logistic-normal diagnostics require a matrix of link-scale predictors", call. = FALSE)
+    parts <- if (is.null(component_names)) colnames(y) else component_names
+    reference <- if (is.character(ref)) which(parts == ref) else ref
+    if (length(reference) != 1L)
+      stop("refcat must name a unique response column", call. = FALSE)
+    j <- seq_len(m)
+    location <- pars[, j, drop = FALSE]
+    log_sd <- pars[, m + j, drop = FALSE]
+    theta <- pars[, -seq_len(2L * m), drop = FALSE]
+    factors <- lapply(seq_len(nrow(pars)), function(i)
+      exp(log_sd[i, ]) * .logistic_normal_chol(theta[i, ], m))
+    moments <- .logistic_normal_moments(location, factors, reference, parts)
+    cdf <- .logistic_normal_cdf(location, factors, reference, parts)
+    rd <- .logistic_normal_rng(m, reference, parts)
+    c(moments, list(
+      mean_available = TRUE, variance_available = TRUE,
+      independent = FALSE, joint_available = TRUE, continuous = TRUE,
+      dependence_reason = "Response columns share a fixed row sum.",
+      cdf = cdf, cdf_left = cdf, qf = NULL,
+      rd = function() rd(pars, wt, scale),
+      diagnostic_residuals = function(y, type) {
+        if (type == "response") return(y - moments$mean)
+        if (type == "pearson") return((y - moments$mean) / sqrt(moments$variance))
+        stop("Logistic-normal deviance residuals are undefined; use PIT, quantile, response or Pearson residuals", call. = FALSE)
+      }))
   }
 }

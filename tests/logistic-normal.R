@@ -128,9 +128,9 @@ stopifnot(identical(colnames(fit$family$data$correlation), c("a", "c")),
   length(residuals(fit, type = "pearson")) == n)
 
 diagnostics <- fit$family$gratia_diagnostics(lp, NULL, 1, fit$y, lp)
-stopifnot(!diagnostics$mean_available, !diagnostics$independent,
+stopifnot(diagnostics$mean_available, diagnostics$variance_available, !diagnostics$independent,
   identical(dim(diagnostics$rd()), c(n, 3L)))
-near(diagnostics$diagnostic_residuals(fit$y, "response"), fit$y - center$fit)
+near(diagnostics$diagnostic_residuals(fit$y, "response"), fit$y - diagnostics$mean)
 
 draw <- fit$family$rd(lp, NULL, 1)
 stopifnot(identical(dim(draw), c(n, 3L)), all(draw > 0))
