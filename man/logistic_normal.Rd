@@ -96,6 +96,11 @@ Response residuals are differences from the compositional center. Pearson
 residuals are unsigned Mahalanobis distances on the log-ratio scale,
 multiplied by the square root of the prior weight. Deviance residuals
 are undefined because the saturated likelihood with free scales is unbounded.
+The \code{gratia_diagnostics()} hook supplies arithmetic response means, marginal
+variances, and marginal CDFs for componentwise response, Pearson, PIT and
+quantile diagnostics. It computes the moments and higher-dimensional CDFs
+by deterministic numerical integration. Two-part marginal CDFs use the
+normal distribution on the logit scale. See \link{family_diagnostics}.
 }
 \section{NCV neighbourhood preprocessing}{
 

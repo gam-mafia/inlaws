@@ -5,8 +5,9 @@
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center
-  predictions, joint simulation and optional LKJ-style correlation shrinkage.
-  Intended for modest numbers of parts.
+  predictions, joint simulation, marginal response diagnostics in gratia,
+  and optional LKJ-style correlation shrinkage. Intended for modest numbers
+  of parts.
 
 * Added `bgevlss()` for blended GEV responses with separate location
   quantile, log-spread and log-shape predictors. Includes analytic
