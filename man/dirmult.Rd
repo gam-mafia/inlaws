@@ -2,9 +2,12 @@
 % Please edit documentation in R/dirmult.R
 \name{dirmult}
 \alias{dirmult}
+\alias{dirichlet_multinomial}
 \title{Dirichlet-multinomial family for count compositions}
 \usage{
 dirmult(K = 1)
+
+dirichlet_multinomial(K = 1)
 }
 \arguments{
 \item{K}{Positive integer: there are \code{K + 1} categories, \code{K} baseline-logit
@@ -20,6 +23,7 @@ An object inheriting from \code{general.family}, \code{extended.family}, and
 A multi-predictor family for \code{\link[mgcv:gam]{mgcv::gam()}}. Each response row is a vector
 of counts, conditional on its total. Category probabilities and concentration
 can depend on different smooth predictors.
+\code{dirichlet_multinomial()} is an alias for \code{dirmult()}.
 }
 \details{
 Supply a list of \code{K + 1} formulas. The first includes the matrix response

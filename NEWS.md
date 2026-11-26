@@ -2,6 +2,8 @@
 
 ## New features
 
+* Added `dirichlet_multinomial()` as an alias for `dirmult()`.
+
 * Added `logistic_normal()` for positive compositions with separate
   additive log-ratio mean and scale predictors and a full residual correlation
   matrix. Supports REML, NCV and QNCV in `gam()`, compositional center

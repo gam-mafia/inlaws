@@ -40,7 +40,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Hyper-Poisson mean and dispersion | `hyper_poissonls()` |
 | Cumulative-link ordinal | `cumulative_link()` |
 | Dirichlet | `dirichlet()` |
-| Dirichlet-multinomial | `dirmult()` |
+| Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
 | Logistic-normal | `logistic_normal()` |
 | Generalized Poisson | `gpoisson()` |
 | Poisson inverse Gaussian | `pig()`, `pigls()` |

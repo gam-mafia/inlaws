@@ -6,6 +6,7 @@
 #' A multi-predictor family for [mgcv::gam()]. Each response row is a vector
 #' of counts, conditional on its total. Category probabilities and concentration
 #' can depend on different smooth predictors.
+#' `dirichlet_multinomial()` is an alias for `dirmult()`.
 #'
 #' @param K Positive integer: there are `K + 1` categories, `K` baseline-logit
 #'   predictors, and one log-concentration predictor.
@@ -273,3 +274,7 @@ dirmult <- function(K=1) {
       class=c("general.family","extended.family","family"))
   .inlaws_ncv_family(.inlaws_diagnostic_family(family, "dirmult"))
 }
+
+#' @rdname dirmult
+#' @export
+dirichlet_multinomial <- dirmult
