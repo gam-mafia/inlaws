@@ -208,7 +208,8 @@ dirichlet <- function(K = 1) {
     for (j in seq.int(lo, q)) extend(c(prefix, j), j, left - 1L)
   }
   for (r in 1:4) extend(integer(), 1L, r)
-  powers <- t(vapply(tuples, tabulate, integer(q), nbins = q))
+  powers <- matrix(vapply(tuples, tabulate, integer(q), nbins = q),
+                   nrow = length(tuples), ncol = q, byrow = TRUE)
   degree <- rowSums(powers)
   key <- function(x) paste(x, collapse = ",")
   keys <- apply(powers, 1L, key)
