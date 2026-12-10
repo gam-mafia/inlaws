@@ -49,6 +49,7 @@ reference:
       - cumulative_link
       - adjacent_category
       - hurdle_cumulative
+      - continuation_ratio
       - betals
       - extended_beta
       - ordbeta

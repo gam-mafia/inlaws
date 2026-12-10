@@ -2,6 +2,11 @@
 
 ## New features
 
+* Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
+  models with an additive location predictor and optional log-discrimination
+  predictor. Both support REML, NCV and QNCV in `gam()`, category probability
+  predictions, simulation and native gratia diagnostics.
+
 * Added `hurdle_cumulative()` for ordered grades with a distinct lowest
   category. It fits separate additive predictors for the probability of
   grade zero and the severity of positive grades with REML, NCV and QNCV in
