@@ -2,6 +2,11 @@
 
 ## New features
 
+* Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
+  models with an additive location predictor and optional log-discrimination
+  predictor. Both support REML, NCV and QNCV in `gam()`, category probability
+  predictions, simulation and native gratia diagnostics.
+
 * Added `mvt()` to fit several continuous responses together with a
   Student-t distribution. Each response column has its own centre and scale
   predictors, and the columns share one degrees-of-freedom predictor. The

@@ -40,6 +40,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Conway-Maxwell-Poisson | `cmp()`, `cmpls()` |
 | Hyper-Poisson mean and dispersion | `hyper_poissonls()` |
 | Cumulative-link ordinal | `cumulative_link()` |
+| Sequential ratio ordinal | `continuation_ratio()`, `stopping_ratio()` |
 | Dirichlet | `dirichlet()` |
 | Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
 | Logistic-normal | `logistic_normal()` |

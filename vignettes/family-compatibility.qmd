@@ -29,6 +29,7 @@ The checks use free smoothing parameters and verify the criterion that actually 
 | `clognormalls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `cmp()` | Extended | Tested / Tested | Checked³ / Checked³ | Tested / Tested / Tested | Tested / Tested |
 | `cmpls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `continuation_ratio()`, `stopping_ratio()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `cumulative_link()` | Extended | Tested / Tested | Tested / Checked | Tested / Tested / Tested | Tested / Tested |
 | `dirichlet()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `dirmult()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
