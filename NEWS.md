@@ -2,6 +2,12 @@
 
 ## New features
 
+* Added `hurdle_cumulative()` for ordered grades with a distinct lowest
+  category. It fits separate additive predictors for the probability of
+  grade zero and the severity of positive grades with REML, NCV and QNCV in
+  `gam()`. It supplies full category probabilities, simulation and native
+  gratia diagnostics for discrete responses.
+
 * Added `adjacent_category()` for ordered responses in `gam()`, with REML, NCV
   and QNCV smoothing selection and gratia diagnostics.
 
