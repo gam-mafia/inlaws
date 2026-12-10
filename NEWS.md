@@ -2,6 +2,9 @@
 
 ## New features
 
+* Added `adjacent_category()` for ordered responses in `gam()`, with REML, NCV
+  and QNCV smoothing selection and gratia diagnostics.
+
 * Added `extended_beta()` for responses on a continuous scale from zero to one,
   including exact zeros and ones. Separate formulae model the mean and precision
   of an underlying beta distribution and how far it extends past each end of
