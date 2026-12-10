@@ -2,6 +2,11 @@
 
 ## New features
 
+* Added `zipoisson()` for zero-inflated Poisson counts with separate additive
+  predictors for the Poisson mean and the structural-zero probability. It
+  supports REML, NCV and QNCV in `gam()` and provides complete response
+  distribution callbacks and native gratia diagnostics.
+
 * Added `mvt()` to fit several continuous responses together with a
   Student-t distribution. Each response column has its own centre and scale
   predictors, and the columns share one degrees-of-freedom predictor. The

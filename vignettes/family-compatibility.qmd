@@ -52,6 +52,7 @@ The checks use free smoothing parameters and verify the criterion that actually 
 | `weibulls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `zanb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `zinb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `zipoisson()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `zoibetals()` | General | Tested (EFS) / — | — / — | — / — / — | — / — |
 
 ¹ An NCV deletion for `gpdlss()` can move a held-out excess outside the fitted

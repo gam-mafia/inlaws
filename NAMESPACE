@@ -45,6 +45,7 @@ export(weibull)
 export(weibulls)
 export(zanb)
 export(zinb)
+export(zipoisson)
 export(zoibetals)
 importFrom(mgcv,
   fix.family.link,

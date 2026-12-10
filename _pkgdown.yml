@@ -19,6 +19,7 @@ reference:
       - pigls
       - nbls
       - zinb
+      - zipoisson
   - title: Real-valued continuous families
     contents:
       - mvt
