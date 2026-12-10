@@ -18,6 +18,7 @@ The checks use free smoothing parameters and verify the criterion that actually 
 
 | Family | Class | `gam()` REML / ML | `gam()` NCV / QNCV | Ordinary `bam()` REML / ML / fREML | Discrete `bam()` fREML / NCV |
 |:--|:--|:--|:--|:--|:--|
+| `adjacent_category()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `beta_nb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `betabinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `betals()` | General | Tested / — | Tested / — | — / — / — | — / — |
@@ -331,7 +332,7 @@ scores/offsets and unpenalized jackknife covariance.
 `betabinomial()`, `betals()`, `cgammals()`, `clognormalls()`, `cmpls()`,
 `pigls()`, `log_logisticls()`, `gen_gammalss()`, `cgen_gammalss()`, `scatlss()`,
 `egpdlss()`, `zibeta_binomial()`, `zinb()`, `zanb()`, `weibulls()`, `bgevlss()`, `gpdlss()`,
-`dirichlet()`, `nbls()`, and `hyper_poissonls()` install a shared
+`adjacent_category()`, `dirichlet()`, `nbls()`, and `hyper_poissonls()` install a shared
 check in the `gam()` general-family `presetup` hook.
 It rejects inconsistent adjusted neighbourhoods before upstream validation
 and numerical NCV, including explicit NCV, QNCV and `nei` during REML. Each
@@ -387,7 +388,8 @@ prediction semantics; a **Yes** here is not a guarantee of convergence for
 every dataset.
 
 The evidence for each row is in the correspondingly named test file
-(for example, `tests/cgamma.R`). Ordinal tests are in `tests/cumulative-link.R`.
+(for example, `tests/cgamma.R`). Ordinal tests are in `tests/adjacent-category.R`
+and `tests/cumulative-link.R`.
 The continuous hurdle tests are in `tests/hurdle-positive.R`, and the
 negative-binomial hurdle and zero-inflation tests are in `tests/zinb-models.R`
 and `tests/zinb-ncv.R`. Poisson inverse Gaussian checks are in

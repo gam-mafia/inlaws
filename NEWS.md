@@ -2,6 +2,9 @@
 
 ## New features
 
+* Added `adjacent_category()` for ordered responses in `gam()`, with REML, NCV
+  and QNCV smoothing selection and gratia diagnostics.
+
 * Added `mvt()` to fit several continuous responses together with a
   Student-t distribution. Each response column has its own centre and scale
   predictors, and the columns share one degrees-of-freedom predictor. The

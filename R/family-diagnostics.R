@@ -14,7 +14,9 @@
 #'   Continuous hurdle families include the probability jump at zero. Their
 #'   moments and simulations combine the zero and positive components.
 #'   Cumulative-link probability functions use the latent predictor `eta` and
-#'   its moments describe numeric category values. Blended GEV, GPD,
+#'   its moments describe numeric category values. Adjacent-category diagnostics
+#'   use the location and threshold predictors to compute the complete grade
+#'   distribution and its moments. Blended GEV, GPD,
 #'   generalized gamma and log-logistic families report whether moments exist.
 #'   Probability diagnostics remain available when a required moment is undefined.
 #'

@@ -47,6 +47,7 @@ reference:
   - title: Ordinal and bounded families
     contents:
       - cumulative_link
+      - adjacent_category
       - betals
       - ordbeta
       - zoibetals
