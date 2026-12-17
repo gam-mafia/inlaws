@@ -37,14 +37,12 @@ check <- function(f, d, method, fixed, theta) {
   near(AIC(f), -2*ll + 2*attr(logLik(f), "df"))
 }
 
-# These weighted, offset and censored fixtures need mgcv 1.9-5 for GAM NCV.
 # Convergence warnings are failures even though bam may set converged=TRUE.
 options(warn = 2)
 for (name in names(parameters)) {
   d <- fixtures[[name]]; constructor <- get(name); theta <- parameters[[name]]
   for (fixed in c(FALSE, TRUE)) {
     for (method in c("REML", "ML", "NCV")) {
-      if (method == "NCV" && packageVersion("mgcv") < "1.9.5") next
       message(name, " gam ", method, " fixed=", fixed)
       fit <- gam(y ~ s(x, k = 5) + offset(o), data = d, weights = w,
         family = constructor(if (fixed) theta else NULL), method = method)
@@ -66,7 +64,6 @@ for (name in names(parameters)) {
       check(fit, d, method, fixed, theta)
     }
     for (method in c("fREML", "NCV")) {
-      if (method == "NCV" && packageVersion("mgcv") < "1.9.4") next
       message(name, " discrete bam ", method, " fixed=", fixed)
       fit <- bam(y ~ s(x, k = 5) + offset(o), data = d, weights = w,
         family = constructor(if (fixed) theta else NULL), method = method,
@@ -96,8 +93,6 @@ d$y <- rpois(90, exp(.5 + sin(6*d$x)))
 for (constructor in list(cmp, gpoisson)) {
   for (route in c("gam.ML", "gam.NCV", "bam.REML", "bam.ML", "bam.fREML", "discrete.fREML", "discrete.NCV")) {
     part <- strsplit(route, ".", fixed = TRUE)[[1]]
-    if (route == "gam.NCV" && packageVersion("mgcv") == "1.9.4") next
-    if (part[2] == "NCV" && part[1] == "discrete" && packageVersion("mgcv") < "1.9.4") next
     args <- list(formula = y ~ s(x, k = 5), data = d, weights = d$w, method = part[2])
     if (part[1] != "gam") args <- c(args, list(scale = 1, nthreads = 1,
       chunk.size = 31, discrete = if (part[1] == "discrete") 30 else FALSE))

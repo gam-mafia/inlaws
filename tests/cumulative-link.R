@@ -92,8 +92,7 @@ for (link in links) {
   near(f$family$getTheta(TRUE) - coef(f)[1], p$zeta, 3e-5)
   } else {
     # polr clips CDF arguments to +/-100, materially changing Cauchy tails.
-    # Also avoid mgcv 1.9-4's native gam ML failure with negative curvature
-    # and no penalized terms. Use bam and an independent exact likelihood.
+    # Compare bam with a direct calculation of the exact Cauchy likelihood.
     f <- bam(y ~ x, data=d, family=cumulative_link(R=4,link=link), method="ML",
              control=gam.control(epsilon=1e-12,maxit=500))
     objective <- function(v) {

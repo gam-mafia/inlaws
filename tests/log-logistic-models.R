@@ -19,9 +19,8 @@ check <- function(f,method,fixed=FALSE) {
   near(pr$fit,exp(lp$fit)); near(pr$se.fit,pr$fit*lp$se.fit)
   stopifnot(all(is.finite(residuals(f))),all(is.finite(residuals(f,type="response"))))
 }
-# Match nb(): callers need no external scale argument. Keep scale=1 only
-# for absolute logLik reference checks: mgcv 1.9-4 mislabels default bam's
-# fixed scale in its outer reporting code, without changing the fit or AIC.
+# Compare the default BAM fit with the explicit scale = 1 fit used
+# for the absolute log-likelihood checks.
 check_default <- function(default, explicit) {
   stopifnot(isTRUE(default$converged),identical(default$method,explicit$method))
   near(coef(default),coef(explicit),1e-8)

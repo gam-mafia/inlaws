@@ -74,15 +74,6 @@ for (method in c("NCV", "QNCV")) {
   near(g$gcv.ubre, -sum(d$w[i] * (ell[, 1L] + 1.2 * (cv_ell - ell[, 1L]))))
 }
 
-if (packageVersion("mgcv") == "1.9.4") {
-  for (method in c("NCV", "QNCV")) {
-    unpenalized <- list(y ~ x + offset(a), ~ z + offset(b))
-    fails(gam(unpenalized, data = d, family = f, method = method), "jackknife = FALSE")
-    g <- gam(unpenalized, data = d, family = f, method = method, nei = nei)
-    stopifnot(identical(g$method, method), is.finite(g$gcv.ubre))
-  }
-}
-
 # Integer replication, zero rows, and agreement with the single-predictor
 # likelihood at matched mean and fixed shape. Compare REML only within fits
 # that handle the shape parameter in the same way.
@@ -160,8 +151,7 @@ for (shape in list(NULL, 1.6)) {
     stopifnot(is.null(g$dinfo), !g$scale.estimated)
     if (method == "fREML") ordinary <- g
   }
-  methods <- if (packageVersion("mgcv") >= "1.9.4") c("fREML", "NCV") else "fREML"
-  for (method in methods) {
+  for (method in c("fREML", "NCV")) {
     g <- bam(form, data = d, weights = w, family = f, method = method,
              discrete = TRUE, scale = 1)
     check(g, method, c("perf", "chol"), general = FALSE)

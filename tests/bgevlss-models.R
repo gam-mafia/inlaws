@@ -122,11 +122,6 @@ for (method in c("NCV", "QNCV")) {
   b <- gam(linear, family = f, data = d, method = method,
            nei = list(jackknife = FALSE))
   validate_cv(b, method, seq_len(n), 1)
-  if (utils::packageVersion("mgcv") < "1.9.5") {
-    msg <- tryCatch(gam(linear, family = f, data = d, method = method),
-                    error = conditionMessage)
-    stopifnot(is.character(msg), grepl("jackknife covariance", msg))
-  }
 }
 
 # A plateau creates binding inequalities in the monotone location smooth.

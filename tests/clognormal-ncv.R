@@ -42,34 +42,27 @@ check_ncv <- function(fit, fixed = FALSE) {
   if (fixed) near(fit$family$getTheta(TRUE), 0.5)
 }
 
-# GAM NCV needs mgcv 1.9-5 to preserve held-out censoring and offsets.
-# Discrete BAM has its own working-model criterion.
 for (fixed in c(FALSE, TRUE)) {
   theta <- if (fixed) 0.5 else NULL
-  if (packageVersion("mgcv") >= "1.9.5") {
-    # NULL nei requests leave-one-out NCV, including estimation of sigma when
-    # theta is NULL. Grouped NCV exercises explicit censor-preserving subsets.
-    for (neighbourhood in list(NULL, grouped)) {
-      fit <- gam(y ~ s(x, k = 7), data = dat, family = clognormal(theta),
-                 method = "NCV", nei = neighbourhood)
-      check_ncv(fit, fixed)
-      if (is.null(neighbourhood) && !fixed) implicit_loo <- fit
-    }
+  # NULL nei requests leave-one-out NCV, including estimation of sigma when
+  # theta is NULL. Grouped NCV exercises explicit censor-preserving subsets.
+  for (neighbourhood in list(NULL, grouped)) {
+    fit <- gam(y ~ s(x, k = 7), data = dat, family = clognormal(theta),
+               method = "NCV", nei = neighbourhood)
+    check_ncv(fit, fixed)
+    if (is.null(neighbourhood) && !fixed) implicit_loo <- fit
   }
-  # bam NCV optimizes the working-model criterion: do not require it to
-  # reproduce gam's NCV optimum. Verify the discrete fitting route itself.
+  # Discrete BAM optimises its own working-model criterion.
   fit <- bam(y ~ s(x, k = 7), data = dat, family = clognormal(theta),
              method = "NCV", discrete = TRUE, nei = grouped, nthreads = 1)
   check_ncv(fit, fixed)
 }
 
-if (packageVersion("mgcv") >= "1.9.5") {
-  # Explicit singleton neighbourhoods must reproduce default leave-one-out NCV.
-  explicit_loo <- gam(y ~ s(x, k = 7), data = dat, family = clognormal(),
-                      method = "NCV", nei = loo)
-  check_ncv(explicit_loo)
-  near(coef(implicit_loo), coef(explicit_loo))
-  near(implicit_loo$sp, explicit_loo$sp)
-  near(implicit_loo$family$getTheta(), explicit_loo$family$getTheta())
-  near(implicit_loo$gcv.ubre, explicit_loo$gcv.ubre)
-}
+# Explicit singleton neighbourhoods must reproduce default leave-one-out NCV.
+explicit_loo <- gam(y ~ s(x, k = 7), data = dat, family = clognormal(),
+                    method = "NCV", nei = loo)
+check_ncv(explicit_loo)
+near(coef(implicit_loo), coef(explicit_loo))
+near(implicit_loo$sp, explicit_loo$sp)
+near(implicit_loo$family$getTheta(), explicit_loo$family$getTheta())
+near(implicit_loo$gcv.ubre, explicit_loo$gcv.ubre)

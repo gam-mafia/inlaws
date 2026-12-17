@@ -28,9 +28,8 @@ check <- function(f, method, fixed=FALSE) {
   near(as.numeric(logLik(f)),sum(pmf(d$y,fitted(f),f$family$getTheta())),1e-6)
   near(AIC(f),-2*as.numeric(logLik(f))+2*attr(logLik(f),"df"))
 }
-# Default bam calls must fit the same model as explicit scale=1, just as
-# nb() does. Keep the latter for absolute logLik checks above: mgcv 1.9-4
-# mislabels default bam's fixed scale, affecting logLik but not the fit/AIC.
+# Compare the default BAM fit with the explicit scale = 1 fit used
+# for the absolute log-likelihood checks.
 check_default <- function(default, explicit) {
   stopifnot(isTRUE(default$converged), identical(default$method, explicit$method))
   near(coef(default), coef(explicit), 1e-8)

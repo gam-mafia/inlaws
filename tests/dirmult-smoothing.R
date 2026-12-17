@@ -65,23 +65,21 @@ untrace("newton", where = ns)
 untrace("bfgs", where = ns)
 untrace("efsud", where = ns)
 
-# With no penalties, older mgcv versions can score NCV/QNCV but fail when
-# computing default jackknife covariance through the empty smoothing map.
+# Score unpenalised models with and without jackknife covariance.
 unpenalized <- list(y ~ 1 + offset(o), ~1, ~1)
 for (method in c("NCV", "QNCV")) {
   fit <- gam(unpenalized, family = fam, data = d, weights = w, method = method,
              nei = list(jackknife = FALSE))
   stopifnot(fit$method == method, length(fit$sp) == 0L, is.finite(fit$gcv.ubre))
-  default <- tryCatch(gam(unpenalized, family = fam, data = d, weights = w,
-                         method = method), error = identity)
-  if (packageVersion("mgcv") < "1.9.5") {
-    stopifnot(inherits(default, "error"),
-              grepl("supply nei with jackknife = FALSE", conditionMessage(default),
-                    fixed = TRUE))
-  } else {
-    stopifnot(default$method == method, is.finite(default$gcv.ubre),
-              is.finite(default$NCV), all(is.finite(vcov(default))))
-  }
+  default <- gam(
+    unpenalized, family = fam, data = d, weights = w, method = method
+  )
+  stopifnot(
+    default$method == method,
+    is.finite(default$gcv.ubre),
+    is.finite(default$NCV),
+    all(is.finite(vcov(default)))
+  )
 }
 
 # Grouped deletions with differently sized, reordered and repeated prediction

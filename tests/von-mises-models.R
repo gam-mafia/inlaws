@@ -162,12 +162,6 @@ for (method in c("NCV", "QNCV")) {
   fit <- gam(linear, data = d, family = f, method = method,
              nei = list(jackknife = FALSE))
   near(as.numeric(fit$gcv.ubre), cv_score(fit))
-  if (utils::packageVersion("mgcv") < "1.9.5") {
-    failure <- tryCatch(gam(linear, data = d, family = f, method = method),
-                        error = conditionMessage)
-    stopifnot(is.character(failure),
-              grepl("requires explicit nei with jackknife = FALSE", failure, fixed = TRUE))
-  }
 }
 
 # The identity predictor can cross the seam without a jump in likelihood or

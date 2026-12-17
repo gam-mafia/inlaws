@@ -10,10 +10,11 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-The package requires **mgcv** 1.9-3 or later. The table reflects regression tests
-and targeted fitting checks on mgcv 1.9-3 through 1.9-5. **Tested** denotes a
-route exercised by the package regression suite. **Checked** denotes a route
-exercised on a smooth-model fixture. A dash denotes an unavailable route.
+The package requires **mgcv** 1.9-3 or later. The regression suite targets the
+current CRAN release. The table also draws on earlier targeted fitting checks
+with mgcv 1.9-3 through 1.9-5. **Tested** denotes a route exercised by the
+package regression suite. **Checked** denotes a route exercised on a
+smooth-model fixture. A dash denotes an unavailable route.
 The checks use free smoothing parameters and verify the criterion that actually ran.
 
 | Family | Class | `gam()` REML / ML | `gam()` NCV / QNCV | Ordinary `bam()` REML / ML / fREML | Discrete `bam()` fREML / NCV |
@@ -135,7 +136,8 @@ and the criterion, including the QNCV flag.
   unpenalized NCV/QNCV models require explicit `nei` with `jackknife = FALSE`.
   Dispersion one gives Poisson; finite dispersion has a restricted variance
   range at fixed mean and boundary estimates can be weakly identified.
-  Tests are in `tests/hyper-poisson-*.R`.
+  The primary tests are in `inst/tinytest/test-hyper-poisson-*.R`. Extended
+  comparisons are in `tools/secondary-tests/test-hyper-poisson-*.R`.
 - **Beta mean and precision:** `betals()` uses two formulae for logit mean
   and log precision, with smooths and offsets in both. Responses must be
   strictly inside `(0, 1)`. It supports REML Newton/BFGS and NCV, including
@@ -237,17 +239,18 @@ and the criterion, including the QNCV flag.
   `~ 1` in the third estimates global df. Finite `min.df > 2` retains finite
   response variance `sigma^2 * nu / (nu - 2)`; scale is not the standard
   deviation. REML Newton/BFGS and NCV/QNCV BFGS, including grouped
-  neighbourhoods and offsets, are tested on mgcv 1.9-4. The numeric response
-  avoids the extended-family attribute-loss defect, including when NCV is
-  requested via `nei` during REML. Signed-Hessian CG deletion solves and local
-  score/gradient and jackknife assembly address separate upstream NCV issues.
+  neighbourhoods and offsets, are tested with the current release of mgcv.
+  The numeric response avoids the extended-family attribute-loss defect,
+  including when NCV is requested via `nei` during REML. Signed-Hessian CG
+  deletion solves and local score, gradient and jackknife calculations
+  address separate upstream NCV issues.
   The shared neighbourhood-preprocessing guard described below also applies
   to `scatlss()`, preserving valid whole-group omissions and default
   leave-one-out after omission. Guard rejections are separate from numerical
   and successful end-to-end validation.
-  Fully unpenalized NCV/QNCV requires explicit `nei` with `jackknife = FALSE`:
-  a separate mgcv 1.9-4 empty-penalty reparameterization defect blocks its
-  jackknife covariance; criterion evaluation and unpenalized REML are supported.
+  On mgcv 1.9-4, fully unpenalized NCV/QNCV requires explicit `nei` with
+  `jackknife = FALSE` because the upstream covariance calculation fails
+  when there are no penalties.
   Large df and varying scale/tail weight can be weakly identified. No future
   mgcv fix is assumed. Tests are in `tests/scatlss-*.R`.
 - **Blended GEV predictors:** `bgevlss()` models a location quantile,
@@ -325,14 +328,13 @@ and the criterion, including the QNCV flag.
 
 ## Explicit neighbourhoods and missing observations
 
-In mgcv 1.9-4, `gam()` and `bam()` call the shared `nanei()` helper after
-model-frame omission when `nei` is supplied. Partial removals can leave the
-cumulative boundaries `ma` and `md` unchanged. If an index set contains no
-omitted row, a separate negative-subscript error can empty that set. This
-affects deletion sets, prediction sets, or both, including different subsets
-and reordered or repeated predictions. It is a preprocessing defect, separate
-from held-out response attributes, signed-curvature deletion updates, QNCV
-scores/offsets and unpenalized jackknife covariance.
+When `nei` is supplied, `gam()` and `bam()` use `nanei()` to adjust the
+neighbourhoods after model-frame omission. In mgcv 1.9-4, partial removals
+can leave the cumulative boundaries `ma` and `md` unchanged. In both 1.9-4
+and 1.9-5, a separate indexing error can empty a deletion or prediction
+set if it contains no omitted row. This also affects reordered and repeated
+predictions. The error occurs during preprocessing, before the family
+evaluates the criterion or computes jackknife covariance.
 
 `betabinomial()`, `betals()`, `extended_beta()`, `cgammals()`, `clognormalls()`, `cmpls()`,
 `pigls()`, `log_logisticls()`, `gen_gammalss()`, `cgen_gammalss()`, `scatlss()`,
@@ -377,9 +379,9 @@ Fitting a precomputed `G` does not run `nanei()` again: construct any new `nei`
 against `G`'s retained rows. Ordering, repetitions and separate deletion and
 prediction sets keep their existing meaning.
 
-`tests/ncv-neighbourhoods.R` checks independent expected contents and boundaries,
-the public `gam()` integration, successful supported fits, independent guard
-preservation, and the interception limits separately. The source audit in
+`tests/ncv-neighbourhoods.R` compares the adjusted neighbourhoods with an
+independent reconstruction, checks the family guard and exercises successful
+`gam()` and `bam()` fits. The source audit in
 `inst/maths/ncv-neighbourhood-audit.md` records hook ordering and the shared
 `scatlss()` integration. Its separate signed-deletion, QNCV and jackknife
 numerical checks are in `tests/scatlss-ncv.R`.
@@ -403,7 +405,6 @@ Additional NCV checks are in `tests/clognormal-ncv.R` and
 `tests/betabinomial-smoothing.R`. Update this table when adding fitting
 routes or extending their validation.
 
-The four extended-family rows above are additionally covered by
-`tests/extended-family-routes.R` and `tests/extended-family-ncv.R`, including
-fixed and estimated dispersion, offsets, case weights, family reuse, likelihood
-statistics, independent distribution limits and explicit NCV rejection under mgcv 1.9-4.
+For the four extended families, `tests/extended-family-routes.R` checks
+fixed and estimated dispersion, offsets, case weights, family reuse,
+likelihood statistics, independent distribution limits and NCV fits.

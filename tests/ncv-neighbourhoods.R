@@ -40,12 +40,6 @@ same_nei <- function(x, y) {
 minimal <- list(a = 1:6, ma = c(3L, 6L), d = 1:6, md = c(3L, 6L))
 want <- list(a = 1:5, ma = c(2L, 5L), d = 1:5, md = c(2L, 5L))
 stopifnot(same_nei(expected(minimal, 2L, 6L), want))
-actual <- nanei(minimal, 2L)
-broken <- !same_nei(actual, want)
-if (packageVersion("mgcv") == "1.9.4") {
-  stopifnot(broken, identical(actual$a, 1:5), identical(actual$d, 1:5),
-    identical(actual$ma, c(3L, 6L)), identical(actual$md, c(3L, 6L)))
-}
 
 # Includes zero matches in either set, partial groups, whole groups, cascading
 # paired-group removal, and different ordered/repeated deletion/prediction sets.
@@ -90,29 +84,14 @@ for (nm in names(cases)) {
     stopifnot(inherits(result, "gam.prefit"), same_nei(seen, want))
   }
 }
-if (packageVersion("mgcv") == "1.9.4") {
-  # The no-match branches empty one or both otherwise valid index sets.
-  # Keep these source-specific assertions separate from the partial-boundary
-  # probe: a later mgcv may fix either defect without fixing the other.
-  stopifnot(length(nanei(cases$deletion, 2L)$d) == 0L,
-    length(nanei(cases$prediction, 2L)$a) == 0L,
-    length(nanei(cases$neither, 2L)$a) == 0L,
-    length(nanei(cases$neither, 2L)$d) == 0L)
-}
 
-# Every intended constructor installs the shared early hook. This checks public
-# gam routes too, rather than equating a family field with integration coverage.
+# Each constructor installs the shared guard exactly once.
 constructors <- list(betals, betabinomial, cgammals, clognormalls,
   log_logisticls, cmpls, pigls, gen_gammalss, cgen_gammalss, scatlss, dirichlet, zinb, zanb)
 for (constructor in constructors) {
   fam <- constructor()
   stopifnot(identical(fam$check.nei, guard),
     identical(install_guard(fam)$presetup, fam$presetup))
-  dat <- data.frame(y = seq(.1, .9, length.out = 12L), x = 1:12)
-  dat$x[2L] <- NA
-  form <- c(list(y ~ x), rep(list(~ 1), fam$nlp - 1L))
-  if (broken) for (method in c("NCV", "QNCV", "REML"))
-    blocked(gam(form, data = dat, family = fam, method = method, nei = minimal))
 }
 # Preserve an existing supported presetup expression, once and in order.
 fam <- betals(); fam$check.nei <- NULL
@@ -122,8 +101,7 @@ family <- fam; nei <- NULL; mf <- data.frame(y = 1:3)
 eval(fam$presetup)
 stopifnot(presetup_ran)
 
-# Model-frame omission uses all formulae, offset arguments and case weights,
-# after subset selection. Indices in nei refer to the selected pre-omission rows.
+# Compare missing-row handling with explicit complete-case fits.
 set.seed(441)
 n <- 90L
 dat <- data.frame(x = runif(n), z = runif(n), o = runif(n, -.1, .1),
@@ -135,30 +113,6 @@ grouped <- function(n) list(a = seq_len(n), ma = seq.int(3L, n, 3L),
   d = as.vector(apply(matrix(seq_len(n), 3L), 2L, rev)),
   md = seq.int(3L, n, 3L), jackknife = FALSE)
 nb <- grouped(n)
-if (broken) for (variable in c("y", "x", "z", "o", "o2", "w", "offset_argument")) {
-  dd <- dat
-  if (variable == "offset_argument") {
-    dd$oa <- 0; dd$oa[4L] <- NA
-    ff <- list(y ~ s(x, k = 4), ~ z)
-  } else {
-    dd[[variable]][4L] <- NA; dd$oa <- 0; ff <- form
-  }
-  for (method in c("NCV", "QNCV", "REML")) {
-    blocked(gam(ff, data = dd, family = betals(), weights = w, offset = oa,
-      method = method, nei = nb))
-    blocked(gam(ff, data = dd, family = betals(), weights = w, offset = oa,
-      subset = 3:62, method = method, nei = grouped(60L)))
-  }
-}
-# Matrix responses and multiple simultaneous missing variables follow the same hook.
-if (broken) {
-  dd <- dat; dd$y <- cbind(rep(2L, n), rep(3L, n)); dd$y[2L, 2L] <- NA
-  blocked(gam(form, data = dd, family = betabinomial(), method = "NCV", nei = nb))
-  dd <- dat; dd$y <- cbind(rep(.4, n), rep(.6, n)); dd$y[2L, 2L] <- NA
-  blocked(gam(form, data = dd, family = dirichlet(), method = "QNCV", nei = nb))
-  dd <- dat; dd$x[2L] <- NA; dd$o2[5L] <- NA; dd$w[8L] <- NA
-  blocked(gam(form, data = dd, weights = w, family = betals(), method = "NCV", nei = nb))
-}
 
 # Successful end-to-end routes: method, convergence and actual NCV diagnostics.
 check <- function(fit, method, ncv = TRUE) {
@@ -238,8 +192,6 @@ for (method in c("NCV", "QNCV")) {
     nei = grouped(nrow(clean)))
   check(rebuilt, method); near(fit$NCV, rebuilt$NCV); near(coef(fit), coef(rebuilt))
   dd <- gg; dd$x[c(2L, 5L, 8L)] <- NA
-  if (broken) blocked(gam(gf, data = dd, family = gen_gammalss(), method = method,
-    nei = grouped(nrow(dd))))
   clean <- dd[complete.cases(dd), ]
   check(gam(gf, data = clean, family = gen_gammalss(), method = method,
     nei = grouped(nrow(clean))), method)
@@ -247,8 +199,7 @@ for (method in c("NCV", "QNCV")) {
   check(gam(gf, data = dd, family = gen_gammalss(), method = method), method)
 }
 
-# Supported extended-family routes remain available without the defective
-# preprocessing: default LOO after omission and explicit rebuilt groups.
+# Check default leave-one-out and rebuilt groups for extended families.
 extended_nei <- function(n) {
   nb <- grouped(n); nb$d <- nb$a; nb
 }
@@ -269,49 +220,23 @@ for (name in c("pig", "log_logistic", "cumulative_link")) {
   clean <- dd[complete.cases(dd), ]
   check(gam(y ~ s(x, k = 6), data = clean, family = fam, method = "NCV",
     nei = extended_nei(nrow(clean))), "NCV")
-  if (packageVersion("mgcv") >= "1.9.4") {
-    # BAM reports its working-model NCV criterion in gcv.ubre, not $NCV.
-    check(bam(y ~ s(x, k = 6), data = dd, family = fam,
-      method = "NCV", discrete = TRUE), "NCV", ncv = FALSE)
-    check(bam(y ~ s(x, k = 6), data = clean, family = fam,
-      method = "NCV", discrete = TRUE, nei = extended_nei(nrow(clean))), "NCV", ncv = FALSE)
-  }
+  # BAM reports its working-model NCV criterion in gcv.ubre.
+  check(
+    bam(
+      y ~ s(x, k = 6), data = dd, family = fam,
+      method = "NCV", discrete = TRUE
+    ),
+    "NCV", ncv = FALSE
+  )
+  check(
+    bam(
+      y ~ s(x, k = 6), data = clean, family = fam,
+      method = "NCV", discrete = TRUE, nei = extended_nei(nrow(clean))
+    ),
+    "NCV", ncv = FALSE
+  )
 }
 
-# Interception limits are tested separately from inlaws guard coverage.
-# Extended families have no presetup; validation precedes preinitialize. BAM
-# performs the same faulty adjustment, then validates before any family hook.
-if (broken) {
-  dd <- dat; dd$x[2L] <- NA
-  extended <- list(pig(.4), log_logistic(.25), cumulative_link(R = 3),
-                   cgamma(.4), clognormal(.5), cmp(1.5), gpoisson(2))
-  for (fam in extended) {
-    ran <- FALSE
-    fam$preinitialize <- function(...) {ran <<- TRUE; stop("late hook reached")}
-    for (method in c("NCV", "QNCV", "REML")) {
-      msg <- error_message(gam(y ~ s(x, k = 4), data = dd, family = fam,
-        method = method, nei = nb))
-      stopifnot(!ran, identical(msg, "nei$ma faulty"))
-    }
-    msg <- error_message(bam(y ~ s(x, k = 4), data = dd, family = fam,
-      method = "NCV", discrete = TRUE, nei = nb))
-    stopifnot(!ran, identical(msg, "nei$ma does not match nei$a"))
-  }
-  # Incomplete lists fail inside nanei itself, even before general presetup.
-  fam <- betals(); ran <- FALSE
-  fam$check.nei <- function(...) {ran <<- TRUE; stop("guard reached")}
-  msg <- error_message(gam(form, data = dd, family = fam, method = "NCV",
-    nei = list(a = 1:n, ma = 1:n)))
-  stopifnot(!ran, identical(msg, "full nei list needed if data incomplete"))
-}
-
-# The shared helper does not replace independent QNCV and extended-family guards.
+# The shared neighbourhood guard preserves the beta family's QNCV error.
 msg <- error_message(gam(form, data = dat, family = betals(), method = "QNCV"))
 stopifnot(grepl("supports NCV but not QNCV", msg, fixed = TRUE))
-if (packageVersion("mgcv") == "1.9.4") for (fam in list(cgamma(.4), clognormal(.5), cmp(1.5), gpoisson(2))) {
-  for (method in c("NCV", "QNCV", "REML")) {
-    msg <- error_message(gam(y ~ s(x, k = 4), data = dat, family = fam,
-      method = method, nei = nb))
-    stopifnot(grepl("upstream NCV bugs", msg, fixed = TRUE))
-  }
-}

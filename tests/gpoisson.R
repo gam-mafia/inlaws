@@ -206,14 +206,16 @@ for (fam in list(gpoisson(4), template)) {
 }
 
 # Cloning must preserve mgcv's selector flags for both NCV objectives.
-if (packageVersion("mgcv") != "1.9.4") {
-  set.seed(1)
-  dat <- data.frame(x = runif(125))
-  dat$y <- gpoisson(1.5)$rd(exp(1.6 + sin(6 * dat$x)))
-  for (method in c("NCV", "QNCV")) {
-    b <- gam(y ~ s(x, k = 5), data = dat, family = template, method = method)
-    stopifnot(identical(b$method, method), b$outer.info$conv == "full convergence",
-              b$family$qapprox == (method == "QNCV"), template$getTheta(TRUE) == 2)
-  }
+set.seed(1)
+dat <- data.frame(x = runif(125))
+dat$y <- gpoisson(1.5)$rd(exp(1.6 + sin(6 * dat$x)))
+for (method in c("NCV", "QNCV")) {
+  b <- gam(y ~ s(x, k = 5), data = dat, family = template, method = method)
+  stopifnot(
+    identical(b$method, method),
+    b$outer.info$conv == "full convergence",
+    b$family$qapprox == (method == "QNCV"),
+    template$getTheta(TRUE) == 2
+  )
 }
 cat("Generalized Poisson distribution, derivatives and fitting: passed\n")

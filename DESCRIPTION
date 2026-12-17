@@ -20,7 +20,8 @@ Suggests:
     gratia,
     lifecycle,
     MASS,
-    quarto
+    quarto,
+    tinytest
 VignetteBuilder: quarto
 URL: https://gam-mafia.github.io/inlaws/,
     https://github.com/gam-mafia/inlaws

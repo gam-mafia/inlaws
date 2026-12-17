@@ -120,14 +120,11 @@ for (h in c(FALSE, TRUE)) {
   d$xcopy <- d$x
   rankdef <- gam(list(y ~ x + xcopy + offset(a), ~ x + offset(b), ~ z + offset(c)), data = d, weights = w, family = fam)
   near(fw$fitted.values, rankdef$fitted.values, 1e-4)
-  # mgcv 1.9-3 has an upstream fixed-sp setup bug when later predictors
-  # have no smooths. Reusing the unfixed setup avoids that setup path.
-  if (utils::packageVersion("mgcv") < "1.9.4") {
-    G <- gam(form, data=d, family=fam, fit=FALSE)
-    fs <- gam(G=G, start=coef(f), sp=f$sp)
-  } else fs <- gam(form, data=d, family=fam, start=coef(f), sp=f$sp)
 
+  # Fixing the smoothing parameters at their estimates reproduces the fit.
+  fs <- gam(form, data = d, family = fam, start = coef(f), sp = f$sp)
   near(fs$fitted.values, f$fitted.values, 1e-4)
+
   # Meaningful validation failures and boundary warnings.
   error(gam(list(y ~ 1, ~1, ~1), data = data.frame(y = c(0, .5)), family = fam), "integer counts")
   error(gam(list(y ~ 1, ~1, ~1), data = data.frame(y = c(0, 0)), family = fam), "all-zero")

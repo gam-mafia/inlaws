@@ -31,8 +31,7 @@ for(q in c(FALSE,TRUE)) {
     rp <- rm <- rho; rp[j] <- rp[j]+1e-4; rm[j] <- rm[j]-1e-4
     near(fit$NCV1[j],(call(rp,"NCV",q=q)$NCV-call(rm,"NCV",q=q)$NCV)/2e-4,1e-5)
   }
-  # Independently assemble each signed deletion Hessian and solve directly;
-  # this guards against the mgcv 1.9-4 Cholesky update discrepancy.
+  # Check the held-out predictors by solving each signed deletion system.
   ll <- f$ll(G$y,X,start,G$w,f,G$offset,deriv=1,ncv=TRUE)
   eta <- getFromNamespace(".scatlss_eta","inlaws")(X,start,G$offset)
   # The penalized negative Hessian is penalty minus log-likelihood Hessian.

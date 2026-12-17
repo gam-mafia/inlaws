@@ -81,20 +81,7 @@ for(method in c("NCV","QNCV")) {
     identical(omitted$outer.info$conv,"full convergence"))
   near(coef(omitted),coef(explicit),1e-6); near(logLik(omitted),logLik(explicit),1e-8)
 }
-# mgcv 1.9-4 nanei() corrupts cumulative boundaries for partially omitted
-# explicit groups. Reject all affected request routes, preserving REML alone.
-if(packageVersion("mgcv")=="1.9.4") {
-  nsub <- sum(subset)
-  groups <- list(a=seq_len(nsub),ma=pmin(seq.int(3L,nsub+2L,3L),nsub),
-    d=seq_len(nsub),md=pmin(seq.int(3L,nsub+2L,3L),nsub),jackknife=FALSE)
-  for(method in c("NCV","QNCV","REML")) {
-    err <- tryCatch(gam(missing_form,data=d,weights=w,subset=subset,na.action=na.exclude,
-      family=f,method=method,nei=groups),error=identity)
-    stopifnot(inherits(err,"error"),grepl("mgcv 1.9-4",conditionMessage(err),fixed=TRUE),
-      grepl("then construct nei",conditionMessage(err),fixed=TRUE))
-  }
-}
-# Rebuilding explicit groups on complete cases restores both criteria.
+# Check both criteria with explicit groups built from the complete cases.
 nclean <- sum(keep)
 groups <- list(a=seq_len(nclean),ma=pmin(seq.int(3L,nclean+2L,3L),nclean),
   d=seq_len(nclean),md=pmin(seq.int(3L,nclean+2L,3L),nclean),jackknife=FALSE)
@@ -102,17 +89,12 @@ for(method in c("NCV","QNCV")) {
   complete <- gam(missing_form,data=d[keep,],weights=w,family=f,method=method,nei=groups)
   stopifnot(complete$method==method,identical(complete$outer.info$conv,"full convergence"))
 }
-# An entirely parametric model has no smoothness parameters. Its NCV/QNCV
-# scores work with jackknife disabled; 1.9-4's empty-penalty jackknife fails.
+# Score an unpenalised model with the jackknife disabled.
 nd <- d[keep,]; nr <- seq_len(nrow(nd))
 plain_nei <- list(a=nr,ma=nr,d=nr,md=nr,jackknife=FALSE)
 for(method in c("NCV","QNCV")) {
   plain <- gam(forms,data=nd,weights=w,family=f,method=method,nei=plain_nei)
   stopifnot(plain$method==method,is.finite(plain$gcv.ubre))
-  if(packageVersion("mgcv")=="1.9.4") {
-    err <- tryCatch(gam(forms,data=nd,weights=w,family=f,method=method),error=identity)
-    stopifnot(inherits(err,"error"),grepl("empty-penalty",conditionMessage(err),fixed=TRUE))
-  }
 }
 # Shared preprocessing allows correctly adjusted whole-group omissions,
 # preserving the original optimizer hook and all three predictor offsets.
