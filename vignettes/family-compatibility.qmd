@@ -405,6 +405,9 @@ Additional NCV checks are in `tests/clognormal-ncv.R` and
 `tests/betabinomial-smoothing.R`. Update this table when adding fitting
 routes or extending their validation.
 
-For the four extended families, `tests/extended-family-routes.R` checks
-fixed and estimated dispersion, offsets, case weights, family reuse,
-likelihood statistics, independent distribution limits and NCV fits.
+For `cgamma()`, `clognormal()`, `cmp()` and `gpoisson()`, the primary tests
+in `inst/tinytest/test-extended-family-*.R` check weighted models with offsets,
+likelihood statistics and agreement with Poisson, Gamma and log-Gaussian
+reference fits. The weekly tests in `tools/secondary-tests/test-extended-family-*.R`
+extend these checks to more fitting methods, fixed and estimated dispersion,
+explicit leave-one-out neighbourhoods and reuse of the same family object.

@@ -140,11 +140,13 @@ package dependencies, then run these commands from the repository root.
 The runner installs the current checkout once in a temporary library and
 reports timings by file. It uses up to four workers by default. Set
 `TEST_CPUS=1` for serial execution or increase it to use more local cores.
-`TEST_PATTERN` selects file names by regular expression. For example, to run
-only the hyper-Poisson tests in both suites, use
+`TEST_PATTERN` selects file names by regular expression. To run both suites
+for hyper-Poisson or for the four extended families, use the corresponding
+command below.
 
 ```sh
 make test-full TEST_PATTERN=hyper-poisson TEST_CPUS=6
+make test-full TEST_PATTERN=extended-family TEST_CPUS=6
 ```
 
 Without Make, run `Rscript --vanilla tools/run-tests.R full` with `primary`,
@@ -155,12 +157,20 @@ apply.
   number of representative models. For hyper-Poisson this includes the
   distribution, derivatives, REML fits with varying and constant dispersion,
   and numerical checks of NCV and QNCV scores at fixed smoothing parameters.
-  `tests/tinytest.R` runs them during `R CMD check`.
+  For `cgamma()`, `clognormal()`, `cmp()` and `gpoisson()`, they cover
+  discrete BAM with fixed dispersion and comparisons with standard families.
+  The weighted GAMs in this comparison estimate dispersion by REML for
+  `cgamma()`, `clognormal()` and `gpoisson()`.
+  `tests/tinytest.R` runs the primary files during `R CMD check`.
   The existing base R scripts in `tests/` also run until they are migrated.
 - **Secondary** tests in `tools/secondary-tests/` cover more expensive cases.
   Hyper-Poisson examples include comparing REML optimisers, selecting
   smoothness by NCV and QNCV, checking gradients against refits, and testing
-  shared predictors and weights. These files stay out of the source package.
+  shared predictors and weights. The extended-family tests add the weighted
+  CMP fit with estimated dispersion, other GAM and BAM fitting methods,
+  leave-one-out comparisons and checks that reusing a family preserves
+  earlier fits.
+  These files stay out of the source package.
   GitHub Actions runs them on `main` every Monday at 03:23 UTC on Ubuntu with
   R release and R devel. The workflow can also be started manually.
 
