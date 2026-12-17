@@ -27,5 +27,5 @@ reference <- dt(grid$z, grid$nu, log = TRUE) - log(grid$sigma)
 error <- max(abs(r$ell[,1]-reference))
 stopifnot(error < 1e-9, all(is.finite(r$ell)))
 cat("Maximum density error:", format(error, digits = 5), "\n")
-# Complete fitting, derivative and signed-deletion references are regression
-# tests in tests/scatlss-{models,derivatives,distributions,ncv}.R.
+# See inst/tinytest/test-scatlss-*.R for fitting and derivative checks
+# and tools/secondary-tests/test-scatlss-selection.R for smoothing selection.

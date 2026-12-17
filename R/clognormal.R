@@ -1,40 +1,63 @@
-# Independent lognormal likelihood. Taylor coefficients are derivatives divided
-# by factorials, in (mu, log(sigma)); multiplication is polynomial convolution.
-# No numerical differencing or censored-normal family implementation is used.
-.clnormal_jets <- function(order, theta_order = 2L) {
+# The censored lognormal, censored gamma and log-logistic families use
+# Taylor coefficients equal to mixed derivatives divided by factorials.
+# Column ordering and convolution pairs depend only on the orders.
+.clnormal_make_jets <- function(order, theta_order) {
   powers <- expand.grid(a = 0:order, b = 0:min(theta_order, order))
   powers <- as.matrix(powers[rowSums(powers) <= order, ])
   nc <- nrow(powers)
+  a <- outer(powers[, 1], powers[, 1], "+")
+  b <- outer(powers[, 2], powers[, 2], "+")
   pairs <- lapply(seq_len(nc), function(k) {
-    z <- which(outer(powers[, 1], powers[, 1], "+") == powers[k, 1] &
-               outer(powers[, 2], powers[, 2], "+") == powers[k, 2], arr.ind = TRUE)
-    z
+    z <- which(a == powers[k, 1] & b == powers[k, 2], arr.ind = TRUE)
+    list(left = z[, 1], right = z[, 2])
   })
   constant <- function(x) cbind(x, matrix(0, length(x), nc - 1L))
   multiply <- function(x, y) {
+    if (!order) return(x * y)
     out <- x * 0
     for (k in seq_len(nc)) {
       z <- pairs[[k]]
-      out[, k] <- rowSums(x[, z[, 1], drop = FALSE] * y[, z[, 2], drop = FALSE])
+      terms <- x[, z$left, drop = FALSE] * y[, z$right, drop = FALSE]
+      out[, k] <- .rowSums(terms, nrow(x), length(z$left))
     }
     out
   }
   compose <- function(x, coefficients) {
-    dx <- x; dx[, 1] <- 0
-    out <- constant(coefficients[[1]])
-    power <- constant(rep(1, nrow(x)))
-    if (order) for (k in seq_len(order)) {
-      power <- multiply(power, dx)
+    out <- constant(coefficients[[1L]])
+    if (!order) return(out)
+    # The first power is the increment itself. Only higher powers need
+    # a polynomial product.
+    dx <- x
+    dx[, 1] <- 0
+    power <- dx
+    for (k in seq_len(order)) {
+      if (k > 1L) power <- multiply(power, dx)
       out <- out + power * coefficients[[k + 1L]]
     }
     out
   }
-  exponential <- function(x) compose(x, lapply(0:order, function(k) exp(x[, 1])/factorial(k)))
+  exponential <- function(x) {
+    value <- exp(x[, 1])
+    compose(x, lapply(0:order, function(k) value / factorial(k)))
+  }
   logarithm <- function(x) compose(x, c(list(log(x[, 1])),
     lapply(seq_len(order), function(k) (-1)^(k - 1)/(k * x[, 1]^k))))
   list(powers = powers, constant = constant, multiply = multiply,
        compose = compose, exp = exponential, log = logarithm)
 }
+
+# Build each set of operators once. General families need every mixed
+# derivative, while the extended families can stop at two scale derivatives.
+.clnormal_jets <- local({
+  full <- lapply(0:4, function(k) .clnormal_make_jets(k, k))
+  limited <- lapply(3:4, .clnormal_make_jets, theta_order = 2L)
+  function(order, theta_order = 2L) {
+    if (order > 4L) return(.clnormal_make_jets(order, theta_order))
+    if (theta_order >= order) return(full[[order + 1L]])
+    if (theta_order == 2L) return(limited[[order - 2L]])
+    .clnormal_make_jets(order, theta_order)
+  }
+})
 
 .clnormal_response <- function(y) {
   if (!is.numeric(y)) stop("clognormal requires a numeric response")

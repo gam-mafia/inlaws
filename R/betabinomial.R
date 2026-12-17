@@ -149,19 +149,26 @@ betabinomial <- function(link = list("logit", "log")) {
   out <- matrix(0, length(n), order + 1L)
   ii <- which(n > 1 & n <= 64)
   if (length(ii)) {
-    # Bound temporary matrix sizes while vectorizing the short recurrences.
-    # In particular, saturated one-row likelihoods should not loop in R.
+    # Each column holds one recurrence step for all rows in the block.
+    # Work in column-major order and zero out terms beyond each row's n.
     for (first in seq.int(1L, length(ii), by = 256L)) {
       jj <- ii[seq.int(first, min(first + 255L, length(ii)))]
       k <- seq_len(max(n[jj]) - 1L)
-      z <- outer(t[jj], log(k), function(a, b) b - a)
-      z[outer(n[jj], k, `<=`)] <- -Inf
-      r <- stats::plogis(z); s <- stats::plogis(-z)
-      out[jj, 1L] <- rowSums(.bb_softplus(z))
-      if (order > 0L) out[jj, 2L] <- -rowSums(r)
-      if (order > 1L) out[jj, 3L] <- rowSums(r * s)
-      if (order > 2L) out[jj, 4L] <- rowSums(r * s * (r - s))
-      if (order > 3L) out[jj, 5L] <- rowSums(r * s * (1 - 6 * r * s))
+      nr <- length(jj)
+      z <- rep(log(k), each = nr) - t[jj]
+      z[rep(k, each = nr) >= n[jj]] <- -Inf
+      total <- function(x) .rowSums(x, nr, length(k))
+      out[jj, 1L] <- total(.bb_softplus(z))
+      if (!order) next
+
+      r <- stats::plogis(z)
+      out[jj, 2L] <- -total(r)
+      if (order < 2L) next
+      s <- stats::plogis(-z)
+      rs <- r * s
+      out[jj, 3L] <- total(rs)
+      if (order > 2L) out[jj, 4L] <- total(rs * (r - s))
+      if (order > 3L) out[jj, 5L] <- total(rs * (1 - 6 * r * s))
     }
   }
   ii <- which(n > 64 & log(n) - t < log(0.05))
@@ -211,13 +218,14 @@ betabinomial <- function(link = list("logit", "log")) {
 # Packed predictor derivatives: eta1^r, eta1^(r-1)*eta2, ..., eta2^r.
 # Use partial Bell polynomials to compose F(log(mu)+eta2) and F(log(1-mu)+eta2).
 .bb_derivatives <- function(y, m, eta, order = 4L) {
-  u <- stats::plogis(eta[, 1L]); v <- stats::plogis(-eta[, 1L])
   lu <- -.bb_softplus(-eta[, 1L]); lv <- -.bb_softplus(eta[, 1L])
   fa <- .bb_rising(lu + eta[, 2L], y, order)
   fb <- .bb_rising(lv + eta[, 2L], m - y, order)
   fc <- .bb_rising(eta[, 2L], m, order)
   out <- list(l0 = lchoose(m, y) + y * lu + (m - y) * lv + fa[, 1L] + fb[, 1L] - fc[, 1L])
   if (!order) return(out)
+  u <- stats::plogis(eta[, 1L])
+  v <- stats::plogis(-eta[, 1L])
   du <- list(v, -u * v, -u * v * (v - u), -u * v * (1 - 6 * u * v))
   dv <- du; dv[[1L]] <- -u
   bell <- function(d) list(list(1), list(d[[1L]]),
@@ -322,10 +330,34 @@ betabinomial <- function(link = list("logit", "log")) {
 }
 
 .bb_saturated <- function(y, m, logphi) {
+  # Only the mean varies during each scalar optimisation. For short
+  # recurrences keep the log indices and denominator fixed across trials.
+  # Large totals still need the stable large-n formulas in .bb_rising().
   vapply(seq_along(y), function(i) {
     if (m[i] == 0 || y[i] == 0 || y[i] == m[i]) return(0)
-    objective <- function(eta) .bb_derivatives(y[i], m[i],
-      matrix(c(eta, logphi[i]), 1L), 0L)$l0
+    if (m[i] <= 64L) {
+      successes <- y[i]
+      failures <- m[i] - successes
+      log_phi <- logphi[i]
+      log_choose <- lchoose(m[i], successes)
+      log_k <- log(seq_len(m[i] - 1L))
+      left <- log_k[seq_len(successes - 1L)]
+      right <- log_k[seq_len(failures - 1L)]
+      denominator <- sum(.bb_softplus(log_k - log_phi))
+      objective <- function(eta) {
+        log_tail <- log1p(exp(-abs(eta)))
+        log_mu <- min(eta, 0) - log_tail
+        log_complement <- -max(eta, 0) - log_tail
+        log_choose + successes * log_mu + failures * log_complement +
+          sum(.bb_softplus(left - (log_mu + log_phi))) +
+          sum(.bb_softplus(right - (log_complement + log_phi))) -
+          denominator
+      }
+    } else {
+      objective <- function(eta) {
+        .bb_derivatives(y[i], m[i], matrix(c(eta, logphi[i]), 1L), 0L)$l0
+      }
+    }
     # For interior counts, the maximizing mean lies between y/m and 1/2.
     ends <- sort(c(stats::qlogis(y[i] / m[i]), 0))
     if (diff(ends) < 1e-10) return(objective(mean(ends)))

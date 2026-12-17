@@ -45,40 +45,85 @@
   v
 }
 
+# Log of the scale on the logit link, evaluated without rounding plogis()
+# to zero or one in the tails.
+.llog_log_scale <- function(theta) {
+  pmin(theta, 0) - log1p(exp(-abs(theta)))
+}
+
 # Shared analytic Taylor evaluator, in (mu, logit(s)) or (log(mu), logit(s)).
-# Coefficients are derivatives divided by factorials, not finite differences.
+# Coefficients are derivatives divided by factorials.
 .llog_eval <- function(y, mu, theta, order = 0L, predictor = FALSE) {
   n <- length(y)
-  mu <- rep_len(mu, n); theta <- rep_len(theta, n)
+  mu <- rep_len(mu, n)
   j <- .clnormal_jets(order, order)
-  C <- j$constant; M <- j$multiply
-  u <- C(mu); t <- C(theta)
-  if (order) {
-    u[, which(j$powers[, 1] == 1 & j$powers[, 2] == 0)] <- 1
-    t[, which(j$powers[, 1] == 0 & j$powers[, 2] == 1)] <- 1
+  C <- j$constant
+
+  # Deviance and line searches only need values. Preserve the small argument
+  # of sin(pi*s) at either boundary and evaluate a global scale just once.
+  if (!order) {
+    if (length(theta) != 1L) theta <- rep_len(theta, n)
+    log_y <- log(y)
+    log_s <- .llog_log_scale(theta)
+    correction <- .llog_sinc(exp(.llog_log_scale(-abs(theta))))[[1L]]
+    correction <- correction - pmax(theta, 0)
+    location <- (if (predictor) mu else log(mu)) + correction
+    z <- (log_y - location) * exp(-log_s)
+    ell <- stats::dlogis(z, log = TRUE) - log_s - log_y
+    sat <- -log_s - (log(4) + log_y)
+    return(list(ell = C(ell), sat = C(sat), powers = j$powers))
   }
-  softplus <- function(x) {
-    v <- x[, 1]; p <- stats::plogis(v); q <- stats::plogis(-v)
-    ds <- list(pmax(v, 0) + log1p(exp(-abs(v))), p, p*q,
-               p*q*(q-p), p*q*(1-6*p*q))
-    j$compose(x, lapply(0:order, function(k) ds[[k+1L]]/factorial(k)))
+
+  theta <- rep_len(theta, n)
+  # Mean and logit scale enter separately until z is formed. Their pure
+  # derivatives can go straight into the corresponding Taylor columns.
+  mean_cols <- which(j$powers[, 2] == 0)
+  scale_cols <- which(j$powers[, 1] == 0)
+  log_mu <- C(if (predictor) mu else log(mu))
+  if (predictor) {
+    log_mu[, mean_cols[2]] <- 1
+  } else {
+    for (k in seq_len(order)) {
+      log_mu[, mean_cols[k + 1L]] <- (-1)^(k - 1) / (k * mu^k)
+    }
   }
-  logS <- -softplus(-t)
-  S <- j$exp(logS); U <- j$exp(-softplus(t))
-  # sin(pi*s) = sin(pi*(1-s)); use the small argument at either boundary.
+  p <- stats::plogis(theta)
+  q <- stats::plogis(-theta)
+  ds <- list(q, -p * q, p * q * (p - q), -p * q * (1 - 6 * p * q))
+  log_s <- C(.llog_log_scale(theta))
+  for (k in seq_len(order)) {
+    log_s[, scale_cols[k + 1L]] <- ds[[k]] / factorial(k)
+  }
+
+  # sin(pi*s) = sin(pi*(1-s)). Above s = 1/2 use log(1-s) = log(s) - theta.
+  # Only the value and first derivative differ from log(s).
   upper <- theta > 0
-  V <- S; V[upper, ] <- U[upper, ]
-  ds <- .llog_sinc(V[, 1], order)
-  correction <- j$compose(V, lapply(0:order, function(k) ds[[k+1L]]/factorial(k)))
-  correction[upper, ] <- correction[upper, , drop = FALSE] - t[upper, , drop = FALSE]
-  loc <- (if (predictor) u else j$log(u)) + correction
-  z <- M(C(log(y))-loc, j$exp(-logS))
-  p <- stats::plogis(z[, 1]); q <- stats::plogis(-z[, 1])
-  ds <- list(stats::dlogis(z[, 1], log = TRUE), q-p, -2*p*q,
-             -2*p*q*(q-p), -2*p*q*(1-6*p*q))
-  density <- j$compose(z, lapply(0:order, function(k) ds[[k+1L]]/factorial(k)))
-  list(ell = density - logS - C(log(y)),
-       sat = -logS - C(log(4) + log(y)), powers = j$powers)
+  log_v <- log_s
+  log_v[upper, 1] <- .llog_log_scale(-theta[upper])
+  log_v[upper, scale_cols[2]] <- -p[upper]
+  v <- j$exp(log_v)
+  ds <- .llog_sinc(v[, 1], order)
+  correction <- j$compose(v, lapply(0:order, function(k) ds[[k + 1L]] / factorial(k)))
+  correction[upper, 1] <- correction[upper, 1] - theta[upper]
+  correction[upper, scale_cols[2]] <- correction[upper, scale_cols[2]] - 1
+
+  log_y <- C(log(y))
+  z <- j$multiply(log_y - (log_mu + correction), j$exp(-log_s))
+  p <- stats::plogis(z[, 1])
+  q <- stats::plogis(-z[, 1])
+  ds <- list(
+    stats::dlogis(z[, 1], log = TRUE),
+    q - p,
+    -2 * p * q,
+    -2 * p * q * (q - p),
+    -2 * p * q * (1 - 6 * p * q)
+  )
+  density <- j$compose(z, lapply(0:order, function(k) ds[[k + 1L]] / factorial(k)))
+  list(
+    ell = density - log_s - log_y,
+    sat = -log_s - C(log(4) + log(y)),
+    powers = j$powers
+  )
 }
 
 .llog_parameters <- function(mu, s = NULL) {

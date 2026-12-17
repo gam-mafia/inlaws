@@ -22,9 +22,9 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::covr, any::xml2
+          extra-packages: cran::mgcv, any::covr, any::xml2
           needs: coverage
-      - name: Measure coverage of base-R regression tests
+      - name: Measure primary test coverage
         shell: Rscript {0}
         run: |
           coverage <- covr::package_coverage(

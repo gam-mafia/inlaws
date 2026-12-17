@@ -35,7 +35,7 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::brms, local::.
+          extra-packages: cran::mgcv, any::brms, local::.
           dependencies: '"hard"'
           install-quarto: false
       - name: Compare Dirichlet family with brms

@@ -143,7 +143,7 @@ existing unreleased new-feature entry, the family help, and compatibility
 vignette. No `predict_fam*` API or family-specific prediction wrapper is added.
 
 `inst/maths/zinb-zanb.md` records the moment formulas, Jacobian contraction,
-and small-mean/near-Poisson calculations. Tests in `tests/zinb-prediction.R`
+and small-mean/near-Poisson calculations. Tests in `inst/tinytest/test-zinb-prediction.R`
 use independent NB PMF sums and coefficient finite differences, not just the
 same moment helper twice. They cover both families, full correlated and
 smoothing-corrected covariance, real and synthetic overlapping coefficient
@@ -158,7 +158,7 @@ decisions in the prediction regression test.
 Completed validation on macOS Tahoe 26.6.1, R 4.6.1 (aarch64), mgcv 1.9-4:
 
 * `R CMD INSTALL` into an isolated temporary library: passed.
-* Standalone `tests/zinb-prediction.R` and `tests/zinb-models.R`: passed.
+* Standalone prediction and model checks passed.
 * Help regenerated with roxygen2 8.1.1; `man/zinb.Rd` matches that output.
 * `R CMD build`: passed, including the compatibility vignette. The first
   sandboxed attempt could not write Quarto's Sass cache; rebuilding with

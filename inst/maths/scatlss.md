@@ -107,10 +107,11 @@ signed deletion updates.
 The response-attribute-loss issue guarded by the package's extended-family
 helper does not apply here: the numeric response subsets directly. No
 blanket extended-family guard is applied to `scatlss()`. End-to-end default and
-grouped NCV/QNCV, and NCV requested through `nei` during REML, are regression tested
-on installed mgcv 1.9-4. No installed mgcv code is patched and there is no public
-bypass. A separate mgcv 1.9-4 `nanei()` defect can corrupt indices or cumulative
-boundaries when missing observations adjust explicit neighbourhoods.
+grouped NCV/QNCV, and NCV requested through `nei` during REML, are tested
+with the current CRAN release of mgcv. No installed mgcv code is patched
+and there is no public bypass. A separate `nanei()` defect in mgcv 1.9-4
+can corrupt indices or cumulative boundaries when missing observations
+adjust explicit neighbourhoods.
 The constructor uses the shared `.inlaws_ncv_family()` installer, which
 prepends `.inlaws_check_ncv_nei()` before its existing BFGS optimizer setup.
 It checks adjusted structure on the installed version without presuming a

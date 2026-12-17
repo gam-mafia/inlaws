@@ -130,14 +130,14 @@ pigls <- function(link = list("log", "log")) {
     l0 <- wt * .pig_logpmf(y, mu, t)
     return(list(l = sum(l0), l0 = l0))
   }
-  ell <- tryCatch(.pig_lljet(y, mu, t, predictor = TRUE), error = function(e) {
+  order <- if (deriv == 1) 2L else if (deriv < 4) 3L else 4L
+  ell <- tryCatch(.pig_lljet(y, mu, t, predictor = TRUE, order = order), error = function(e) {
     if (identical(conditionMessage(e), "PIG likelihood derivatives exceed numerical range"))
       return(NULL)
     stop(e)
   })
   if (is.null(ell)) return(bad())
   ell <- ell * wt
-  order <- if (deriv == 1) 2L else if (deriv < 4) 3L else 4L
   packed <- lapply(seq_len(order), function(k) {
     cols <- k * (k + 1) / 2 + seq_len(k + 1L)
     sweep(ell[, cols, drop = FALSE], 2, factorial(k:0) * factorial(0:k), `*`)

@@ -1,7 +1,10 @@
 # Validation of the pure-R CMP reference family
 
 Validated on 2026-09-25 using R 4.6.1 (aarch64-apple-darwin23) and mgcv 1.9-4.
-The reproducible base-R regression suite is `tests/cmp.R`.
+The current primary checks are in `inst/tinytest/test-cmp.R`. The weekly
+checks in `tools/secondary-tests/test-cmp-dispersion.R` and
+`tools/secondary-tests/test-cmp-reuse.R` cover dispersion estimation and
+reuse of the same family object.
 
 ## Numerical coverage
 

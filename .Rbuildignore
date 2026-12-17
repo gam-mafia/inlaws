@@ -11,3 +11,6 @@
 ^coverage\.(csv|rds)$
 ^vignettes/\.quarto$
 ^output$
+^Makefile$
+^tools/run-tests[.]R$
+^tools/secondary-tests$

@@ -19,9 +19,9 @@
   asym[is.na(asym)] <- FALSE
   if (any(asym)) {
     out <- j$constant(numeric(n)); ix <- which(asym); r <- core
-    for (name in c("location", "sigma", "Q", "normalizer", "correction", "t"))
+    for (name in c("location", "sigma", "Q", "normalizer", "inv_sigma", "t"))
       r[[name]] <- core[[name]][ix, , drop = FALSE]
-    zz <- j$multiply(j$constant(boundary[ix])-r$location, j$exp(-r$t))
+    zz <- j$multiply(j$constant(boundary[ix])-r$location, r$inv_sigma)
     slope_jet <- j$multiply(j$expm1(j$multiply(r$Q, zz)),
       j$inverse(j$multiply(r$sigma, r$Q)))
     negative <- Q[ix] < 0
@@ -34,7 +34,14 @@
   width <- sigma/pmax(abs(slope), 1/(1+abs(Q)))
   width[finite] <- if (is.null(span)) hi[finite]-lo[finite] else span[finite]
   peak_at <- pmin(hi, pmax(lo, a))
-  reference <- .gen_gamma_log_density(peak_at, core); peak <- reference[, 1]
+  # z and Q*z are affine in log response. Compute their jets at the
+  # reference point once per observation, then translate them at each node.
+  z0 <- j$multiply(j$constant(peak_at) - core$location, core$inv_sigma)
+  x0 <- j$multiply(core$Q, z0)
+  slope_x <- j$multiply(core$Q, core$inv_sigma)
+  penalty0 <- .gen_gamma_penalty(z0, x0, j)
+  reference <- core$normalizer - core$t - penalty0
+  peak <- reference[, 1L]
   previous <- NULL
   for (size in c(16L, 32L, 64L, 128L, 256L)) {
     rule <- .gauss_legendre(size); u <- (rule$nodes+1)/2
@@ -44,9 +51,6 @@
     fi <- finite[ix]
     at[fi] <- lo[ix[fi]] + width[ix[fi]]*uu[fi]
     lj[fi] <- log(width[ix[fi]])
-    r <- core
-    for (name in c("location", "sigma", "Q", "normalizer", "correction", "t"))
-      r[[name]] <- core[[name]][ix, , drop = FALSE]
     # Far-tail nodes can overflow exp(Q*z). Their contribution and all its
     # first four derivatives are below floating-point accuracy.
     zz <- (at-a[ix])/sigma[ix]; xx <- Q[ix]*zz
@@ -54,15 +58,21 @@
     nz <- abs(xx) > 1e-5
     penalty[nz] <- (expm1(xx[nz])-xx[nz])/Q[ix[nz]]^2
     log_base <- core$normalizer[ix, 1]-eta[ix, 2]-penalty
-    active <- is.finite(log_base) & log_base-peak[ix]+lj > -650
-    at[!active] <- a[ix[!active]]
-    log_f <- .gen_gamma_log_density(at, r)-reference[ix, , drop = FALSE]
-    log_f[, 1] <- log_f[, 1]+lj
-    log_f[!active, ] <- 0
-    integrand <- j$exp(log_f)
-    integrand[!active, ] <- 0
-    integrand <- integrand * rep(rule$weights/2, n)
-    total <- rowsum(integrand, ix, reorder = FALSE)
+    active <- which(is.finite(log_base) & log_base - peak[ix] + lj > -650)
+    # Expand the parameter jets only at nodes that contribute to the sum.
+    # A row with no such nodes keeps a zero integral.
+    total <- matrix(0, n, ncol(reference))
+    if (length(active)) {
+      ix <- ix[active]
+      delta <- at[active] - peak_at[ix]
+      z <- z0[ix, , drop = FALSE] + delta * core$inv_sigma[ix, , drop = FALSE]
+      x <- x0[ix, , drop = FALSE] + delta * slope_x[ix, , drop = FALSE]
+      log_f <- penalty0[ix, , drop = FALSE] - .gen_gamma_penalty(z, x, j)
+      log_f[, 1L] <- log_f[, 1L] + lj[active]
+      weights <- rep(rule$weights / 2, n)[active]
+      integrand <- j$exp(log_f) * weights
+      total[unique(ix), ] <- rowsum(integrand, ix, reorder = FALSE)
+    }
     answer <- j$log(total)+reference
     if (!is.null(previous) && all(is.finite(answer)) &&
         max(abs(answer-previous)/(1+abs(answer))) < 2e-10) return(answer)

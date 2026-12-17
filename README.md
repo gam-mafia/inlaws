@@ -96,10 +96,9 @@ predictors to `gam()`. Supply three formulae, for example
 The fixed links are identity, log and `nu = min.df + exp(eta_nu)`, with
 `min.df = 3` by default and finite `min.df > 2` required. Response predictions
 contain `mu`, `sigma`, `nu`; sigma is a scale, with response variance
-`sigma^2 * nu / (nu - 2)`. REML Newton/BFGS and NCV/QNCV BFGS are tested on
-mgcv 1.9-4 using local general-family NCV compatibility measures. A separate
-upstream missing-row preprocessing defect can corrupt explicit neighbourhoods;
-affected requests error with instructions to clean rows and rebuild `nei`. See
+`sigma^2 * nu / (nu - 2)`. The tests cover REML with Newton and BFGS
+and NCV/QNCV with BFGS. If removing missing rows corrupts explicit
+neighbourhoods, the error explains how to clean the data and rebuild `nei`. See
 `?scatlss`, the compatibility vignette, and `inst/examples/scatlss.R` for
 covariate-dependent tail weight and limitations.
 
@@ -125,23 +124,86 @@ are outside this package's scope.
 
 ## Development
 
-From the repository's parent directory:
+### Running tests
+
+The test suites target the current CRAN release of **mgcv**. GitHub Actions
+requests it explicitly because the version bundled with R can be older.
+For local runs, install the current **mgcv**, **tinytest** and the remaining
+package dependencies, then run these commands from the repository root.
+
+| Command | Tests |
+| --- | --- |
+| `make test` | Primary suite used by `R CMD check` |
+| `make test-secondary` | Extended model and numerical comparisons |
+| `make test-full` | Both suites |
+
+The runner installs the current checkout once in a temporary library and
+reports timings by file. It uses up to four workers by default. Set
+`TEST_CPUS=1` for serial execution or increase it to use more local cores.
+`TEST_PATTERN` selects file names by regular expression. To run both suites
+for hyper-Poisson or for the four extended families, use the corresponding
+command below.
+
+```sh
+make test-full TEST_PATTERN=hyper-poisson TEST_CPUS=6
+make test-full TEST_PATTERN=extended-family TEST_CPUS=6
+make test-full TEST_PATTERN='cmpls|pigls' TEST_CPUS=6
+```
+
+Without Make, run `Rscript --vanilla tools/run-tests.R full` with `primary`,
+`secondary` or `full` as the last argument. The same environment variables
+apply.
+
+- **Primary** tests in `inst/tinytest/` check numerical results and a small
+  number of representative models. For hyper-Poisson this includes the
+  distribution, derivatives, REML fits with varying and constant dispersion,
+  and numerical checks of NCV and QNCV scores at fixed smoothing parameters.
+  For `cgamma()`, `clognormal()`, `cmp()` and `gpoisson()`, they cover
+  discrete BAM with fixed dispersion and comparisons with standard families.
+  The weighted GAMs in this comparison estimate dispersion by REML for
+  `cgamma()`, `clognormal()` and `gpoisson()`.
+  `tests/tinytest.R` runs the primary files during `R CMD check`.
+  For example, `zipoisson()` checks the NCV and QNCV scores at fixed
+  smoothing parameters against an independent mixture likelihood and
+  its quadratic approximation. `cmpls()` and `pigls()` check
+  NCV scores at fixed smoothing parameters against independently evaluated
+  probabilities and compare the predictions with exact deletion refits.
+- **Secondary** tests in `tools/secondary-tests/` cover more expensive cases.
+  Hyper-Poisson examples include comparing REML optimisers, selecting
+  smoothness by NCV and QNCV, checking gradients against refits, and testing
+  shared predictors and weights. The extended-family tests add the weighted
+  CMP fit with estimated dispersion, other GAM and BAM fitting methods,
+  leave-one-out comparisons and checks that reusing a family preserves
+  earlier fits.
+  Other weekly files compare optimisers, select smoothing parameters by
+  leave-one-out and grouped cross-validation, and check derivatives using
+  repeated fits. These files stay out of the source package.
+  GitHub Actions runs them on `main` every Monday at 03:23 UTC on Ubuntu with
+  R release and R devel. The workflow can also be started manually.
+
+Name new **tinytest** files `test-*.R`. Explain what each model exercises and
+how the expected result was obtained. Keep one statement per line and use
+`info` to identify individual cases in loops. Each file should run on its
+own and record at least one expectation.
+
+### Checking the package
+
+Run the following commands from the repository's parent directory.
 
 ```sh
 R CMD build inlaws
 R CMD check --no-manual inlaws_0.0.0.9000.tar.gz
 ```
 
-The base-R regression tests live in `tests/` and run during `R CMD check`.
 Regenerate documentation with `roxygen2::roxygenise("inlaws")` after editing
 roxygen comments. See `MIGRATION.md` for provenance and original attribution.
 
 GitHub Actions runs `R CMD check` on Linux, macOS, and Windows. The coverage
-workflow runs the base-R tests with **covr**, reports the percentage in the run
+workflow runs the primary suite with **covr**, reports the percentage in the run
 summary, and uploads XML, CSV, and RDS coverage reports as the `coverage`
 artifact. No external coverage service or token is required.
 
-The secondary `brms-validation` workflow compares the Dirichlet likelihood,
+The independent `brms-validation` workflow compares the Dirichlet likelihood,
 conditional means, and generated Stan parameterization with **brms** on Linux.
 It runs for changes to R code, package metadata, validation scripts, or its
 workflow, and can also be started manually. It runs independently of the

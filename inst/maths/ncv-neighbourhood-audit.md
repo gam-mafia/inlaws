@@ -84,7 +84,8 @@ prepends the shared preprocessing check and preserves its existing presetup
 BFGS optimizer selection. The duplicated `.scatlss_check_nei()` implementation
 and constructor check field/call have been removed. The family uses the
 `ncv-neighbourhoods` roxygen template and appears in the constructor regression
-suite in `tests/ncv-neighbourhoods.R`.
+suite in `inst/tinytest/test-ncv-neighbourhoods.R`. Broader model comparisons
+run weekly in `tools/secondary-tests/test-ncv-neighbourhoods-models.R`.
 
 Its independent fully unpenalized jackknife-covariance guard, signed-curvature
 deletion solves and local QNCV/offset handling remain intact. The shared
@@ -92,4 +93,4 @@ integration tests cover NCV/QNCV and REML-with-`nei` guard routes and installer
 idempotence. Student-t model tests additionally check successful whole-group
 omission against complete-case rebuilt neighbourhoods, and retained BFGS
 selection. Numerical score/gradient, signed-deletion and covariance references
-remain in `tests/scatlss-ncv.R`; they are distinct from preprocessing coverage.
+remain in `inst/tinytest/test-scatlss-ncv.R`.

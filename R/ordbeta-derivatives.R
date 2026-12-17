@@ -32,10 +32,18 @@
 }
 
 .ordbeta_mul <- function(a, b, basis) {
+  # Fisher information only needs first derivatives. Apply the product
+  # rule to all columns at once and retain the constant term just once.
+  if (basis$degree == 1L) {
+    ans <- a * b[, 1] + b * a[, 1]
+    ans[, 1] <- a[, 1] * b[, 1]
+    return(ans)
+  }
   ans <- a * 0
   for (k in seq_along(basis$pairs)) {
     ij <- basis$pairs[[k]]
-    ans[, k] <- rowSums(a[, ij[, 1], drop = FALSE] * b[, ij[, 2], drop = FALSE])
+    terms <- a[, ij[, 1], drop = FALSE] * b[, ij[, 2], drop = FALSE]
+    ans[, k] <- .rowSums(terms, nrow(a), nrow(ij))
   }
   ans
 }
@@ -69,8 +77,13 @@
     d <- switch(kind,
       exp = rep(list(exp(v)), 5),
       log = list(log(v), 1/v, -1/v^2, 2/v^3, -6/v^4),
-      lgamma = list(lgamma(v), digamma(v), trigamma(v), psigamma(v, 2), psigamma(v, 3)),
-      trigamma = lapply(1:5, function(k) psigamma(v, k)),
+      lgamma = {
+        values <- list(lgamma(v), digamma(v), trigamma(v))
+        if (basis$degree >= 3L) values[[4L]] <- psigamma(v, 2)
+        if (basis$degree >= 4L) values[[5L]] <- psigamma(v, 3)
+        values
+      },
+      trigamma = lapply(seq_len(basis$degree + 1L), function(k) psigamma(v, k)),
       softplus = {
         p <- stats::plogis(v); q <- stats::plogis(-v); pq <- p*q
         list(.ordbeta_softplus(v), p, pq, pq*(q-p), pq*(1-6*pq))
@@ -110,39 +123,63 @@
 }
 
 .ordbeta_taylor <- function(y, mu, theta, mode, basis, fisher = FALSE) {
-  n <- length(mu); calc <- .ordbeta_calculus(basis, n)
-  C <- calc$c; M <- calc$mul; F <- calc$f
+  n <- length(mu)
+  calc <- .ordbeta_calculus(basis, n)
+  C <- calc$c
+  M <- calc$mul
+  F <- calc$f
   m <- .ordbeta_jet(mu, basis, 1)
-  t <- lapply(seq_along(theta), function(j) .ordbeta_jet(rep(theta[j], n), basis, j+1L))
-  phi <- F(t[[1]], "exp"); om <- C(1)-m
-  lm <- F(m, "log"); lom <- F(om, "log")
-  a <- M(m, phi); b <- M(om, phi)
-  lo <- hi <- C(0); nlo <- nhi <- C(1)
+  t <- lapply(seq_along(theta), function(j) .ordbeta_jet(rep(theta[j], n), basis, j + 1L))
+  phi <- F(t[[1]], "exp")
+  om <- C(1) - m
+  lm <- F(m, "log")
+  lom <- F(om, "log")
+  a <- M(m, phi)
+  b <- M(om, phi)
   lp0 <- lp1 <- NULL
+  if (fisher) {
+    lo <- hi <- C(0)
+    nlo <- nhi <- C(1)
+  }
   # Differentiate the gates in mu coordinates. Differentiating logit(mu)
   # first creates cancelling poles near the endpoints, losing accuracy in
   # the third/fourth derivatives of otherwise well-behaved endpoint terms.
+  # Only Fisher information needs the gate probabilities on their original
+  # scale. Reuse the log probabilities for the interior likelihood.
   if (mode %in% c("full", "lower")) {
-    dl <- F(M(F(t[[2]], "logistic"), om)+M(F(-t[[2]], "logistic"), m), "log")
-    lp0 <- -F(-t[[2]], "softplus")+lom-dl
-    lnlo <- -F(t[[2]], "softplus")+lm-dl
-    lo <- F(lp0, "exp"); nlo <- F(lnlo, "exp")
+    dl <- F(M(F(t[[2]], "logistic"), om) + M(F(-t[[2]], "logistic"), m), "log")
+    lp0 <- -F(-t[[2]], "softplus") + lom - dl
+    lower_term <- F(t[[2]], "softplus")
+    if (fisher) {
+      lo <- F(lp0, "exp")
+      nlo <- F(-lower_term + lm - dl, "exp")
+    }
   }
   if (mode %in% c("full", "upper")) {
-    upper <- if (mode == "full") t[[2]] + F(t[[3]], "exp") else t[[2]]
-    dh <- F(M(F(upper, "logistic"), om)+M(F(-upper, "logistic"), m), "log")
-    lp1 <- -F(upper, "softplus")+lm-dh
-    lnhi <- -F(-upper, "softplus")+lom-dh
-    hi <- F(lp1, "exp"); nhi <- F(lnhi, "exp")
+    upper <- t[[2]]
+    if (mode == "full") {
+      gap <- F(t[[3]], "exp")
+      upper <- upper + gap
+    }
+    dh <- F(M(F(upper, "logistic"), om) + M(F(-upper, "logistic"), m), "log")
+    lp1 <- -F(upper, "softplus") + lm - dh
+    upper_term <- F(-upper, "softplus")
+    if (fisher) {
+      hi <- F(lp1, "exp")
+      nhi <- F(-upper_term + lom - dh, "exp")
+    }
   }
-  lpI <- switch(mode, beta=C(0), lower=lnlo, upper=lnhi,
-                full=lm+lom-dl-dh-F(-upper,"softplus")-F(t[[2]],"softplus")+
-                  F(F(t[[3]], "exp"), "log1mexp"))
+  lpI <- switch(mode,
+    beta = C(0),
+    lower = -lower_term + lm - dl,
+    upper = -upper_term + lom - dh,
+    full = lm + lom - dl - dh - upper_term - lower_term + F(gap, "log1mexp")
+  )
   if (fisher) {
     pI <- F(lpI, "exp")
-    cat <- M(lo, M(nlo, nlo)) + M(hi, M(nhi, nhi)) + M(pI, M(lo-hi, lo-hi))
-    inv <- F(-2*(F(m, "log")+F(om, "log")), "exp")
-    return(2*(M(cat, inv) + M(M(pI, M(phi, phi)), F(a, "trigamma")+F(b, "trigamma"))))
+    cat <- M(lo, M(nlo, nlo)) + M(hi, M(nhi, nhi)) + M(pI, M(lo - hi, lo - hi))
+    inv <- F(-2 * (lm + lom), "exp")
+    return(2 * (M(cat, inv) + M(M(pI, M(phi, phi)), F(a, "trigamma") + F(b, "trigamma"))))
   }
   yy <- y; yy[y == 0 | y == 1] <- .5
   out <- lpI + F(phi, "lgamma")-F(a, "lgamma")-F(b, "lgamma") +

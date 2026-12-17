@@ -185,7 +185,7 @@ weighted scores, fixed-basis deletion refits, NCV/QNCV gradients and offsets,
 probability normalization, moments, simulation, independent MLEs, and hurdle
 component separation. Regression checks cover all fitting methods, prediction,
 weights, utilities, and the pre-existing nbls family.
-`tests/zinb-prediction.R` independently checks PMF moments, analytic prediction
+`inst/tinytest/test-zinb-prediction.R` independently checks PMF moments, analytic prediction
 gradients, finite-difference coefficient SEs with full and corrected covariance,
 shared coefficients, offsets, exclusions, block sizes, missing rows, tiny means,
 extreme logits and Poisson limits. The complete callback audit is recorded in
@@ -195,5 +195,5 @@ For mgcv 1.9-3, the family retains nbls's supported preinitialize hook that
 supplies the misspelled offxset field needed by EFS in that release. A separate
 upstream fixed-sp setup bug affects formulas whose later predictors have no
 smooths. Use an unfixed gam(..., fit=FALSE) setup and then gam(G=G, sp=...)
-in 1.9-3, or use 1.9-4. The tests cover the setup workaround on 1.9-3 without
-patching mgcv.
+in 1.9-3. The tests use the current release of mgcv and pass the fixed
+smoothing parameters directly to `gam()`.
