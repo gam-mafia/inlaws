@@ -132,12 +132,15 @@ The likelihood factorizes into membership and interior-beta likelihoods when
 coefficients are separate. Unpenalized joint estimates can therefore be
 checked against independently fitted component likelihoods. Separate REML
 smoothing selections are not required to match joint REML selection: the
-joint marginal criterion and effective sample-size terms differ. The regression
-script `tests/zoibetals.R` checks finite differences of gradients,
-Hessians and prediction transformations; normalization, integrated moments,
-endpoint CDF jumps and quantiles; simulated moments and uniform randomized PIT;
-all three fits with varying precision; independent unpenalized component fits;
-weights, offsets, missing rows, absent and sparse components; full covariance
-prediction errors; EFS selection and fixed penalties; shared coefficients; and
-the native diagnostics contract. `inst/examples/zoibetals.R` demonstrates
+joint marginal criterion and effective sample-size terms differ.
+
+`inst/tinytest/test-zoibetals.R` checks gradients, Hessians, prediction
+transformations, normalization, integrated moments, endpoint CDF jumps,
+quantiles, simulated moments and uniform randomized PIT. It checks fitted
+models against independent component fits and covers weights, missing
+rows, absent and sparse components, prediction errors, shared
+coefficients and native diagnostics.
+`tools/secondary-tests/test-zoibetals-selection.R` checks all three models
+with varying precision, EFS selection, fixed penalties and offsets.
+`inst/examples/zoibetals.R` demonstrates
 independent membership and interior covariates alongside `ordbeta()`.

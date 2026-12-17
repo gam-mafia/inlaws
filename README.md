@@ -163,9 +163,9 @@ apply.
   The weighted GAMs in this comparison estimate dispersion by REML for
   `cgamma()`, `clognormal()` and `gpoisson()`.
   `tests/tinytest.R` runs the primary files during `R CMD check`.
-  The remaining short base R scripts in `tests/` also run during checks.
-  For the slower families, keep distribution identities, numerical derivatives
-  and representative fits here. For example, `cmpls()` and `pigls()` check
+  For example, `zipoisson()` checks the NCV and QNCV scores at fixed
+  smoothing parameters against an independent mixture likelihood and
+  its quadratic approximation. `cmpls()` and `pigls()` check
   NCV scores at fixed smoothing parameters against independently evaluated
   probabilities and compare the predictions with exact deletion refits.
 - **Secondary** tests in `tools/secondary-tests/` cover more expensive cases.

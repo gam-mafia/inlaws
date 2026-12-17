@@ -94,12 +94,14 @@ restricted likelihood.
 
 ## Validation
 
-`tests/betals-derivatives.R` checks all packed derivatives by differentiating
+`inst/tinytest/test-betals-derivatives.R` checks all packed derivatives by differentiating
 the preceding order, compares scores and Hessians with `mgcv::betar()`, tests
 small and large shapes and near-boundary means, and verifies third- and
 fourth-order coefficient contractions and sandwich information.
-`tests/betals.R` covers separate smooths, REML Newton/BFGS, ordinary and grouped
-NCV, offsets, NCV gamma adjustments and derivatives, replication weights,
-direct unpenalized maximum likelihood, conditional deviance, response/link
+`inst/tinytest/test-betals.R` covers separate smooths, REML, offsets,
+NCV gamma adjustments and derivatives, replication weights, direct
+unpenalized maximum likelihood, conditional deviance, response and link
 predictions and standard errors, missing observations, serialization,
 distribution callbacks, and invalid input.
+`tools/secondary-tests/test-betals-selection.R` compares Newton and BFGS
+for REML and checks ordinary and grouped NCV.

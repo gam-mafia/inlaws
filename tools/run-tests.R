@@ -10,8 +10,7 @@ if (!requireNamespace("tinytest", quietly = TRUE)) {
   stop("Install tinytest before running the test suites.")
 }
 
-# Select files explicitly. The R CMD check driver would run the primary
-# tinytest files twice if we included it in the legacy scripts.
+# Run individual files here. R CMD check uses tests/tinytest.R instead.
 test_files <- function(directory) {
   paths <- list.files(directory, pattern = "^test.*\\.[rR]$", full.names = TRUE)
   if (!length(paths)) {
@@ -22,11 +21,7 @@ test_files <- function(directory) {
 
 files <- character()
 if (suite != "secondary") {
-  legacy <- list.files("tests", pattern = "\\.[rR]$", full.names = TRUE)
-  files <- c(
-    setdiff(legacy, "tests/tinytest.R"),
-    test_files("inst/tinytest")
-  )
+  files <- test_files("inst/tinytest")
 }
 if (suite != "primary") {
   files <- c(files, test_files("tools/secondary-tests"))
@@ -59,29 +54,15 @@ run_file <- function(file) {
   start <- proc.time()[["elapsed"]]
   counts <- ""
   failure <- tryCatch({
-    if (dirname(file) == "tests") {
-      # Older scripts use global state and trace mgcv internals. Preserve the
-      # separate R sessions they have under R CMD check until they migrate.
-      output <- system2(
-        file.path(R.home("bin"), "Rscript"),
-        c("--vanilla", shQuote(file)),
-        stdout = TRUE,
-        stderr = TRUE
-      )
-      if (!is.null(attr(output, "status"))) {
-        stop(paste(output, collapse = "\n"))
-      }
-    } else {
-      suppressPackageStartupMessages(library("inlaws"))
-      results <- tinytest::run_test_file(file, verbose = 0, at_home = FALSE)
-      counts <- sprintf(" (%d expectations)", length(results))
-      if (!length(results)) {
-        stop("No expectations recorded.")
-      }
-      if (!tinytest::all_pass(results)) {
-        details <- capture.output(print(results, limit = Inf, nlong = Inf))
-        stop(paste(details, collapse = "\n"))
-      }
+    suppressPackageStartupMessages(library("inlaws"))
+    results <- tinytest::run_test_file(file, verbose = 0, at_home = FALSE)
+    counts <- sprintf(" (%d expectations)", length(results))
+    if (!length(results)) {
+      stop("No expectations recorded.")
+    }
+    if (!tinytest::all_pass(results)) {
+      details <- capture.output(print(results, limit = Inf, nlong = Inf))
+      stop(paste(details, collapse = "\n"))
     }
     NULL
   }, error = conditionMessage)

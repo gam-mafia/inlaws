@@ -122,8 +122,8 @@ mgcv 1.9-5. All fits used at least one free smoothing parameter.
   `gpd()` remains an alias. Use `egpdlss()` for a third predictor for bulk
   shape. The new family uses separate coefficient blocks for its predictors.
 
-The regression tests in `tests/egpdlss-fits.R` record actual optimizer calls
-and the criterion, including the QNCV flag.
+The weekly tests in `tools/secondary-tests/test-egpdlss-selection.R`
+record the optimizer calls and criterion, including the QNCV flag.
 
 ## Qualifications
 
@@ -143,7 +143,8 @@ and the criterion, including the QNCV flag.
   strictly inside `(0, 1)`. It supports REML Newton/BFGS and NCV, including
   grouped neighbourhoods; QNCV and shared coefficients are unsupported.
   Response columns are `mu`, `phi`, with variance `mu * (1 - mu) / (1 + phi)`.
-  Tests are in `tests/betals.R` and `tests/betals-derivatives.R`.
+  See `inst/tinytest/test-betals*.R` for the numerical checks and
+  `tools/secondary-tests/test-betals-selection.R` for smoothing selection.
 - **General families** use `gam()`. An ML request generally falls back
   to REML. Requests for GCV, GACV, Pearson likelihood criteria, or fREML
   can also fall back to REML. Check the criterion in `fit$method`.
@@ -151,19 +152,19 @@ and the criterion, including the QNCV flag.
   accept REML with Newton or BFGS and NCV/QNCV with BFGS. The three
   predictors describe the arithmetic mean and dispersion of the positive
   component and the probability of zero. Regression tests for both
-  families are in `tests/hurdle-positive.R`.
+  families are in `inst/tinytest/test-hurdle-positive.R`.
 - **Dirichlet-multinomial counts:** `dirmult()` supports REML with Newton, BFGS
   and EFS, and NCV/QNCV with BFGS. Neighbourhoods delete complete count
   vectors. The tests cover grouped deletions, offsets, case weights and
   shared coefficients. EFS requires all smoothing parameters free and
   unlinked, or all fixed. On mgcv 1.9-3 and 1.9-4, fully unpenalized NCV and
-  QNCV require `nei` with `jackknife = FALSE`. Tests are in `tests/dirmult*.R`.
+  QNCV require `nei` with `jackknife = FALSE`. Tests are in `inst/tinytest/test-dirmult*.R`.
 - **Logistic-normal compositions:** `logistic_normal()` estimates separate
   additive log-ratio mean and scale predictors and an unrestricted residual
   correlation matrix. REML, NCV and QNCV use outer BFGS. NCV deletes whole
   compositions, with jackknife covariance for leave-one-out neighbourhoods.
   Avoid large numbers of parts because the correlation parameters and
-  derivative storage grow rapidly. Tests are in `tests/logistic-normal.R`.
+  derivative storage grow rapidly. Tests are in `inst/tinytest/test-logistic-normal*.R`.
 - **Optimizers:** `zoibetals()` uses extended Fellner--Schall (`optimizer =
   "efs"`), selected automatically; Newton/BFGS smoothing optimization is not
   implemented. `betabinomial()` has tested REML Newton and BFGS routes;
@@ -254,7 +255,7 @@ and the criterion, including the QNCV flag.
   `jackknife = FALSE` because the upstream covariance calculation fails
   when there are no penalties.
   Large df and varying scale/tail weight can be weakly identified. No future
-  mgcv fix is assumed. Tests are in `tests/scatlss-*.R`.
+  mgcv fix is assumed. Tests are in `inst/tinytest/test-scatlss-*.R`.
 - **Blended GEV predictors:** `bgevlss()` models a location quantile,
   positive quantile spread and positive tail shape with identity, log and
   log links. Verified GAM routes on mgcv 1.9-3 to 1.9-5 and constrained
@@ -278,7 +279,7 @@ and the criterion, including the QNCV flag.
   prevents REML smoothing selection with its `nlm` and `optim` optimizers.
   NCV and QNCV dispatch to BFGS.
   Response mean and variance require shape < 1 and < 0.5, respectively.
-  See `tests/bgevlss-*.R` for distribution and fitting checks.
+  See `inst/tinytest/test-bgevlss-*.R` for distribution and fitting checks.
 - **Generalized gamma predictors:** `gen_gammalss()` and its censored counterpart
   `cgen_gammalss()` model arithmetic mean,
   Prentice scale and transformed shape with three log-linked predictors.
@@ -313,8 +314,9 @@ and the criterion, including the QNCV flag.
   probabilities, and complete response moments. Native callbacks consume link
   predictor matrices; diagnostics provide endpoint left limits for randomized
   PIT. Deviance diagnostics are undefined; use response, Pearson or quantile
-  residuals. Tests are in `tests/zoibetals.R`; a comparison with `ordbeta()`
-  is in `inst/examples/zoibetals.R`.
+  residuals. See `inst/tinytest/test-zoibetals.R` for the numerical checks
+  and `tools/secondary-tests/test-zoibetals-selection.R` for smoothing
+  selection. `inst/examples/zoibetals.R` compares the family with `ordbeta()`.
 - **Inflated and hurdle negative binomial:** `zinb()` and `zanb()` keep three
   fitted-value columns (`mu`, `p`, `theta`). Native `predict(type = "response")`
   returns those three followed by the complete `mean`, `variance`, and `p0`
@@ -402,8 +404,7 @@ Look for the family name in the primary tests under `inst/tinytest/` and
 in the weekly comparisons under `tools/secondary-tests/`. For example,
 `inst/tinytest/test-pigls-ncv.R` verifies the score and deletion predictions
 at fixed smoothing parameters. Its weekly counterpart checks smoothing
-selection and derivatives. Shorter base R tests, including
-`tests/adjacent-category.R` and `tests/hurdle-positive.R`, still run during
+selection and derivatives. `tests/tinytest.R` runs the primary suite during
 package checks. Update this table when adding fitting routes or extending
 their validation.
 
