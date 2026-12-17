@@ -227,13 +227,15 @@ and the criterion, including the QNCV flag.
   use Cholesky-based performance iteration. Discrete NCV uses the working-model
   neighbourhood criterion. In `bam()`, specify `scale = 1` to correct scale
   and `logLik()` reporting on mgcv 1.9-4 and 1.9-5. See
-  `tests/weibull-models.R` for fitting, criteria, predictions, and diagnostics.
+  `inst/tinytest/test-weibull-models.R` for predictions and diagnostics and
+  `tools/secondary-tests/test-weibull-fitting-methods.R` for fitting methods.
 - **Log-logistic predictors:** `log_logistic()` models arithmetic mean with a
   log link and estimates or fixes a global logistic scale for `log(Y)`.
   `log_logisticls()` uses log/logit links for mean and varying scale, with
   two formulae and separate coefficients. Both constrain scale to `(0, 1)`;
   variance is infinite at scale >= 0.5, where Pearson residuals are `NA`.
-  Tests are in `tests/log-logistic-models.R` and `tests/log-logisticls.R`.
+  See `inst/tinytest/test-log-logistic*.R` for the primary checks and
+  `tools/secondary-tests/test-log-logistic*.R` for the fitting comparisons.
 - **Student-t predictors:** `scatlss(min.df = 3)` models location, scale
   and df with identity, log and shifted-log links. Use three formulae;
   `~ 1` in the third estimates global df. Finite `min.df > 2` retains finite
@@ -299,7 +301,8 @@ and the criterion, including the QNCV flag.
   `unconditional = TRUE` requests smoothing uncertainty correction only.
   Disabled endpoints have exactly zero probability and standard error.
   Link predictions remain `eta`, and `fitted.values` remains the interior mean
-  required by distribution callbacks. Tests are in `tests/ordbeta.R`.
+  required by distribution callbacks. See `inst/tinytest/test-ordbeta.R`
+  and `tools/secondary-tests/test-ordbeta-fitting-methods.R`.
 - **Inflated beta:** `zoibetals(inflation = "both")` uses four formulas:
   interior logit mean, log precision, zero logit, one logit. `"zero"` and
   `"one"` use three formulas, fixing the excluded probability to zero.
@@ -321,7 +324,7 @@ and the criterion, including the QNCV flag.
   `unconditional = TRUE` requests smoothing-parameter uncertainty when available.
   These are estimation errors, not predictive standard deviations. Pass the
   first three columns to the distribution callbacks. Prediction tests are in
-  `tests/zinb-prediction.R`; the inventory and decisions for all families are in
+  `inst/tinytest/test-zinb-prediction.R`; the inventory and decisions for all families are in
   `inst/maths/family-prediction-audit.md` in the package source.
 - **Scope:** `cmp()` is a pure-R reference implementation whose large-data
   performance is unvalidated. No family here has a supported `gamm()` route.
@@ -379,12 +382,13 @@ Fitting a precomputed `G` does not run `nanei()` again: construct any new `nei`
 against `G`'s retained rows. Ordering, repetitions and separate deletion and
 prediction sets keep their existing meaning.
 
-`tests/ncv-neighbourhoods.R` compares the adjusted neighbourhoods with an
-independent reconstruction, checks the family guard and exercises successful
-`gam()` and `bam()` fits. The source audit in
+`inst/tinytest/test-ncv-neighbourhoods.R` compares the adjusted neighbourhoods
+with an independent reconstruction and checks the family guard. The weekly
+checks in `tools/secondary-tests/test-ncv-neighbourhoods-models.R` cover
+additional `gam()` and `bam()` fits. The source audit in
 `inst/maths/ncv-neighbourhood-audit.md` records hook ordering and the shared
 `scatlss()` integration. Its separate signed-deletion, QNCV and jackknife
-numerical checks are in `tests/scatlss-ncv.R`.
+numerical checks are in `inst/tinytest/test-scatlss-ncv.R`.
 
 For a conservative starting point, use `gam(..., method = "REML")` with the
 family's documented formula structure. For large-data fitting, the tested
@@ -394,16 +398,14 @@ family's help for response encoding, links, parameter constraints, and
 prediction semantics; a **Yes** here is not a guarantee of convergence for
 every dataset.
 
-The evidence for each row is in the correspondingly named test file
-(for example, `tests/cgamma.R`). Ordinal tests are in `tests/adjacent-category.R`
-and `tests/cumulative-link.R`.
-The continuous hurdle tests are in `tests/hurdle-positive.R`, and the
-negative-binomial hurdle and zero-inflation tests are in `tests/zinb-models.R`
-and `tests/zinb-ncv.R`. Poisson inverse Gaussian checks are in
-`tests/pig-models.R`, `tests/pigls-models.R`, and `tests/pigls-ncv.R`.
-Additional NCV checks are in `tests/clognormal-ncv.R` and
-`tests/betabinomial-smoothing.R`. Update this table when adding fitting
-routes or extending their validation.
+Look for the family name in the primary tests under `inst/tinytest/` and
+in the weekly comparisons under `tools/secondary-tests/`. For example,
+`inst/tinytest/test-pigls-ncv.R` verifies the score and deletion predictions
+at fixed smoothing parameters. Its weekly counterpart checks smoothing
+selection and derivatives. Shorter base R tests, including
+`tests/adjacent-category.R` and `tests/hurdle-positive.R`, still run during
+package checks. Update this table when adding fitting routes or extending
+their validation.
 
 For `cgamma()`, `clognormal()`, `cmp()` and `gpoisson()`, the primary tests
 in `inst/tinytest/test-extended-family-*.R` check weighted models with offsets,

@@ -147,6 +147,7 @@ command below.
 ```sh
 make test-full TEST_PATTERN=hyper-poisson TEST_CPUS=6
 make test-full TEST_PATTERN=extended-family TEST_CPUS=6
+make test-full TEST_PATTERN='cmpls|pigls' TEST_CPUS=6
 ```
 
 Without Make, run `Rscript --vanilla tools/run-tests.R full` with `primary`,
@@ -162,7 +163,11 @@ apply.
   The weighted GAMs in this comparison estimate dispersion by REML for
   `cgamma()`, `clognormal()` and `gpoisson()`.
   `tests/tinytest.R` runs the primary files during `R CMD check`.
-  The existing base R scripts in `tests/` also run until they are migrated.
+  The remaining short base R scripts in `tests/` also run during checks.
+  For the slower families, keep distribution identities, numerical derivatives
+  and representative fits here. For example, `cmpls()` and `pigls()` check
+  NCV scores at fixed smoothing parameters against independently evaluated
+  probabilities and compare the predictions with exact deletion refits.
 - **Secondary** tests in `tools/secondary-tests/` cover more expensive cases.
   Hyper-Poisson examples include comparing REML optimisers, selecting
   smoothness by NCV and QNCV, checking gradients against refits, and testing
@@ -170,7 +175,9 @@ apply.
   CMP fit with estimated dispersion, other GAM and BAM fitting methods,
   leave-one-out comparisons and checks that reusing a family preserves
   earlier fits.
-  These files stay out of the source package.
+  Other weekly files compare optimisers, select smoothing parameters by
+  leave-one-out and grouped cross-validation, and check derivatives using
+  repeated fits. These files stay out of the source package.
   GitHub Actions runs them on `main` every Monday at 03:23 UTC on Ubuntu with
   R release and R devel. The workflow can also be started manually.
 

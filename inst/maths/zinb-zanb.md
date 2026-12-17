@@ -185,7 +185,7 @@ weighted scores, fixed-basis deletion refits, NCV/QNCV gradients and offsets,
 probability normalization, moments, simulation, independent MLEs, and hurdle
 component separation. Regression checks cover all fitting methods, prediction,
 weights, utilities, and the pre-existing nbls family.
-`tests/zinb-prediction.R` independently checks PMF moments, analytic prediction
+`inst/tinytest/test-zinb-prediction.R` independently checks PMF moments, analytic prediction
 gradients, finite-difference coefficient SEs with full and corrected covariance,
 shared coefficients, offsets, exclusions, block sizes, missing rows, tiny means,
 extreme logits and Poisson limits. The complete callback audit is recorded in

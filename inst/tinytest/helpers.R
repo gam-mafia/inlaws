@@ -65,3 +65,33 @@ hp_data <- function(n, dispersion_intercept = 1, dispersion_slope = 0.5) {
   dat$y <- hyper_poissonls()$rd(cbind(mu, sigma))
   dat
 }
+
+# For derivative arrays whose entries have very different magnitudes, bound
+# the error in each entry. An average relative error could hide an incorrect
+# small derivative next to a large one.
+expect_scaled_equal <- function(actual, expected, tolerance,
+                                info = NA_character_) {
+  expect_length(actual, length(expected), info = info)
+  scale <- pmax(1, abs(actual), abs(expected))
+  error <- abs(actual - expected) / scale
+  expect_true(all(is.finite(error)) && all(error < tolerance), info = info)
+}
+
+# Some finite-difference stencils use one absolute error bound for the
+# entire vector, scaled by the largest derivative in either calculation.
+expect_max_error <- function(actual, expected, tolerance,
+                             info = NA_character_) {
+  expect_length(actual, length(expected), info = info)
+  scale <- max(1, abs(actual), abs(expected))
+  error <- abs(actual - expected)
+  expect_true(is.finite(scale) && all(error <= tolerance * scale), info = info)
+}
+
+# Reference calculations specify an absolute tolerance near zero and a
+# relative tolerance for large values. Use the reference as the scale.
+expect_reference_equal <- function(actual, expected, tolerance,
+                                   info = NA_character_) {
+  expect_length(actual, length(expected), info = info)
+  error <- abs(actual - expected) / (1 + abs(expected))
+  expect_true(all(is.finite(error)) && all(error <= tolerance), info = info)
+}

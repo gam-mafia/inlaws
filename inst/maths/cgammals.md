@@ -68,8 +68,9 @@ initial dispersion is limited to `[0.05,5]`; the fitted parameter is unbounded.
 
 ## Validation
 
-`tests/cgammals-derivatives.R` compares all mixed derivatives through order four
-with numerical derivatives, and pure dispersion derivatives with independent
-integrals of differentiated gamma densities. `tests/cgammals.R` checks coefficient
-contractions, aligned mgcv gamma fits, independent likelihood optimization,
-REML, NCV and its score derivatives, and prediction/distribution interfaces.
+`inst/tinytest/test-cgammals-derivatives.R` checks mixed derivatives through
+order four and integrates differentiated gamma densities to check dispersion
+derivatives. `inst/tinytest/test-cgammals.R` checks coefficient derivatives,
+agreement with mgcv gamma fits, REML, NCV scores and predictions. Weekly tests
+in `tools/secondary-tests/test-cgammals-*.R` cover extreme shapes, independent
+likelihood optimisation and NCV selection with single or grouped deletions.

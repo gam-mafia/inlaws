@@ -704,7 +704,9 @@ and simulation should precede exposing an epsilon-corrected option.
 
 \newpage
 \section{Verification and reviewer guide}
-The companion regression checks are in \code{tests/cgamma.R}. They cover:
+The primary regression checks are in \code{inst/tinytest/test-cgamma.R}.
+Weekly checks in \code{tools/secondary-tests/test-cgamma-bam.R} cover
+ordinary and discrete BAM and reuse of the family object. Together they check
 \begin{enumerate}
  \item First through fourth mean derivatives and every required mixed
  derivative, compared with Richardson differences of lower-order quantities.

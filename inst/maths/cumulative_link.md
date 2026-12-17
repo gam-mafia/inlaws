@@ -352,12 +352,14 @@ computational design.
 
 ## 9. Verification and references
 
-`tests/cumulative-link.R` checks central finite differences of the location, threshold
-and mixed derivatives; comparison to mgcv's logistic derivatives; unpenalized
-ML probabilities and thresholds against `MASS::polr()` for four links and an
-independent exact-likelihood optimizer for cauchit; fitting routes; fixed
-thresholds; distribution identities and boundaries; simulation; prediction
-standard errors; binary reductions; weighting; and serialization. Numerical
+The primary tests in `inst/tinytest/test-cumulative-link.R` check derivatives
+against central differences and mgcv's logistic derivatives. They compare
+unpenalized ML probabilities and thresholds with `MASS::polr()` for four links
+and an independent exact-likelihood optimizer for cauchit. They also cover
+fixed thresholds, distribution boundaries, simulation, prediction standard
+errors, binary reductions, weighting and serialization. The weekly tests in
+`tools/secondary-tests/test-cumulative-link-fitting-methods.R` exercise the
+full set of GAM and BAM fitting methods and grouped NCV. Numerical
 agreement of small examples does not guarantee convergence for every dataset.
 
 - [mgcv ordered categorical family](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/ocat.html).
