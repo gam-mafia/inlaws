@@ -3,7 +3,7 @@ source("helpers.R", local = TRUE)
 family <- hyper_poissonls()
 log_likelihood_jet <- getFromNamespace(".hp_lljet", "inlaws")
 moments <- getFromNamespace(".hp_moments", "inlaws")
-orders <- getFromNamespace(".hp_index", "inlaws")(4L)
+orders <- do.call(rbind, lapply(0:4, function(d) cbind(d:0, 0:d)))
 
 evaluate_jet <- function(y, eta, control) {
   mu <- exp(eta[, 1])

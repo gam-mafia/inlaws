@@ -82,14 +82,15 @@ cmp <- function(theta = NULL, link = "log", control = list()) {
       stop("invalid CMP log dispersion", call. = FALSE)
     .Theta <<- as.numeric(theta)
   }
-  evaluate <- function(mu, theta, jets = FALSE) {
+  evaluate <- function(mu, theta, order = 0L) {
     mu <- as.numeric(mu); nu <- exp(theta)
     if (is.null(cache) || !identical(cache$mu, mu) || !identical(cache$theta, theta)) {
       cache <<- list(mu = mu, theta = theta, z = .cmp_moments(mu, nu, control))
     }
-    if (jets && is.null(cache$jet)) {
+    if (order > 0L && (is.null(cache$jet) || order > cache$order)) {
       if (any(mu <= 0)) stop("CMP fitting means must be positive", call. = FALSE)
-      cache$jet <<- .cmp_lljet(mu, mu, nu, cache$z)
+      cache$jet <<- .cmp_lljet(mu, mu, nu, cache$z, order = order)
+      cache$order <<- order
     }
     cache
   }
@@ -99,7 +100,7 @@ cmp <- function(theta = NULL, link = "log", control = list()) {
       pos <- u > 0
       if (any(pos)) {
         z <- .cmp_moments(u[pos], exp(theta), control)
-        ll <- .cmp_lljet(u[pos], u[pos], exp(theta), z)$ll
+        ll <- .cmp_lljet(u[pos], u[pos], exp(theta), z, order = 2L)$ll
         ans[pos, ] <- ll[, c(1, 3, 6), drop = FALSE]
         ans[pos, 3] <- 2 * ans[pos, 3]
       }
@@ -131,7 +132,8 @@ cmp <- function(theta = NULL, link = "log", control = list()) {
     ans <- stats::setNames(lapply(fields, function(x) numeric(length(y))), fields)
     if (!any(active)) return(ans)
     ya <- y[active]; ma <- mu[active]; wa <- wt[active]
-    e <- evaluate(ma, theta, TRUE)
+    order <- if (level > 1) 4L else if (level > 0) 3L else 2L
+    e <- evaluate(ma, theta, order)
     # The expected observed derivatives are evaluated by replacing y with mu.
     el <- e$jet$ll
     ll <- el + (ya - ma) * e$jet$da
@@ -139,7 +141,7 @@ cmp <- function(theta = NULL, link = "log", control = list()) {
     # The jet at y=mu uses lgamma(mu+1), whereas E[log(Y!)] is needed
     # only for pure dispersion derivatives. All derivatives involving mu
     # are affine in y and unaffected by this term.
-    for (k in 1:4) {
+    for (k in seq_len(order)) {
       j <- k * (k + 1) / 2 + k + 1
       ll[, j] <- ll[, j] - exp(theta) * dl / factorial(k)
     }

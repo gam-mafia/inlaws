@@ -17,12 +17,6 @@
   defaults
 }
 
-.cmp_index <- function(order) {
-  do.call(rbind, lapply(0:order, function(d) cbind(d:0, 0:d)))
-}
-.cmp_i4 <- .cmp_index(4L)
-.cmp_i5 <- .cmp_index(5L)
-
 # Relative weights around a mode. Bound both omitted tails for every absolute
 # mixed moment through order five about (mode, log(mode!)). See inst/maths/cmp.
 .cmp_series <- function(a, nu, control) {
@@ -31,6 +25,7 @@
   mode <- floor(exp(a / nu))
   if (!is.finite(mode) || mode > 2^50)
     stop("CMP mode exceeds numerical range", call. = FALSE)
+  spec <- .count_jet_specs[[5L]]
   lm <- lgamma(mode + 1)
   radius <- min(control$max_terms, max(8, ceiling(8 * sqrt((mode + 1) / nu))))
   lo <- max(0, mode - floor((radius - 1) / 2))
@@ -43,38 +38,60 @@
     lw <- (j - mode) * a - nu * (lf - lm)
     w <- exp(lw)
     sw <- sum(w)
-    dx <- abs(j - mode); dt <- abs(lf - lm)
-    ok <- TRUE
-    for (h in seq_len(nrow(.cmp_i5))) {
-      p <- .cmp_i5[h, 1]; q <- .cmp_i5[h, 2]
-      sm <- sum(w * dx^p * dt^q)
-      # Upper tail starts at k. log(j) <= log(k) * j/k, k >= 2.
-      k <- hi + 1; d <- k - mode
-      lr <- a - nu * log(k + 1) + (p + q) * log1p(1 / d) + q * log1p(1 / k)
-      ub <- Inf
-      if (k >= 3 && lr < 0) {
-        logb <- (k - mode) * a - nu * (lgamma(k + 1) - lm) +
-          (p + q) * log(d) + q * log(log(k)) - log(-expm1(lr))
-        ub <- exp(logb)
+    # Reject the window immediately if the first omitted upper weight
+    # alone exceeds the normalisation tolerance.
+    k <- hi + 1
+    d <- k - mode
+    log_weight <- d * a - nu * (lgamma(k + 1) - lm)
+    ok <- k >= 3 && exp(log_weight) <= control$sum_tol * sw
+    if (ok) {
+      # Compute all 21 bounds together. Every geometric ratio must
+      # be less than one for this support to be sufficient.
+      upper <- a - nu * log(k + 1) +
+        spec$degree * log1p(1 / d) + spec$q * log1p(1 / k)
+      ok <- all(upper < 0)
+    }
+    if (ok && lo > 0) {
+      lower <- if (lo == 1) -Inf else {
+        -a + nu * log(lo - 1) + spec$degree * log1p(1 / (mode - lo + 1))
       }
-      lb <- 0
+      ok <- all(lower < 0)
+    }
+    if (ok) {
+      bound <- exp(log_weight +
+        spec$degree * log(d) + spec$q * log(log(k)) - log(-expm1(upper)))
       if (lo > 0) {
-        k <- lo - 1; d <- mode - k
-        lr <- if (k == 0) -Inf else -a + nu * log(k) + (p + q) * log1p(1 / d)
-        lb <- Inf
-        if (lr < 0) {
-          factor <- if (q == 0) 0 else q * log(log(max(mode, 1)))
-          lb <- exp((k - mode) * a - nu * (lgamma(k + 1) - lm) +
-                      (p + q) * log(d) + factor - log(-expm1(lr)))
+        d <- mode - lo + 1
+        factor <- spec$q * log(log(mode))
+        # At mode one the lower tail has zero log-factorial difference.
+        factor[spec$q == 0] <- 0
+        bound <- bound + exp(-d * a - nu * (lgamma(lo) - lm) +
+          spec$degree * log(d) + factor - log(-expm1(lower)))
+      }
+
+      # Every retained point with both absolute differences at least one
+      # contributes at least its weight to every absolute moment. Only
+      # evaluate powers when this common lower bound is inconclusive.
+      dt <- abs(lf - lm)
+      minimum <- max(sum(w[dt >= 1 & j != mode]), .Machine$double.xmin)
+      threshold <- control$sum_tol * minimum
+      if (all(bound <= threshold)) break
+      dx <- abs(j - mode)
+      # The fifth moments are usually the first to fail.
+      for (h in length(bound):1L) {
+        if (bound[h] <= threshold) next
+        sm <- sum(w * dx^spec$p[h] * dt^spec$q[h])
+        if (!is.finite(bound[h]) ||
+            bound[h] > control$sum_tol * max(sm, .Machine$double.xmin)) {
+          ok <- FALSE
+          break
         }
       }
-      # An identically zero absolute moment needs no relative accuracy.
-      target <- control$sum_tol * max(sm, .Machine$double.xmin)
-      if (!is.finite(ub + lb) || ub + lb > target) { ok <- FALSE; break }
+      if (ok) break
     }
-    if (ok) break
     extra <- max(8, ceiling((hi - lo + 1) / 2))
-    lo <- max(0, lo - extra); hi <- hi + extra
+    lo <- max(0, lo - extra)
+    hi <- hi + extra
   }
   pr <- w / sw
   mean <- sum(pr * j)
@@ -90,7 +107,8 @@
                           logZ = 0, mean = 0, variance = 0))
   a <- if (mu < 1) log(mu) else nu * log(mu + max(0, (nu - 1) / (2 * nu)))
   if (!is.finite(a)) a <- log(mu)
-  lower <- -Inf; upper <- Inf
+  lower <- -Inf
+  upper <- Inf
   for (iter in seq_len(control$max_iter)) {
     z <- .cmp_series(a, nu, control)
     err <- z$mean - mu
@@ -117,83 +135,86 @@
 }
 .cmp_moments <- function(mu, nu, control = .cmp_control()) {
   v <- .cmp_recycle(mu, nu)
-  Map(function(m, n) .cmp_mean_one(m, n, control), v[[1]], v[[2]])
+  .count_moments(v[[1L]], v[[2L]], control, .cmp_mean_one)
 }
 
-# Polynomial multiplication on a total-degree triangle, vectorised over rows.
-.cmp_mul <- function(x, y, index = .cmp_i4) {
-  out <- x * 0
-  for (i in seq_len(nrow(index))) {
-    if (!any(x[, i] != 0)) next
-    for (j in seq_len(nrow(index))) {
-      ij <- index[i, ] + index[j, ]
-      if (sum(ij) > max(rowSums(index)) || !any(y[, j] != 0)) next
-      k <- (sum(ij) * (sum(ij) + 1)) / 2 + ij[2] + 1
-      out[, k] <- out[, k] + x[, i] * y[, j]
-    }
-  }
-  out
-}
-
-# Taylor coefficients of A(a + da, nu + dn). Centering protects cumulants
-# against cancellation; coefficients are the log of the moment generating jet.
-.cmp_A <- function(z) {
-  n <- length(z); m <- matrix(0, n, nrow(.cmp_i5))
+# Taylor coefficients of A(a + da, nu + dnu). Centring protects cumulants
+# against cancellation. Differentiating A with respect to a needs one
+# more order than the requested likelihood derivatives.
+.cmp_A <- function(z, order) {
+  spec <- .count_jet_specs[[order + 1L]]
+  m <- matrix(0, length(z), length(spec$p))
   means <- vapply(z, `[[`, numeric(1), "mean")
   ets <- vapply(z, function(s) sum(s$p * s$lf), numeric(1))
-  for (r in seq_len(n)) {
-    x <- z[[r]]$y - means[r]; t <- -(z[[r]]$lf - ets[r])
-    for (k in 4:ncol(m)) {
-      i <- .cmp_i5[k, 1]; j <- .cmp_i5[k, 2]
-      m[r, k] <- sum(z[[r]]$p * x^i * t^j) / (factorial(i) * factorial(j))
+  # The highest pure dispersion term disappears when differentiating in a.
+  terms <- 4:(ncol(m) - 1L)
+  for (r in seq_along(z)) {
+    s <- z[[r]]
+    x <- s$y - means[r]
+    t <- ets[r] - s$lf
+    for (k in terms) {
+      m[r, k] <- sum(s$p * x^spec$p[k] * t^spec$q[k]) / spec$divisors[k]
     }
   }
-  # m has no constant or linear term, so log(1+m) = m - m^2/2 to order 5.
-  ans <- m - .cmp_mul(m, m, .cmp_i5) / 2
-  ans[, 1] <- vapply(z, `[[`, numeric(1), "logZ")
-  ans[, 2] <- means; ans[, 3] <- -ets
+  # m starts at degree two, so log(1 + m) = m - m^2/2 through degree five.
+  ans <- m - .count_jet_mul(m, m, spec) / 2
+  ans[, 1L] <- vapply(z, `[[`, numeric(1), "logZ")
+  ans[, 2L] <- means
+  ans[, 3L] <- -ets
   ans
 }
-.cmp_compose <- function(coef, x, y) {
-  one <- x * 0; one[, 1] <- 1
-  xp <- yp <- vector("list", 5); xp[[1]] <- yp[[1]] <- one
-  for (i in 2:5) {
-    xp[[i]] <- .cmp_mul(xp[[i - 1]], x)
-    yp[[i]] <- .cmp_mul(yp[[i - 1]], y)
-  }
-  out <- one * 0
-  for (k in seq_len(ncol(coef))) {
-    i <- .cmp_i4[k, 1]; j <- .cmp_i4[k, 2]
-    out <- out + coef[, k] * .cmp_mul(xp[[i + 1]], yp[[j + 1]])
+
+# Substitute the increments in log rate and dispersion. Only mixed terms
+# require another product. The dispersion powers stay fixed throughout
+# the inversion because dnu depends on log dispersion alone.
+.cmp_compose <- function(coef, da, nu_powers, order) {
+  spec <- .count_jet_specs[[order]]
+  a_powers <- .count_jet_powers(da, order)
+  out <- matrix(0, nrow(da), ncol(da))
+  for (k in 2:ncol(da)) {
+    p <- spec$p[k]
+    q <- spec$q[k]
+    term <- if (p == 0L) {
+      nu_powers[[q]]
+    } else if (q == 0L) {
+      a_powers[[p]]
+    } else {
+      .count_jet_mul(a_powers[[p]], nu_powers[[q]], spec)
+    }
+    out <- out + coef[, k] * term
   }
   out
 }
 
-# Likelihood jet in (mu, log(nu)), or (log(mu), log(nu)) for predictors,
-# obtained by formal implicit inversion.
-.cmp_lljet <- function(y, mu, nu, z, predictor = FALSE) {
-  A <- .cmp_A(z); n <- length(z)
-  dnu <- dmu <- da <- matrix(0, n, 15)
-  for (k in 1:4) dnu[, k * (k + 1) / 2 + k + 1] <- nu / factorial(k)
-  if (predictor) {
-    for (k in 1:4) dmu[, k * (k + 1) / 2 + 1] <- mu / factorial(k)
-  } else dmu[, 2] <- 1
-  Aa <- A[, 1:15, drop = FALSE] * 0
-  for (k in 1:15) {
-    ij <- .cmp_i4[k, ] + c(1, 0)
-    col <- sum(ij) * (sum(ij) + 1) / 2 + ij[2] + 1
-    Aa[, k] <- A[, col] * ij[1]
+# Likelihood in (mu, log(nu)), or (log(mu), log(nu)) for predictors.
+.cmp_lljet <- function(y, mu, nu, z, predictor = FALSE, order = 4L) {
+  spec <- .count_jet_specs[[order]]
+  A <- .cmp_A(z, order)
+  dnu <- dmu <- da <- matrix(0, length(z), length(spec$p))
+  for (k in seq_len(order)) {
+    dnu[, .count_jet_col(0, k)] <- nu / factorial(k)
+    if (predictor) dmu[, .count_jet_col(k, 0)] <- mu / factorial(k)
   }
-  Aa[, 1] <- 0
+  if (!predictor) dmu[, 2L] <- 1
+  nu_powers <- .count_jet_powers(dnu, order)
+  Aa <- A[, .count_jet_col(spec$p + 1L, spec$q), drop = FALSE]
+  for (k in seq_along(spec$p)) Aa[, k] <- Aa[, k] * (spec$p[k] + 1L)
   variance <- vapply(z, `[[`, numeric(1), "variance")
-  if (any(!is.finite(variance) | variance <= 0))
+  if (any(!is.finite(variance) | variance <= 0)) {
     stop("CMP variance is numerically zero or nonfinite", call. = FALSE)
-  for (i in 1:4) da <- da + (dmu - .cmp_compose(Aa, da, dnu)) / variance
-  Ac <- A[, 1:15, drop = FALSE]; Ac[, 1] <- 0
-  out <- y * da - lgamma(y + 1) * dnu - .cmp_compose(Ac, da, dnu)
-  out[, 1] <- y * vapply(z, `[[`, numeric(1), "a") - nu * lgamma(y + 1) - A[, 1]
-  if (any(!is.finite(out)) || any(!is.finite(da)))
+  }
+
+  # Each formal Newton correction fixes one more degree of da. Keep the
+  # same four corrections at every order so lower derivatives agree.
+  for (i in 1:4) {
+    da <- da + (dmu - .cmp_compose(Aa, da, nu_powers, order)) / variance
+  }
+  lf <- lgamma(y + 1)
+  out <- y * da - lf * dnu - .cmp_compose(A, da, nu_powers, order)
+  out[, 1L] <- y * vapply(z, `[[`, numeric(1), "a") - nu * lf - A[, 1L]
+  if (any(!is.finite(out)) || any(!is.finite(da))) {
     stop("CMP likelihood derivatives exceed numerical range", call. = FALSE)
-  # Return da for exact expected observed derivatives (likelihood affine in y).
+  }
+  # Return da for exact expected observed derivatives (affine in y).
   list(ll = out, da = da)
 }

@@ -132,10 +132,10 @@ cmpls <- function(link = list("log", "log"), control = list()) {
     l0 <- wt * .cmpls_logpmf(y, mu, exp(t), family$control)
     return(list(l = sum(l0), l0 = l0))
   }
-  z <- .cmp_moments(mu, exp(t), family$control)
-  ell <- .cmp_lljet(y, mu, exp(t), z, predictor = TRUE)$ll
-  ell <- ell * wt
   order <- if (deriv == 1) 2L else if (deriv < 4) 3L else 4L
+  z <- .cmp_moments(mu, exp(t), family$control)
+  ell <- .cmp_lljet(y, mu, exp(t), z, predictor = TRUE, order = order)$ll
+  ell <- ell * wt
   packed <- lapply(seq_len(order), function(k) {
     cols <- k * (k + 1) / 2 + seq_len(k + 1L)
     sweep(ell[, cols, drop = FALSE], 2, factorial(k:0) * factorial(0:k), `*`)

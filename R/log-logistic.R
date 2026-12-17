@@ -103,14 +103,19 @@ log_logistic <- function(theta = NULL, link = "log") {
       stop("log_logistic likelihood scale is fixed at one")
     w <- rep_len(w, length(y))
     y[w == 0] <- 1
-    r <- .llog_eval(y, rep(1, length(y)), theta, 2L)
-    take <- function(b) {
-      v <- w*r$sat[, which(r$powers[, 1] == 0 & r$powers[, 2] == b)]*factorial(b)
-      v[w == 0] <- 0
-      v
-    }
-    list(ls = sum(take(0)), lsth1 = sum(take(1)),
-         LSTH1 = matrix(take(1), ncol = 1), lsth2 = matrix(sum(take(2)), 1, 1))
+    # At saturation z = 0 and log density = -log(4*y) - log(s).
+    # Its first two logit-scale derivatives are -(1-s) and s*(1-s).
+    log_s <- .llog_log_scale(theta)
+    q <- stats::plogis(-theta)
+    value <- w * (-log_s - (log(4) + log(y)))
+    first <- -w * q
+    second <- w * (stats::plogis(theta) * q)
+    list(
+      ls = sum(value),
+      lsth1 = sum(first),
+      LSTH1 = matrix(first, ncol = 1L),
+      lsth2 = matrix(sum(second), 1L, 1L)
+    )
   }
   aic <- function(y, mu, theta = NULL, wt, dev) {
     if (!length(theta)) theta <- getTheta()

@@ -12,26 +12,61 @@
       outer(powers[, 1], powers[, 1], `+`) == powers[k, 1] &
       outer(powers[, 2], powers[, 2], `+`) == powers[k, 2] &
       outer(powers[, 3], powers[, 3], `+`) == powers[k, 3], arr.ind = TRUE))
+    # The kth power of a series with zero constant term starts at
+    # degree k. Exclude all the lower degree products ahead of time.
+    degree <- rowSums(powers)
+    products <- lapply(0:order, function(d) {
+      lapply(pairs, function(z) {
+        # d = 0 denotes an unrestricted product. For a power, multiply
+        # the previous power (degree >= d - 1) by the centred series.
+        keep <- if (d == 0L) {
+          rep(TRUE, nrow(z))
+        } else {
+          degree[z[, 1L]] >= d - 1L & degree[z[, 2L]] > 0L
+        }
+        list(i = z[keep, 1L], j = z[keep, 2L])
+      })
+    })
     constant <- function(x) cbind(x, matrix(0, length(x), nc - 1L))
-    multiply <- function(x, y) {
-      out <- matrix(0, nrow(x), nc)
-      for (k in seq_len(nc)) {
-        z <- pairs[[k]]
-        out[, k] <- rowSums(x[, z[, 1], drop = FALSE] * y[, z[, 2], drop = FALSE])
+    multiply <- function(x, y, d = 0L) {
+      if (!order) return(x * y)
+      n <- nrow(x)
+      out <- matrix(0, n, nc)
+      table <- products[[d + 1L]]
+      for (k in which(degree >= d)) {
+        z <- table[[k]]
+        if (length(z$i) == 1L) {
+          out[, k] <- x[, z$i] * y[, z$j]
+        } else {
+          out[, k] <- .rowSums(x[, z$i] * y[, z$j], n, length(z$i))
+        }
       }
       out
     }
     compose <- function(x, ds) {
-      dx <- x; dx[, 1] <- 0
-      out <- constant(ds[[1]]); p <- constant(rep(1, nrow(x)))
-      if (order) for (k in seq_len(order)) {
-        p <- multiply(p, dx); out <- out + p * ds[[k + 1L]]
+      if (!order) return(constant(ds[[1L]]))
+      # Start with the linear term instead of multiplying by a unit jet.
+      dx <- x
+      dx[, 1L] <- 0
+      out <- dx * ds[[2L]]
+      out[, 1L] <- ds[[1L]]
+      p <- dx
+      if (order > 1L) {
+        for (k in 2:order) {
+          p <- multiply(p, dx, k)
+          out <- out + p * ds[[k + 1L]]
+        }
       }
       out
     }
-    exponential <- function(x) compose(x, lapply(0:order, function(k) exp(x[, 1])/factorial(k)))
+    exponential <- function(x) {
+      value <- exp(x[, 1L])
+      compose(x, lapply(0:order, function(k) value / factorial(k)))
+    }
     expminusone <- function(x) {
-      out <- exponential(x); out[, 1] <- expm1(x[, 1]); out
+      out <- exponential(x)
+      out[, 1L] <- expm1(x[, 1L])
+      out
     }
     logarithm <- function(x) compose(x, c(list(log(x[, 1])),
       lapply(seq_len(order), function(k) (-1)^(k - 1)/(k*x[, 1]^k))))
@@ -39,10 +74,14 @@
     lg <- function(x) compose(x, c(list(lgamma(x[, 1])),
       lapply(seq_len(order), function(k) psigamma(x[, 1], k - 1L)/factorial(k))))
     polynomial <- function(x, coefficients) {
+      value <- x[, 1L]
       ds <- lapply(0:order, function(d) {
         ans <- numeric(nrow(x))
-        for (k in rev(seq.int(d, length(coefficients) - 1L)))
-          ans <- ans*x[, 1] + coefficients[k + 1L]*choose(k, d)
+        terms <- seq.int(d, length(coefficients) - 1L)
+        weights <- coefficients[terms + 1L] * choose(terms, d)
+        for (weight in rev(weights)) {
+          ans <- ans * value + weight
+        }
         ans
       })
       compose(x, ds)
@@ -50,7 +89,8 @@
     out <- list(powers = powers, constant = constant, multiply = multiply,
       compose = compose, exp = exponential, expm1 = expminusone, log = logarithm,
       inverse = inverse, lgamma = lg, polynomial = polynomial)
-    assign(key, out, cache); out
+    assign(key, out, cache)
+    out
   }
 })
 
@@ -70,7 +110,10 @@
     if (k == 1L) u[, ix] <- 1 else if (k == 2L) t[, ix] <- 1 else v[, ix] <- 1
   }
   one <- C(rep(1, n))
-  h <- j$expm1(v); Q <- M(h, j$exp(-t)); Q2 <- M(Q, Q)
+  h <- j$expm1(v)
+  inv_sigma <- j$exp(-t)
+  Q <- M(h, inv_sigma)
+  Q2 <- M(Q, Q)
   k0 <- 1/Q[, 1]^2
   correction <- normalizer <- C(numeric(n))
   asym <- k0 >= 20 & k0*exp(eta[, 3]) >= 20
@@ -115,21 +158,28 @@
     for (b in .gen_gamma_stirling) { aa <- aa - b*power; power <- M(power, q4) }
     normalizer[ix, ] <- aa
   }
-  list(location = u - correction, sigma = j$exp(t), Q = Q,
+  list(location = u - correction, sigma = j$exp(t), inv_sigma = inv_sigma, Q = Q,
        normalizer = normalizer, correction = correction, t = t, j = j)
 }
 
 .gen_gamma_log_density <- function(log_y, r) {
   j <- r$j; M <- j$multiply; C <- j$constant
-  z <- M(C(log_y) - r$location, j$exp(-r$t)); x <- M(r$Q, z)
+  z <- M(C(log_y) - r$location, r$inv_sigma)
+  x <- M(r$Q, z)
+  r$normalizer - r$t - .gen_gamma_penalty(z, x, j)
+}
+
+.gen_gamma_penalty <- function(z, x, j) {
+  M <- j$multiply
   # E(x) = {exp(x)-1-x}/x^2 is analytic at zero.
-  e <- C(numeric(length(log_y))); small <- abs(x[, 1]) <= 1
+  e <- j$constant(numeric(nrow(z)))
+  small <- abs(x[, 1]) <= 1
   if (any(small)) e[small, ] <- j$polynomial(x[small, , drop = FALSE], 1/gamma(3:35))
   if (any(!small)) {
     xx <- x[!small, , drop = FALSE]; inv <- j$inverse(xx)
     e[!small, ] <- M(j$expm1(xx) - xx, M(inv, inv))
   }
-  r$normalizer - r$t - M(M(z, z), e)
+  M(M(z, z), e)
 }
 
 .gen_gamma_eval <- function(y, eta, order = 0L) {

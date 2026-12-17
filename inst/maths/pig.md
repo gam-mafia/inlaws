@@ -47,8 +47,11 @@ in `(mu, t)`. A coefficient at `(i,j)` equals the derivative divided by `i!*j!`.
 Multiplication is truncated convolution. Logarithms, reciprocals and square
 roots use their series in the relative increment around the positive constant
 coefficient. The theta polynomial is `exp(t)*sum(dt^j/j!,j=0,...,4)`.
-Thus the likelihood and every derivative use the same finite recurrence;
-there is no numerical differentiation in fitting.
+The recurrence for `h_k` depends on the predictors only through `a`.
+Accumulate derivatives of the sum of `log(h_k)` with respect to
+`log(a)` and substitute the bivariate increment of `log(a)` once per
+observation. This gives the requested derivatives through order two,
+three or four using the same recurrence as the likelihood.
 
 `Dd` returns derivatives of `D = 2*w*(l_sat(t)-l(y,mu,t))`. This includes
 mean derivatives through order four and mixed derivatives with up to two
