@@ -78,7 +78,7 @@ cmpls <- function(link = list("log", "log"), control = list()) {
     colnames(object$fitted.values) <- c("mu", "nu")
     object$deviance <- sum(object$family$dev.resids(object$y, object$fitted.values, object$prior.weights))
     object$null.deviance <- object$family$null.deviance(
-      object, G$offset, intercept = attr(G$pterms[[1]], "intercept"))
+      object, G$offset, intercept = 0L %in% G$assign[[1L]])
   })
   family <- structure(list(family = "cmpls", link = unlist(link), nlp = 2L,
     linfo = linfo, tri = mgcv::trind.generator(2), ll = .cmpls_ll, control = control,
@@ -270,7 +270,7 @@ cmpls <- function(link = list("log", "log"), control = list()) {
   }
   r
 }
-.cmpls_null_deviance <- function(object, offset, intercept = attr(object$pterms[[1]], "intercept")) {
+.cmpls_null_deviance <- function(object, offset, intercept = 0L %in% object$assign[[1L]]) {
   active <- object$prior.weights > 0
   y <- object$y[active]; w <- object$prior.weights[active]
   nu <- object$fitted.values[active, 2]; control <- object$family$control

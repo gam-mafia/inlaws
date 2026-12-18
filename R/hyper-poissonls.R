@@ -116,7 +116,7 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
       colnames(object$fitted.values) <- c("mu", "sigma")
       object$deviance <- sum(object$family$dev.resids(object$y,
         object$fitted.values, object$prior.weights))
-      object$null.deviance <- object$family$null.deviance(object, G$offset)
+      object$null.deviance <- object$family$null.deviance(object, G$offset, G$assign)
     }),
     predict = .hp_predict, residuals = .hp_residuals,
     null.deviance = .hp_null_deviance,
@@ -274,7 +274,7 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
   r
 }
 
-.hp_null_deviance <- function(object, offset) {
+.hp_null_deviance <- function(object, offset, assignments = object$assign) {
   keep <- object$prior.weights > 0; w <- object$prior.weights[keep]
   y <- object$y[keep]; sigma <- object$fitted.values[keep,2]
   off <- if (length(offset) && !is.null(offset[[1]]))
@@ -286,8 +286,10 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
     if (is.null(z)) return(.Machine$double.xmax/100)
     -sum(w*vapply(seq_along(y),function(i) .hp_logmass(y[i],z[[i]]),numeric(1)))
   }
-  intercept <- attr(object$pterms[[1]],"intercept")
-  if (isTRUE(intercept == 0)) value <- objective(0) else {
+  # The second formula is for dispersion alone. Shared terms (1 + 2 ~ ...)
+  # can also supply the mean intercept, marked by term zero in the design.
+  intercept <- 0L %in% unlist(assignments[-2L], use.names = FALSE)
+  if (!intercept) value <- objective(0) else {
     initial <- stats::weighted.mean(log(object$fitted.values[keep,1])-off,w)
     fit <- stats::optim(initial,objective,method="BFGS",control=list(reltol=1e-10))
     if (fit$convergence) warning("hyper_poissonls null mean optimization did not converge")

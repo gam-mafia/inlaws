@@ -130,7 +130,8 @@ scatlss <- function(min.df = 3) {
     postproc = expression({
       colnames(object$fitted.values) <- c("mu", "sigma", "nu")
       object$deviance <- sum(object$family$dev.resids(object$y, object$fitted.values, object$prior.weights))
-      object$null.deviance <- object$family$null.deviance(object, G$offset)
+      object$null.deviance <- object$family$null.deviance(
+        object, G$offset, intercept = 0L %in% G$assign[[1L]])
     }),
     predict = .scatlss_predict, residuals = .scatlss_residuals,
     dev.resids = .scatlss_deviance, null.deviance = .scatlss_null_deviance,
@@ -202,7 +203,7 @@ scatlss <- function(min.df = 3) {
   ans
 }
 
-.scatlss_null_deviance <- function(object, offset) {
+.scatlss_null_deviance <- function(object, offset, intercept = 0L %in% object$assign[[1L]]) {
   keep <- object$prior.weights > 0; y <- object$y[keep]; w <- object$prior.weights[keep]
   mu <- object$fitted.values[keep, , drop = FALSE]
   off <- if (length(offset) && !is.null(offset[[1]]))
@@ -211,7 +212,7 @@ scatlss <- function(min.df = 3) {
     mu[, 1] <- a + off
     sum(.scatlss_deviance(y, mu, w))
   }
-  if (isTRUE(attr(object$pterms[[1]], "intercept") == 0)) return(objective(0))
+  if (!intercept) return(objective(0))
   initial <- stats::weighted.mean(mu[, 1]-off, w)
   gradient <- function(a) {
     z <- (y-a-off)/mu[, 2]

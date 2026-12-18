@@ -209,7 +209,7 @@ von_mises <- function(link = list("tan_half", "log"), period = NULL) {
       object$deviance <- sum(object$family$dev.resids(object$y,
         object$fitted.values, object$prior.weights))
       object$null.deviance <- object$family$null.deviance(object, G$offset,
-        attr(G$pterms[[1L]], "intercept") == 1L)
+        intercept = 0L %in% G$assign[[1L]])
     }),
     residuals = .von_mises_residuals, dev.resids = .von_mises_deviance,
     null.deviance = .von_mises_null_deviance,

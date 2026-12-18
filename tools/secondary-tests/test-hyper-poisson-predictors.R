@@ -53,6 +53,31 @@ expect_numeric_equal(
   response$se.fit, response$fit * link$se.fit, tolerance = 1e-5
 )
 
+# A shared intercept belongs to the mean even if the first formula omits
+# it. Hold dispersion fixed and maximise the independently normalised mass
+# over the mean intercept. The saturated likelihood cancels in the change
+# from fitted to null deviance.
+shared_intercept <- gam(
+  list(
+    y ~ 0 + x + offset(mean_offset),
+    ~ 0 + z + offset(dispersion_offset),
+    1 + 2 ~ 1
+  ),
+  data = dat,
+  family = hyper_poissonls(),
+  method = "REML"
+)
+null_loglik <- function(intercept) {
+  eta <- cbind(intercept + dat$mean_offset, shared_intercept$linear.predictors[, 2L])
+  sum(hp_log_mass(dat$y, eta))
+}
+best <- optimize(null_loglik, c(-3, 3), maximum = TRUE, tol = 1e-8)
+expect_numeric_equal(
+  shared_intercept$null.deviance,
+  deviance(shared_intercept) + 2 * (as.numeric(logLik(shared_intercept)) - best$objective),
+  tolerance = 1e-7
+)
+
 # Link penalties without sharing coefficients ----------------------------
 
 # The two smooths in the mean share an id, reducing the number of free

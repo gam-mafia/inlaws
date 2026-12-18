@@ -68,7 +68,7 @@ pigls <- function(link = list("log", "log")) {
     colnames(object$fitted.values) <- c("mu", "theta")
     object$deviance <- sum(object$family$dev.resids(object$y, object$fitted.values, object$prior.weights))
     object$null.deviance <- object$family$null.deviance(
-      object, G$offset, intercept = attr(G$pterms[[1]], "intercept"))
+      object, G$offset, intercept = 0L %in% G$assign[[1L]])
   })
   family <- structure(list(family = "pigls", link = unlist(link), nlp = 2L,
     linfo = linfo, tri = mgcv::trind.generator(2), ll = .pigls_ll,
@@ -240,7 +240,7 @@ pigls <- function(link = list("log", "log")) {
   if (type != "response") r <- r * sqrt(object$prior.weights/(mu + theta * mu^2))
   r
 }
-.pigls_null_deviance <- function(object, offset, intercept = attr(object$pterms[[1]], "intercept")) {
+.pigls_null_deviance <- function(object, offset, intercept = 0L %in% object$assign[[1L]]) {
   active <- object$prior.weights > 0
   y <- object$y[active]; w <- object$prior.weights[active]
   theta <- object$fitted.values[active, 2]; t <- log(theta)

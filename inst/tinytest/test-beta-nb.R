@@ -249,6 +249,66 @@ infinite_var <- p$fit[, 3L] <= 1
 expect_true(any(infinite_var))
 expect_true(all(is.na(residuals(reml, type = "pearson")[infinite_var])))
 
+# The smooth and intercept-only fits share the same null model. All three
+# offsets and the case weights must be retained when fitting that reference.
+null_fit <- gam(
+  list(y ~ offset(ob), ~ offset(os), ~ offset(oa)),
+  data = dat, weights = w, family = beta_nb(), method = "REML"
+)
+expect_close(reml$null.deviance, deviance(null_fit))
+expect_close(null_fit$null.deviance, deviance(null_fit))
+expect_close(summary(null_fit)$dev.expl, 0)
+expect_close(summary(reml)$dev.expl, 1 - deviance(reml) / deviance(null_fit))
+
+# Remove the mean intercept in the formula and the shape intercept during
+# setup. Only the size intercept remains free. Independently maximise its
+# weighted Stan mass against the saturated Poisson log likelihood.
+mixed <- gam(
+  list(y ~ 0 + x + offset(ob), ~ offset(os), ~ ob + offset(oa)),
+  drop.intercept = c(FALSE, FALSE, TRUE),
+  data = dat, weights = w, family = beta_nb(), method = "REML"
+)
+null_deviance <- function(size = 0, shape = 0) {
+  p <- to_stan(exp(cbind(dat$ob, dat$os + size, dat$oa + shape)))
+  ll <- stan_log_mass(dat$y, p[, 1L], p[, 2L], p[, 3L])
+  2 * sum(dat$w * (dpois(dat$y, dat$y, log = TRUE) - ll))
+}
+size_fit <- optimize(null_deviance, c(-4, 4), tol = 1e-9)
+expect_close(mixed$null.deviance, size_fit$objective)
+
+# When the fitted log shape varies widely, starting at its average can
+# leave the null fit in a flat tail. Check the optimum on the log scale.
+shape_only <- gam(
+  list(y ~ 0 + x + offset(ob), ~ 0 + x + offset(os), ~ x + offset(oa)),
+  data = dat, weights = w, family = beta_nb(), method = "REML"
+)
+shape_fit <- optimize(
+  function(b) null_deviance(shape = b), c(-4, 4), tol = 1e-9
+)
+expect_close(shape_only$null.deviance, shape_fit$objective)
+
+# No intercepts leave just the three offsets, with no optimisation.
+no_intercepts <- gam(
+  list(y ~ 0 + x + offset(ob), ~ 0 + oa + offset(os), ~ 0 + ob + offset(oa)),
+  data = dat, weights = w, family = beta_nb(), method = "REML"
+)
+expect_close(no_intercepts$null.deviance, null_deviance())
+
+# Without offsets, a size-only null has mean and shape one. Interchanging
+# size and 1/size preserves the mass, so log size zero is stationary. Here
+# the maxima lie on either side of zero. Search just the negative half.
+set.seed(222)
+size_data <- data.frame(x = runif(200, 0.8, 1.2), z = runif(200, -1, 1))
+size_data$y <- f$rd(cbind(exp(log(10) * size_data$x), 6, exp(0.5 * size_data$z)))
+size_only <- gam(
+  list(y ~ 0 + x, ~ 1, ~ 0 + z),
+  data = size_data, family = f, method = "REML"
+)
+size_loglik <- function(b) sum(stan_log_mass(size_data$y, exp(b), 2, exp(-b)))
+best <- optimize(size_loglik, c(-7, 0), maximum = TRUE)
+saturated <- sum(dpois(size_data$y, size_data$y, log = TRUE))
+expect_close(size_only$null.deviance, 2 * (saturated - best$objective))
+
 if (requireNamespace("gratia", quietly = TRUE)) {
   # Older gratia releases do not yet consume native distribution factories.
   ns <- asNamespace("gratia")
