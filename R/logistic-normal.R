@@ -252,6 +252,7 @@ logistic_normal <- function(D = 2, refcat = 1, lkj = 1) {
     family = "logistic_normal", nlp = q, link = rep("identity", q),
     linfo = replicate(q, stats::make.link("identity"), simplify = FALSE),
     ll = ll, tri = .dirmult_tri(q), ncv = .inlaws_gamlss_ncv,
+    no.deviance.residuals = TRUE,
     preinitialize = preinitialize, initialize = initialize,
     initial = .logistic_normal_initial, postproc = postproc, predict = predict,
     presetup = expression({
@@ -261,9 +262,7 @@ logistic_normal <- function(D = 2, refcat = 1, lkj = 1) {
         nei$jackknife <- FALSE
       }
     }),
-    grouped = function(nei) !is.null(nei$ma) &&
-      (length(nei$a) != length(nei$ma) ||
-        (!is.null(nei$d) && !isTRUE(all.equal(nei$a, nei$d)))),
+    grouped = .inlaws_grouped_nei,
     rd = rd, residuals = residuals, chol = .logistic_normal_chol,
     gratia_diagnostics = .logistic_normal_diagnostics(m, refcat),
     sandwich = function(y, X, coef, wt, family, offset = NULL)

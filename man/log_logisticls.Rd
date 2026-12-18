@@ -65,24 +65,18 @@ one formula.
 
 \section{NCV neighbourhood preprocessing}{
 
-In mgcv 1.9-4, model-frame omission can corrupt explicit \code{nei}
-neighbourhoods before fitting. This is shared mgcv preprocessing, separate
-from likelihood, deletion-update, QNCV and covariance restrictions. This
-family checks the adjusted structure in \code{gam()}'s general-family \code{presetup}
-hook and rejects inconsistent indices or cumulative group boundaries, also
-when \code{nei} requests NCV calculations during REML. The check is not tied to
-a presumed fixed mgcv version. Correctly adjusted whole-group omissions,
-complete-data neighbourhoods and default leave-one-out (\code{nei = NULL})
-constructed after omission remain available within the family's supported
-methods. Ordinary REML without \code{nei} is unaffected.
+In \code{gam()}, use integer row numbers in \code{nei$a} (deletions) and \code{nei$d}
+(predictions). Each group needs an end position in \code{ma} and \code{md}. These
+positions must increase strictly and end at \code{length(a)} and \code{length(d)},
+respectively. With one deletion group per row of complete data, omit
+both \code{d} and \code{md} to predict each row once in data order.
 
-Remove incomplete observations using all relevant response, predictor,
-offset and weight variables, apply subset selection, then construct \code{nei}
-using the resulting data's row indices. Deletion and prediction sets may
-differ; their ordering, repetitions and grouping are not changed by inlaws.
-If an incomplete \code{nei} list fails inside mgcv's adjustment itself, it fails
-before any family hook and cannot receive the inlaws diagnostic. See the
-family compatibility vignette for route and version qualifications.
+Apply any subset and remove rows with missing responses, predictors,
+offsets or weights before constructing \code{nei}. Otherwise mgcv can change
+the groups incorrectly when omitting rows. This family checks the
+resulting indices and boundaries even on complete data and when \code{nei}
+requests an NCV score during REML. Default leave-one-out (\code{nei = NULL})
+uses the retained rows. See the family compatibility vignette for details.
 }
 
 \section{NCV jackknife covariance}{

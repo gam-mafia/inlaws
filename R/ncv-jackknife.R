@@ -12,13 +12,20 @@
 }
 
 .inlaws_check_jackknife <- function(nei, offset, n, family) {
+  # gam(G = ...) and extended families bypass general-family presetup.
+  # estimate.gam checks ranges and increasing boundaries, but permits
+  # trailing indices outside every group, even with jackknife disabled.
+  if (nei$ma[length(nei$ma)] != length(nei$a) ||
+      nei$md[length(nei$md)] != length(nei$d))
+    stop("Invalid NCV/QNCV cumulative group boundaries. The last ma and md ",
+         "must equal length(a) and length(d), respectively.", call. = FALSE)
+
   # Mirror gam.outer's choice of covariance estimator. Negative means
   # automatic, zero disables it, and mgcv uses 10 for the internal refit
   # that returns coefficient changes rather than an NCV criterion.
   jk <- nei$jackknife
   if (is.null(jk) || jk == 0 || jk > 2) return(invisible(NULL))
-  loo <- length(nei$a) == length(nei$d) && length(nei$ma) == length(nei$a) &&
-    (identical(nei$d, nei$a) || isTRUE(all.equal(nei$d, nei$a)))
+  loo <- !.inlaws_grouped_nei(nei)
   if (loo && jk < 0) return(invisible(NULL))
 
   # The default correction runs only for n groups predicting each row
@@ -34,6 +41,11 @@
          "in separate neighbourhoods. Set nei$jackknife = FALSE.", call. = FALSE)
   }
   if (loo || isTRUE(jk)) return(invisible(NULL))
+
+  if (isTRUE(family$no.deviance.residuals))
+    stop("NCV/QNCV residual-ratio jackknife covariance requires deviance residuals, ",
+         "which ", family$family, "() does not define. Set nei$jackknife = FALSE ",
+         "to retain these neighbourhoods without jackknife covariance.", call. = FALSE)
 
   # The residual-ratio correction pairs fitted values in prediction
   # order with responses in data order. It also adds offsets to eta.cv,

@@ -61,7 +61,7 @@
 #' Use explicit namespaces when both packages are attached.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
-#' @template ncv-jackknife
+#' @template ncv-jackknife-without-deviance
 #'
 #' @examples
 #' set.seed(12)
@@ -172,7 +172,7 @@ dirichlet <- function(K = 1) {
   family <- structure(list(family = "dirichlet", link = NULL, nlp = q, ll = ll,
                  linfo = replicate(q, stats::make.link("identity"), simplify = FALSE),
                  tri = tri, initialize = initialize, initial = .dirichlet_initial,
-                 ncv = .inlaws_gamlss_ncv,
+                 ncv = .inlaws_gamlss_ncv, no.deviance.residuals = TRUE,
                  preinitialize = preinitialize,
                  postproc = expression({
                    object$deviance <- object$null.deviance <- NA_real_

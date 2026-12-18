@@ -72,11 +72,9 @@ weibulls <- function(link = list("log", "log")) {
     nlp = 2L, linfo = list(log_link, log_link), tri = mgcv::trind.generator(2),
     ll = .weibulls_ll, ncv = .inlaws_two_predictor_ncv,
     loglik = .weibull_eval,
-    check.nei = .inlaws_check_ncv_nei,
     presetup = expression({
       # scasm has no method, optimizer or nei formals.
       if (exists("method", inherits = FALSE)) {
-        family$check.nei(nei, attr(mf, "na.action"))
         if (missing(method)) method <- "REML"
         if (!method %in% c("REML", "NCV", "QNCV"))
           stop("weibulls supports REML, NCV and QNCV", call. = FALSE)

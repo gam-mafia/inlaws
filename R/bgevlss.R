@@ -86,7 +86,7 @@
 #' @seealso [family_diagnostics], [gpdlss()], [mgcv::gam()]
 #' @template list-offsets
 #' @template ncv-neighbourhoods
-#' @template ncv-jackknife
+#' @template ncv-jackknife-without-deviance
 #' @export
 #' @examples
 #' set.seed(405)
@@ -130,6 +130,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
     nlp = 3L, linfo = list(stats::make.link("identity"), log_link, log_link),
     tri = mgcv::trind.generator(3), spec = spec,
     ll = .bgev_ll, ncv = .inlaws_ncv3,
+    no.deviance.residuals = TRUE,
     prepare.response = .bgev_response, init = .bgev_init,
     presetup = expression({
       if (exists("method", inherits = FALSE)) {

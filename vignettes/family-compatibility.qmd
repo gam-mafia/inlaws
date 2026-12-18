@@ -383,6 +383,15 @@ logical `TRUE` requests a direct jackknife based on deleting the supplied
 neighbourhoods. These are different uncertainty estimates. Family-specific
 restrictions on jackknife support still apply.
 
+The residual-ratio calculation requires deviance residuals.
+`dirichlet()`, `egpdlss()`, `bgevlss()` and `extended_beta()` do not define
+them. For the overlapping pairs above, these families stop before
+optimisation unless you choose the covariance explicitly. Use logical
+`FALSE` for the usual model covariance or logical `TRUE` for the direct
+jackknife. Ordinary leave-one-out and groups that predict several rows
+together avoid the residual-ratio calculation. For grouped fits with
+`mvt()` or `logistic_normal()`, use `nei$jackknife <- FALSE`.
+
 inlaws stops the residual-ratio calculation if predictions are out of
 data order or a nonzero offset would be applied twice. mgcv pairs those
 predictions with the original responses in row order and adds offsets
@@ -400,6 +409,17 @@ the jackknife correction.
 
 ## Explicit neighbourhoods and missing observations
 
+For an explicit `nei` in `gam()`, each entry in `a` (rows to delete)
+and `d` (rows to predict) must belong to a group. Use one cumulative end
+position per group in `ma` and `md`. Both vectors must increase strictly,
+have the same length and end at `length(a)` and `length(d)`, respectively.
+For example, if the final `md` is one short, the last prediction can be
+left at its offset even when the optimiser reports convergence.
+
+On complete data, omitting `a` or `ma` selects leave-one-out. If there is
+one deletion group per row, you can omit `d` and `md` to predict each row
+once in data order. The overlapping pairs above are one such example.
+
 When `nei` is supplied, `gam()` and `bam()` use `nanei()` to adjust the
 neighbourhoods after model-frame omission. In mgcv 1.9-4, partial removals
 can leave the cumulative boundaries `ma` and `md` unchanged. In both 1.9-4
@@ -408,16 +428,13 @@ set if it contains no omitted row. This also affects reordered and repeated
 predictions. The error occurs during preprocessing, before the family
 evaluates the criterion or computes jackknife covariance.
 
-`betabinomial()`, `betals()`, `extended_beta()`, `cgammals()`, `clognormalls()`, `cmpls()`,
-`pigls()`, `log_logisticls()`, `gen_gammalss()`, `cgen_gammalss()`, `scatlss()`,
-`egpdlss()`, `zibeta_binomial()`, `zinb()`, `zanb()`, `weibulls()`, `bgevlss()`, `gpdlss()`,
-`adjacent_category()`, `dirichlet()`, `nbls()`, and `hyper_poissonls()` install a shared
-check in the `gam()` general-family `presetup` hook.
-It rejects inconsistent adjusted neighbourhoods before upstream validation
-and numerical NCV, including explicit NCV, QNCV and `nei` during REML. Each
-family's independent method restrictions still apply. The check tests the
-adjusted structure on any installed mgcv version; it does not presume a future
-release fixes the defect. It does not reconstruct or change neighbourhoods.
+All NCV-capable inlaws general families check neighbourhoods during
+`gam()` setup, on complete data and after omission. The check rejects
+indices outside the retained rows and inconsistent group boundaries,
+including for QNCV and supplementary scores during REML. It leaves the
+groups as supplied by mgcv. When fitting a precomputed `G` or an extended
+family in `gam()`, inlaws also checks the final boundaries at numerical
+initialisation, after mgcv has supplied defaults and checked index ranges.
 
 There are limits to interception through supported family hooks:
 

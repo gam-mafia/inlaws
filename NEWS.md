@@ -224,6 +224,8 @@
 
 * Guard against incorrect NCV and QNCV jackknife covariance when mgcv
   would count offsets twice or pair predictions with the wrong responses.
+  Stop before optimisation if the calculation requires deviance residuals
+  that the family does not define.
   Setting `nei$jackknife <- FALSE` retains the neighbourhood criterion
   without the jackknife adjustment. Use the held-out fitted values
   consistently when computing the residuals for that adjustment.
@@ -242,8 +244,10 @@
   held-out evaluation. Later versions require reassessment. Discrete BAM NCV
   remains available subject to the shared neighbourhood qualification below.
 
-* Guard explicit NCV neighbourhoods corrupted by mgcv missing-row preprocessing
-  in all NCV-capable general families, including QNCV and `nei` during REML.
+* Reject out-of-range indices and inconsistent group boundaries in explicit
+  NCV neighbourhoods on complete data and after missing-row omission in
+  all NCV-capable general families, including QNCV and `nei` during REML.
+  Check for trailing ungrouped indices even when reusing a `gam()` setup.
   Correctly adjusted whole-group omissions and default leave-one-out after
   omission remain available. Document the complete-case/rebuild workaround
   and the interception limits for extended families, BAM and incomplete
