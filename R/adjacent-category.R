@@ -22,8 +22,9 @@
 #' Encode the response as integers from 1 (lowest) to `R` (highest). For an
 #' ordered factor, check the order of the levels and use `as.integer()`.
 #' Give `gam()` a list of `R - 1` formulas. The first formula has the
-#' response on the left and describes location. The following one-sided
-#' formulas describe thresholds 2 through `R - 1`, in that order. For a
+#' response on the left and describes location. The first threshold is
+#' fixed at zero, so it needs no formula. The remaining one-sided formulas
+#' describe thresholds 2 through `R - 1`, in that order. For a
 #' common location effect across all adjacent comparisons, use `~ 1` for
 #' each free threshold. For a covariate effect specific to a comparison,
 #' include the covariate in that threshold's formula. For `R = 2`, use an
@@ -46,11 +47,16 @@
 #' increasing location shifts probability toward higher grades. A threshold
 #' effect enters its comparison with a minus sign.
 #'
-#' The first threshold \eqn{\tau_1} is fixed at zero and the location formula
-#' can keep its intercept. The free thresholds are unconstrained real-valued
-#' contrasts and need not be ordered. Smooth terms use mgcv's usual
-#' identifiability constraints. Location terms are shared across all comparisons;
-#' terms in any free threshold describe departures from the first comparison.
+#' Fixing \eqn{\tau_1 = 0} allows the location formula to keep its intercept
+#' and gives \eqn{\eta = \log(p_2/p_1)}, the log odds of category 2 versus
+#' category 1. With two categories this gives ordinary logistic regression.
+#' [mgcv::ocat()], [cumulative_link()], [continuation_ratio()] and
+#' [stopping_ratio()] fix their first threshold at -1.
+#'
+#' The free thresholds are unconstrained real-valued contrasts and need
+#' not be ordered. Smooth terms use mgcv's usual identifiability constraints.
+#' Location terms are shared across all comparisons. Terms in any free
+#' threshold describe departures from the first comparison.
 #' A category absent among positive-weight observations can give a boundary
 #' estimate when all intercepts are free.
 #'
