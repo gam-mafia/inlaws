@@ -83,10 +83,10 @@ for (name in names(cases)) {
   seen <- NULL
   omitted <- NULL
   family <- betals()
-  family$check.nei <- function(nei, missing) {
+  family$check.nei <- function(nei, missing, n) {
     seen <<- nei
     omitted <<- missing
-    guard(nei, missing)
+    guard(nei, missing, n)
   }
   result <- tryCatch(
     gam(
@@ -124,7 +124,8 @@ for (name in names(cases)) {
 install_guard <- getFromNamespace(".inlaws_ncv_family", "inlaws")
 constructors <- list(
   betals, betabinomial, cgammals, clognormalls, log_logisticls, cmpls,
-  pigls, gen_gammalss, cgen_gammalss, scatlss, dirichlet, zinb, zanb
+  pigls, gen_gammalss, cgen_gammalss, scatlss, dirichlet, zinb, zanb,
+  egpdlss, weibulls
 )
 for (constructor in constructors) {
   family <- constructor()
@@ -146,9 +147,89 @@ runs <- 0L
 eval(family$presetup)
 expect_identical(runs, 1L)
 
+# Complete data and abbreviated neighbourhoods ---------------------------
+
+# With a trailing prediction, mgcv can return an apparently converged
+# fit whose last held-out linear predictor contains only the offset.
+dat <- beta_neighbourhood_data()
+n <- nrow(dat)
+i <- seq_len(n)
+short <- singleton_neighbours(n - 1L)
+trailing <- c(short, list(jackknife = FALSE))
+trailing$d <- i
+prefit <- function(groups) {
+  gam(beta_model, data = dat, family = betals(), method = "NCV",
+      nei = groups, fit = FALSE)
+}
+bad <- list(
+  prediction = trailing, deletion = modifyList(short, list(a = i)),
+  groups = modifyList(short, list(d = i, md = i)),
+  missing_end = short[c("a", "ma", "d")],
+  boundary = modifyList(short, list(ma = c(1L, 1L, 3:(n - 1L)))),
+  fraction = modifyList(short, list(d = short$d + 0.5)),
+  missing = modifyList(short, list(a = c(NA, short$a[-1L]))),
+  zero = modifyList(short, list(d = short$d - 1L)),
+  beyond = modifyList(short, list(a = short$a + 2L)),
+  implicit = short[c("a", "ma")]
+)
+for (name in names(bad)) {
+  expect_error(prefit(bad[[name]]), "Invalid NCV/QNCV neighbourhoods",
+               fixed = TRUE, info = name)
+}
+expect_error(
+  gam(beta_model, data = dat, family = betals(), method = "REML",
+      subset = -1L, nei = singleton_neighbours(n), fit = FALSE),
+  "integer row indices", fixed = TRUE
+)
+
+# Missing a or ma means leave-one-out. With one deletion group per row,
+# mgcv can supply d and md in row order.
+pairs <- list(a = as.vector(rbind(i, c(i[-1L], 1L))), ma = 2L * i)
+for (groups in list(list(jackknife = FALSE), list(a = i), list(ma = i), pairs)) {
+  expect_inherits(prefit(groups), "gam.prefit")
+}
+
+# These families restrict the direct jackknife to leave-one-out. Match
+# the explicit prediction groups when mgcv supplies the rows implicitly.
+for (family in list(mvt(), logistic_normal())) {
+  form <- c(list(cbind(y, 1 - y) ~ x), rep(list(~ 1), family$nlp - 1L))
+  setup_grouped <- function(groups) {
+    gam(form, data = dat, family = family, method = "NCV",
+        nei = c(groups, list(jackknife = TRUE)), fit = FALSE)
+  }
+  expect_inherits(setup_grouped(list(ma = i)), "gam.prefit")
+  expect_inherits(setup_grouped(list(a = i, ma = i)), "gam.prefit")
+  reversed <- list(a = rev(i), ma = i)
+  expect_error(setup_grouped(reversed), "grouped NCV")
+  expect_error(setup_grouped(c(reversed, list(d = i, md = i))), "grouped NCV")
+}
+
+# Reusing G bypasses presetup. Stop before any numerical deletion update
+# even if the guard regresses and mgcv accepts an incomplete last group.
+setup <- prefit(NULL)
+setup$family$ncv <- function(...) stop("unexpected deletion update")
+for (groups in list(trailing, bad$deletion)) {
+  expect_error(gam(G = setup, method = "NCV", nei = groups),
+               "cumulative group boundaries", fixed = TRUE)
+}
+
+# Extended families also reach initialize without the general-family
+# setup check. Use a valid set of deletion groups with an extra prediction.
+if (packageVersion("mgcv") >= "1.9.5") {
+  family <- weibull()
+  family$initialize <- as.expression(c(family$initialize, expression(
+    if (exists("scoreType", inherits = FALSE) && identical(scoreType, "NCV"))
+      stop("unexpected deletion update")
+  )))
+  expect_error(
+    gam(y ~ s(x, k = 4), family = family, data = dat,
+        method = "NCV", nei = trailing),
+    "cumulative group boundaries", fixed = TRUE
+  )
+}
+
 # Beta regression with missing predictors, offsets and weights ------------
 
-dat <- beta_neighbourhood_data()
 check_beta_omissions(dat, "NCV")
 
 # Predict row 5 twice after deleting 4:6. The second group predicts two

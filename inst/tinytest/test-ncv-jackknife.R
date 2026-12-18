@@ -31,8 +31,8 @@ if (packageVersion("mgcv") >= "1.9.5") {
 }
 
 # Check the boundaries of the guard independently of optimization.
-family <- nbls()
-check <- function(nei, offset = list(NULL, dat$off)) {
+nb_family <- nbls()
+check <- function(nei, offset = list(NULL, dat$off), family = nb_family) {
   family$check.jackknife(nei, offset, n, family)
 }
 nei$jackknife <- -1
@@ -52,3 +52,36 @@ nei$jackknife <- TRUE
 expect_null(check(nei))
 nei$jackknife <- 1
 expect_error(check(nei), "nonzero offsets")
+
+# The automatic correction needs deviance residuals even with no offset.
+# Fail before any deletion update, including when gam() expands d and md.
+dat$p <- rbeta(n, 3, 5)
+dat$response <- rexp(n)
+for (family in list(dirichlet(), egpdlss(), bgevlss(), extended_beta())) {
+  form <- switch(family$family,
+    dirichlet = list(cbind(p, 1 - p) ~ s(x, k = 5), ~ 1),
+    extended_beta = list(p ~ s(x, k = 5), ~ 1, ~ 1),
+    list(response ~ s(x, k = 5), ~ 1, ~ 1)
+  )
+  family$ncv <- function(...) stop("unexpected deletion update")
+  for (method in c("NCV", "QNCV")) {
+    groups <- if (method == "NCV") nei[c("a", "ma", "d", "md")] else nei[c("a", "ma")]
+    expect_error(
+      gam(form, family = family, data = dat, method = method, nei = groups),
+      "deviance residuals.*nei\\$jackknife = FALSE", info = paste(family$family, method)
+    )
+  }
+}
+
+# Reusing G skips family-specific presetup restrictions. Test the shared
+# check with numeric 1, which mgcv treats differently from logical TRUE.
+loo <- list(a = i, ma = i, d = i, md = i, jackknife = -1)
+blocks <- list(a = i, ma = 2L * seq_len(n / 2L), d = i,
+               md = 2L * seq_len(n / 2L), jackknife = -1)
+for (family in list(dirichlet(), egpdlss(), bgevlss(), extended_beta(),
+                    mvt(), logistic_normal())) {
+  expect_error(check(nei, NULL, family), "deviance residuals", info = family$family)
+  expect_null(check(modifyList(nei, list(jackknife = FALSE)), NULL, family))
+  expect_null(check(loo, NULL, family))
+  expect_null(check(blocks, NULL, family))
+}

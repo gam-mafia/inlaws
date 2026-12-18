@@ -146,13 +146,13 @@ one formula.
 
 \section{NCV jackknife covariance}{
 
-In \code{gam()} with NCV or QNCV, predicting each row once in a separate
-neighbourhood can trigger a jackknife based on residual ratios. When
-this calculation would apply offsets twice or pair predictions with
-the wrong rows, inlaws stops. Set \code{nei$jackknife <- FALSE} to keep the
-deletion and prediction sets and use the usual model covariance.
-Ordinary leave-one-out avoids this correction. See the family
-compatibility vignette for details.
+If you delete several observations together and predict each row once
+in its own neighbourhood, the default NCV or QNCV jackknife needs
+deviance residuals. This family does not define them, so \code{gam()} stops
+before fitting. Set \code{nei$jackknife <- FALSE} to keep the same criterion
+and use the usual model covariance. Logical \code{TRUE} requests a direct
+jackknife based on the supplied deletions. Ordinary leave-one-out
+already uses the direct jackknife. See the family compatibility vignette.
 }
 
 \examples{

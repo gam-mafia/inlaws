@@ -64,6 +64,22 @@ With a list of formulas, omit the separate \code{offset} argument or set
 one formula.
 }
 
+\section{NCV neighbourhood preprocessing}{
+
+In \code{gam()}, use integer row numbers in \code{nei$a} (deletions) and \code{nei$d}
+(predictions). Each group needs an end position in \code{ma} and \code{md}. These
+positions must increase strictly and end at \code{length(a)} and \code{length(d)},
+respectively. With one deletion group per row of complete data, omit
+both \code{d} and \code{md} to predict each row once in data order.
+
+Apply any subset and remove rows with missing responses, predictors,
+offsets or weights before constructing \code{nei}. Otherwise mgcv can change
+the groups incorrectly when omitting rows. This family checks the
+resulting indices and boundaries even on complete data and when \code{nei}
+requests an NCV score during REML. Default leave-one-out (\code{nei = NULL})
+uses the retained rows. See the family compatibility vignette for details.
+}
+
 \section{NCV jackknife covariance}{
 
 In \code{gam()} with NCV or QNCV, predicting each row once in a separate

@@ -42,6 +42,7 @@
 #'   an individual observation. Mathematical details are in
 #'   `inst/maths/nbls.md` in the package source.
 #' @template list-offsets
+#' @template ncv-neighbourhoods
 #' @template ncv-jackknife
 #' @export
 #' @examples

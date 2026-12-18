@@ -44,3 +44,37 @@ if (packageVersion("mgcv") >= "1.9.5") {
 reml <- fit(dat, nei, "REML")
 expect_true(is.finite(reml$NCV))
 expect_null(attr(reml$Ve, "Vp"))
+
+# With no deviance residuals, the direct jackknife and ordinary covariance
+# still use the same overlapping deletions and held-out predictions.
+set.seed(1203)
+dat <- data.frame(x = runif(n))
+dat$excess <- egpdlss()$rd(cbind(exp(2 * dat$x - dat$x^2), 0.15, 1.4))
+dat$p <- rbeta(n, exp(dat$x) * 3, exp(1 - dat$x) * 3)
+for (family in list(dirichlet(), egpdlss())) {
+  form <- if (family$family == "dirichlet") {
+    list(cbind(p, 1 - p) ~ s(x, k = 5), ~ 1)
+  } else {
+    list(excess ~ s(x, k = 5), ~ 1, ~ 1)
+  }
+  for (method in c("NCV", "QNCV")) {
+    label <- paste(family$family, method)
+    fit_grouped <- function(jackknife) {
+      gam(form, data = dat, family = family, method = method,
+          nei = c(nei, list(jackknife = jackknife)))
+    }
+    ordinary <- fit_grouped(FALSE)
+    direct <- fit_grouped(TRUE)
+    expect_identical(ordinary$method, method, info = label)
+    expect_identical(direct$method, method, info = label)
+    expect_identical(ordinary$outer.info$conv, "full convergence", info = label)
+    expect_identical(direct$outer.info$conv, "full convergence", info = label)
+    expect_null(attr(ordinary$Ve, "Vp"), info = label)
+    expect_true(is.matrix(attr(direct$Ve, "Vp")), info = label)
+    expect_true(all(is.finite(vcov(direct))), info = label)
+    expect_scaled_equal(ordinary$gcv.ubre, direct$gcv.ubre, 1e-8, info = label)
+    expect_equal(dim(attr(direct$gcv.ubre, "eta.cv")), c(n, family$nlp), info = label)
+    expect_scaled_equal(attr(ordinary$gcv.ubre, "eta.cv"),
+                        attr(direct$gcv.ubre, "eta.cv"), 1e-8, info = label)
+  }
+}

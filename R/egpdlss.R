@@ -54,7 +54,7 @@
 #' @return An mgcv `general.family` object.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
-#' @template ncv-jackknife
+#' @template ncv-jackknife-without-deviance
 #' @export
 #' @examples
 #' set.seed(12)
@@ -80,14 +80,10 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
     linfo = list(loglink, .gpd_shape_link(link[[2L]]), loglink),
     tri = mgcv::trind.generator(3), ll = .egpd_ll, ncv = .inlaws_ncv3,
     preinitialize = .egpd_preinitialize,
-    initialize.coef = .gpd_start, check.nei = .inlaws_check_ncv_nei,
+    initialize.coef = .gpd_start, no.deviance.residuals = TRUE,
     initialize = expression({
       n <- rep(1, nobs)
       start <- family$initialize.coef(y, x, weights, offset, start, family)
-    }),
-    presetup = expression({
-      # scasm has no nei formal and ignores method/optimizer in its dots.
-      if (exists("nei", inherits = FALSE)) family$check.nei(nei, attr(mf, "na.action"))
     }),
     postproc = expression({
       object$deviance <- object$null.deviance <- NA_real_

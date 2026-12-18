@@ -239,6 +239,7 @@ mvt <- function(D = 2, min.df = 3) {
     linfo = replicate(nlp, stats::make.link("identity"), simplify = FALSE),
     min.df = min.df, component.count = D, correlations = correlations,
     ll = ll, tri = .dirmult_tri(nlp), ncv = .inlaws_gamlss_ncv,
+    no.deviance.residuals = TRUE,
     preinitialize = preinitialize, initial = .mvt_initial,
     initialize = expression({
       n <- rep.int(1, nrow(y))
@@ -249,9 +250,9 @@ mvt <- function(D = 2, min.df = 3) {
       if (is.null(start))
         start <- family$initial(y, x, weights, offset, E, family$min.df)
     }),
+    grouped = .inlaws_grouped_nei,
     presetup = expression({
-      if (!is.null(nei$ma) && (length(nei$a) != length(nei$ma) ||
-          (!is.null(nei$d) && !isTRUE(all.equal(nei$a, nei$d))))) {
+      if (family$grouped(nei)) {
         if (isTRUE(nei$jackknife > 0))
           stop("mvt grouped NCV neighbourhoods require jackknife = FALSE", call. = FALSE)
         nei$jackknife <- FALSE

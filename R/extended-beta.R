@@ -122,7 +122,7 @@
 #' \url{https://github.com/paul-buerkner/brms/blob/master/inst/chunks/fun_xbeta.stan}
 #' @seealso [betals()], [ordbeta()], [zoibetals()], [family_diagnostics]
 #' @template list-offsets
-#' @template ncv-jackknife
+#' @template ncv-jackknife-without-deviance
 #' @export
 #' @examples
 #' set.seed(981)
@@ -147,6 +147,7 @@ extended_beta <- function() {
     family = "extended_beta", nlp = 3L, link = c("logit", "log", "log"),
     linfo = list(logit, log_link, log_link), tri = mgcv::trind.generator(3),
     ll = .xb_ll, ncv = .inlaws_gamlss_ncv, init = .xb_initial,
+    no.deviance.residuals = TRUE,
     preinitialize = .xb_preinitialize,
     presetup = expression({
       if (method %in% c("NCV", "QNCV") || !is.null(nei))

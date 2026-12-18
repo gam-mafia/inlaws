@@ -43,9 +43,14 @@ for (family in list(betals(), betabinomial(), zibeta_binomial())) {
     betabinomial = list(cbind(k, 10 - k) ~ s(x, k = 5), ~ 1),
     zibeta_binomial = list(cbind(zi, 10 - zi) ~ s(x, k = 5), ~ 1, ~ 1)
   )
-  fit <- function(fam) gam(form, data = d, family = fam, method = "NCV", nei = nei)
-  model <- fit(family)
-  expect_true(is.matrix(attr(model$Ve, "Vp")), info = name)
-  family$residuals <- reference
-  expect_scaled_equal(vcov(model), vcov(fit(family)), 1e-6, info = name)
+  methods <- if (name == "betals") "NCV" else c("NCV", "QNCV")
+  ref <- family
+  ref$residuals <- reference
+  for (method in methods) {
+    label <- paste(name, method)
+    fit <- function(fam) gam(form, data = d, family = fam, method = method, nei = nei)
+    model <- fit(family)
+    expect_true(is.matrix(attr(model$Ve, "Vp")), info = label)
+    expect_scaled_equal(vcov(model), vcov(fit(ref)), 1e-6, info = label)
+  }
 }

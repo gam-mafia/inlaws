@@ -40,16 +40,22 @@ and different deletion/prediction subsets.
 `.inlaws_ncv_family()` installs `.inlaws_check_ncv_nei()` as `check.nei` and
 prepends its call to any existing `presetup`. Installation is idempotent,
 including for `cgen_gammalss()` derived from `gen_gammalss()`. No global state,
-frame inspection or replacement fitting route is used. The check requires
-omitted rows and non-NULL `nei`, then tests nonempty paired groups, strictly
-increasing integer boundaries ending at their respective index-vector lengths,
-and positive finite integer indices. It does not infer original neighbourhoods
-or rewrite any components. The diagnostic identifies the installed version.
-It checks structure regardless of version rather than assuming future fixes.
+frame inspection or replacement fitting route is used. The check applies to
+complete data and adjusted neighbourhoods. It tests for nonempty paired
+groups, strictly increasing integer boundaries ending at the index-vector
+lengths and finite integer indices within the retained model frame. On
+complete data it respects mgcv's leave-one-out and implicit prediction
+defaults. It never rewrites the groups. After omission the diagnostic
+identifies the installed mgcv version.
 
 With `G` supplied, `gam()` skips model-frame processing and `nanei()`: any new
 neighbourhoods must already refer to the retained `G` rows. No omission guard
 is appropriate merely because `G$mf` records past omissions.
+For both reused setups and extended families, `estimate.gam()` checks ranges
+and increasing group boundaries but can leave trailing indices outside
+every group. The shared NCV check at `initialize` therefore compares the
+two terminal boundaries with the index lengths before any deletion update,
+even when the jackknife is disabled. This takes constant time per call.
 
 `bam()` resolves/fixes families before `model.frame()`, calls the same
 `nanei()` afterward, and validates/normalizes explicit NCV neighbourhoods
@@ -61,7 +67,11 @@ supported by BAM in any case. `bam()` NCV is discrete-only; QNCV is not a
 supported BAM method. `nei` under BAM fREML/REML does not request the GAM-style
 NCV diagnostic calculation, though the preprocessing still runs when supplied.
 
-## Family inventory
+## Family inventory at the original audit
+
+The table records the routes at `6a8bf59`. For current support, see the
+family compatibility vignette. All NCV-capable general families, including
+`dirichlet()`, `gpdlss()` and `nbls()`, now use the shared setup check.
 
 | Families | Relevant routes | Protection and limits |
 | --- | --- | --- |
