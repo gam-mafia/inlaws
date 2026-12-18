@@ -274,6 +274,15 @@ NULL
   family
 }
 
+# Only for unweighted log densities or masses. Clear excluded rows before
+# multiplication so a zero-probability observation cannot produce 0 * -Inf.
+.inlaws_weighted_log_lik <- function(log_prob, wt) {
+  if (is.null(wt)) return(log_prob)
+  if (length(wt) != length(log_prob)) wt <- rep_len(wt, length(log_prob))
+  log_prob[wt == 0] <- 0
+  wt * log_prob
+}
+
 .inlaws_log_probability <- function(lp, log_p, lower_tail) {
   if (!lower_tail) lp <- log(-expm1(lp))
   if (log_p) lp else exp(lp)

@@ -184,7 +184,7 @@
   .von_mises_residual_values(y, mu, wt, "deviance")^2
 }
 
-.von_mises_diagnostics <- function(mu, wt = 1, scale = 1, y = NULL, eta = NULL) {
+.von_mises_diagnostics <- function(mu, wt, eta, link) {
   .von_mises_parameters(mu)
   direction <- .von_mises_wrap(mu[, 1L])
   kappa <- mu[, 2L]
@@ -198,6 +198,16 @@
     qf = function(p, log_p = FALSE, lower_tail = TRUE)
       .von_mises_quantile(p, mu, lower.tail = lower_tail, log.p = log_p),
     rd = function() .von_mises_random(mu),
-    log_lik = function(y) .von_mises_log_density(y, mu[, 1L], kappa),
+    log_lik = function(y) {
+      # Use the fitting calculation when possible. Near the angular cut
+      # the rounded direction can lose a small but meaningful displacement.
+      ell <- if (is.null(eta)) {
+        .von_mises_log_density(y, mu[, 1L], kappa)
+      } else {
+        if (length(y) == 1L) y <- rep_len(y, nrow(mu))
+        .von_mises_eval(y, eta[, 1L], eta[, 2L], link = link)[, 1L]
+      }
+      .inlaws_weighted_log_lik(ell, wt)
+    },
     diagnostic_residuals = function(y, type) .von_mises_residual_values(y, mu, wt, type))
 }

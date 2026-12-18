@@ -111,7 +111,9 @@ formula models \code{log(kappa)}. The likelihood uses the density per radian,
 with a scaled Bessel normalising constant, series expansions at low and
 high concentration, and analytic derivatives through fourth order. Each
 observation's weight multiplies its log likelihood. Weights must be finite
-and non-negative, with at least one positive weight.
+and non-negative, with at least one positive weight. For each coefficient
+draw, \code{gratia::log_lik()} returns the weighted log density per radian for
+each observation. A zero-weight observation contributes zero.
 
 At \code{kappa = 0} all directions are equally likely, so there is no unique
 mean direction. If observations are spread nearly evenly around the circle,
