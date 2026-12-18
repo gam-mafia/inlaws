@@ -52,6 +52,7 @@
 #' threshold selection. *Water Resources Research*, 52, 2753–2769.
 #' \doi{10.1002/2015WR018552}
 #' @return An mgcv `general.family` object.
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -103,7 +104,7 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     available.derivs = 2, discrete.ok = FALSE
   ), class = c("general.family", "extended.family", "family"))
-  .inlaws_diagnostic_family(family, "egpdlss")
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "egpdlss"))
 }
 
 .egpd_preinitialize <- function(G) {

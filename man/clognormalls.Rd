@@ -71,6 +71,18 @@ deviance fits a constant mean predictor with fitted sigmas and the mean
 offset retained; it is a conditional mean-fit diagnostic. Response and
 Pearson residuals are \code{NA} for censored observations.
 }
+\section{Offsets with a list of formulas}{
+
+Put each \code{offset()} term in the formula for the predictor it affects.
+Combine contributions to the same predictor in one term, such as
+\code{offset(a + b)}. Supply the variables used in these terms in \code{newdata}
+when predicting.
+
+With a list of formulas, omit the separate \code{offset} argument or set
+\code{offset = NULL}. Other values cause an error, even for a list containing
+one formula.
+}
+
 \section{NCV neighbourhood preprocessing}{
 
 In mgcv 1.9-4, model-frame omission can corrupt explicit \code{nei}

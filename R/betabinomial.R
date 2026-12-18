@@ -53,6 +53,7 @@
 #'   These are conditional mean-fit diagnostics. Simulation, CDF, and quantile
 #'   callbacks are not supplied. Mathematical details are in the source file
 #'   `inst/maths/betabinomial.md`.
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -98,7 +99,7 @@ betabinomial <- function(link = list("logit", "log")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1,
     available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(.inlaws_diagnostic_family(family, "betabinomial"))
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "betabinomial"))
 }
 
 .bb_grouped_response <- function(G, name) {

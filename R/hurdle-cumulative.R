@@ -93,6 +93,7 @@
 #' Fits support REML, NCV, and QNCV in `gam()`. NCV and QNCV use outer BFGS.
 #' The family is intended for modest numbers of categories. When estimating
 #' gaps, the number of higher-order likelihood derivatives grows rapidly.
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @references
 #' [brms family reference](https://paulbuerkner.com/brms/reference/brmsfamily.html)
@@ -197,7 +198,7 @@ hurdle_cumulative <- function(R = NULL,
     scale = 1, ls = 1, d2link = 1, d3link = 1, d4link = 1,
     available.derivs = 2L, discrete.ok = FALSE, no.r.sq = TRUE
   )), class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .hurdle_cumulative_preinitialize <- function(G) {

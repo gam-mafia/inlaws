@@ -67,6 +67,18 @@ simulated endpoints through floating-point rounding. Native
 without requiring gratia. Mathematical details are in
 \code{inst/maths/betals.md} in the package source.
 }
+\section{Offsets with a list of formulas}{
+
+Put each \code{offset()} term in the formula for the predictor it affects.
+Combine contributions to the same predictor in one term, such as
+\code{offset(a + b)}. Supply the variables used in these terms in \code{newdata}
+when predicting.
+
+With a list of formulas, omit the separate \code{offset} argument or set
+\code{offset = NULL}. Other values cause an error, even for a list containing
+one formula.
+}
+
 \section{NCV neighbourhood preprocessing}{
 
 In mgcv 1.9-4, model-frame omission can corrupt explicit \code{nei}

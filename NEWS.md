@@ -177,6 +177,12 @@
 
 ## User visible changes
 
+* With a list of formulas, inlaws now rejects a non-`NULL` `offset` argument
+  to `gam()` or `scasm()`, even for a list of one formula. Put `offset()` in
+  the formula for the intended predictor. Previously, the argument could
+  be silently ignored. `adjacent_category()` applied it to location during
+  fitting.
+
 * `gpdlss()` is the canonical name for the generalized Pareto family.
   `gpd()` remains an exported alias. Previously fitted models retain
   their family identifier and callbacks.

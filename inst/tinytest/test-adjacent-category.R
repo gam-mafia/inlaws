@@ -222,30 +222,27 @@ expect_close(
   )
 )
 
-# gam's separate offset applies to the fitted location only, while formula
-# offsets enter all relevant predictors in both fitting and prediction.
+# Combine both location contributions in one term. All three predictor
+# offsets must be retained for prediction and the null likelihood.
 off_data <- d[!is.na(d$a), ]
 off_data$extra <- 0.15 * off_data$x
 off_fit <- gam(
-  list(y ~ x + offset(a), ~ z + offset(b), ~ offset(c)),
+  list(y ~ x + offset(a + extra), ~ z + offset(b), ~ offset(c)),
   data = off_data,
   weights = w,
-  offset = extra,
   family = family,
   method = "REML"
 )
 off_link <- predict(off_fit, newdata = off_data, type = "link")
-off_link[, 1L] <- off_link[, 1L] + off_data$extra
 expect_close(off_link, fitted(off_fit))
 expect_close(
   as.numeric(logLik(off_fit)),
   sum(off_data$w * observed_log_prob(off_data$y, off_link))
 )
 null_fit <- gam(
-  list(y ~ offset(a), ~ offset(b), ~ offset(c)),
+  list(y ~ offset(a + extra), ~ offset(b), ~ offset(c)),
   data = off_data,
   weights = w,
-  offset = extra,
   family = family,
   method = "REML"
 )

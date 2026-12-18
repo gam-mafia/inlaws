@@ -136,6 +136,7 @@
 #' [brms multivariate model formulas](
 #' https://paulbuerkner.com/brms/reference/mvbrmsformula.html).
 #' @seealso [scatlss()], [mgcv::mvn()], [family_diagnostics]
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(42)
@@ -269,7 +270,7 @@ mvt <- function(D = 2, min.df = 3) {
     available.derivs = 1L, d2link = 1, d3link = 1, d4link = 1, ls = 1,
     scale = 1, discrete.ok = FALSE, no.r.sq = TRUE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .mvt_fitted_correlation <- function(object) {

@@ -106,6 +106,7 @@
 #' default leave-one-out NCV or QNCV, `gam()` uses the remaining rows directly.
 #' See `vignette("family-compatibility", package = "inlaws")` for details.
 #' @seealso [dirmult()], [mgcv::multinom()], [family_diagnostics]
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(21)
@@ -196,7 +197,7 @@ multinomial <- function(K = 1) {
     gratia_diagnostics = .multinomial_diagnostics,
     d2link = 1, d3link = 1, d4link = 1, ls = 1, discrete.ok = FALSE
   ), identity_link), class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .multinomial_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

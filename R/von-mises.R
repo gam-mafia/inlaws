@@ -138,6 +138,7 @@
 #' @references
 #' [Stan Functions Reference, Von Mises distribution](https://mc-stan.org/docs/functions-reference/circular_distributions.html#von-mises-distribution)
 #' and [brms response distributions, Circular models](https://paulbuerkner.com/brms/articles/brms_families.html#circular-models).
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(41)
@@ -224,7 +225,7 @@ von_mises <- function(link = list("tan_half", "log"), period = NULL) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .von_mises_preinitialize <- function(G) {

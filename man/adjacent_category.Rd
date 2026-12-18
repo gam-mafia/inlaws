@@ -47,11 +47,8 @@ each free threshold. For a covariate effect specific to a comparison,
 include the covariate in that threshold's formula. For \code{R = 2}, use an
 ordinary two-sided formula. Each formula needs at least one coefficient.
 
-Missing observations follow \code{gam()}'s \code{na.action}. Use \code{offset()} in
-the corresponding formula to include an offset in predictions as well as
-in the fit. Combine multiple offsets in a formula inside one \code{offset()}
-term. The \code{gam(offset = ...)} argument applies to location during
-fitting only. Prior weights multiply each row's log likelihood. They must
+Missing observations follow \code{gam()}'s \code{na.action}.
+Prior weights multiply each row's log likelihood. They must
 be finite, nonnegative, and include at least one positive weight.
 }
 
@@ -123,6 +120,18 @@ calculation fails for these models.
 \code{bam()} and \code{gamm()} are unavailable. Analytic likelihood derivatives are
 provided through fourth order. The number of distinct fourth derivatives
 per observation grows as \code{choose(R + 2, 4)}, so use modest category counts.
+}
+
+\section{Offsets with a list of formulas}{
+
+Put each \code{offset()} term in the formula for the predictor it affects.
+Combine contributions to the same predictor in one term, such as
+\code{offset(a + b)}. Supply the variables used in these terms in \code{newdata}
+when predicting.
+
+With a list of formulas, omit the separate \code{offset} argument or set
+\code{offset = NULL}. Other values cause an error, even for a list containing
+one formula.
 }
 
 \section{NCV neighbourhood preprocessing}{

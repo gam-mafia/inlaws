@@ -57,6 +57,7 @@
 #' `gpd()` is an alias for `gpdlss()`.
 #'
 #' @aliases gpd
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @return An mgcv `general.family` object.
 #' @export
@@ -104,7 +105,7 @@ gpdlss <- function(link = list("log", "logshift")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1,
     available.derivs = 2, discrete.ok = FALSE
   ), class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(.inlaws_diagnostic_family(family, "gpd"))
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "gpd"))
 }
 
 #' @rdname gpdlss

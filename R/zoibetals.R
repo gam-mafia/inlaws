@@ -72,6 +72,7 @@
 #' floating-point arithmetic. Mathematical notes and a reproducible comparison
 #' with [ordbeta()] are in `inst/maths/zoibetals.md` and
 #' `inst/examples/zoibetals.R` in the source package.
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(18)
@@ -171,7 +172,7 @@ zoibetals <- function(inflation = c("both", "zero", "one")) {
       ll(y, X, coef, wt, family, offset, deriv = 1, sandwich = TRUE)$lbb,
     d2link = 1, d3link = 1, d4link = 1, ls = 1, available.derivs = 0,
     discrete.ok = FALSE), class = c("general.family", "extended.family", "family"))
-  family
+  .inlaws_general_family(family)
 }
 
 .bi_validate <- function(y, wt, endpoints) {

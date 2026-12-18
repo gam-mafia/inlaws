@@ -80,6 +80,30 @@ comparisons. Check `fit$method` and `fit$dinfo` to see which criterion
 and fitter ran. Ordinary BAM requests for NCV enable discretization.
 Discrete fitting is available for fREML and NCV, including NCV on mgcv 1.9-3.
 
+## Offsets with a list of formulas
+
+The separate `offset` argument does not identify which linear predictor
+it belongs to. When you supply a list of formulas to `gam()` or `scasm()`,
+inlaws requires you to omit that argument or set it to `NULL`. This applies
+even to a list containing one formula and when creating a reusable setup
+with `fit = FALSE`. An ordinary single formula retains mgcv's usual behaviour.
+
+Put each offset in the formula for the relevant predictor. For example,
+with the default links in `nbls()`, the following formulas add log exposure
+to the log mean and `b` to the log size.
+
+```r
+list(y ~ s(x) + offset(log(exposure)), ~ offset(b))
+```
+
+Formula offsets apply during fitting and prediction. Supply `exposure` and
+`b` in `newdata`, setting `exposure = 1` for a prediction per unit exposure.
+Combine multiple contributions to one predictor in a single term. For
+example, if an `adjacent_category()` fit used `offset(a)` in the location
+formula and a separate `offset = extra`, put `offset(a + extra)` in that
+formula and omit the separate argument. Set `extra = 0` in `newdata` to
+reproduce the previous predictions.
+
 ## Extended generalized Pareto optimizers
 
 The following smoothing-selection routes for `egpdlss()` were checked with

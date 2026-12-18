@@ -132,6 +132,18 @@ precision, the model can approach a censored normal distribution and
 the two parameters can be hard to estimate separately.
 }
 
+\section{Offsets with a list of formulas}{
+
+Put each \code{offset()} term in the formula for the predictor it affects.
+Combine contributions to the same predictor in one term, such as
+\code{offset(a + b)}. Supply the variables used in these terms in \code{newdata}
+when predicting.
+
+With a list of formulas, omit the separate \code{offset} argument or set
+\code{offset = NULL}. Other values cause an error, even for a list containing
+one formula.
+}
+
 \examples{
 set.seed(981)
 dat <- data.frame(x = runif(250))
