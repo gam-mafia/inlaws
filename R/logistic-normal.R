@@ -72,7 +72,10 @@
 #' proportions can be estimated by averaging jointly simulated compositions.
 #' Response prediction standard errors use the delta method with the full
 #' coefficient covariance. `fitted()` retains the link-scale predictors for
-#' the family's joint simulation callback `rd(mu, wt, scale)`.
+#' the family's joint simulation callback `rd(mu, wt, scale)`. For each
+#' coefficient draw, `gratia::posterior_samples()` uses the log-ratio means,
+#' log standard deviations and any correlation predictors to simulate whole
+#' compositions. The compositional center alone omits the residual variation.
 #'
 #' Response residuals are differences from the compositional center. Pearson
 #' residuals are unsigned Mahalanobis distances on the log-ratio scale,
@@ -196,7 +199,10 @@ logistic_normal <- function(D = 2, refcat = 1, lkj = 1) {
 
   predict <- function(family, se = FALSE, eta = NULL, y = NULL, X = NULL,
                       beta = NULL, off = NULL, Vb = NULL) {
-    if (is.null(eta)) eta <- .dirichlet_eta(X, beta, off) else se <- FALSE
+    # gratia passes the direct-eta result to rd(). Even for two parts,
+    # where the center has the same width, rd() needs the log scale.
+    if (!is.null(eta)) return(list(fit = eta))
+    eta <- .dirichlet_eta(X, beta, off)
     ref <- family$data$refcat
     keep <- seq_len(D)[-ref]
     center <- .logistic_normal_center(eta[, seq_len(m), drop = FALSE], ref)

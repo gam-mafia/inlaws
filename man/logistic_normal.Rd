@@ -90,7 +90,10 @@ compositional center in response-column order. The arithmetic expected
 proportions can be estimated by averaging jointly simulated compositions.
 Response prediction standard errors use the delta method with the full
 coefficient covariance. \code{fitted()} retains the link-scale predictors for
-the family's joint simulation callback \code{rd(mu, wt, scale)}.
+the family's joint simulation callback \code{rd(mu, wt, scale)}. For each
+coefficient draw, \code{gratia::posterior_samples()} uses the log-ratio means,
+log standard deviations and any correlation predictors to simulate whole
+compositions. The compositional center alone omits the residual variation.
 
 Response residuals are differences from the compositional center. Pearson
 residuals are unsigned Mahalanobis distances on the log-ratio scale,

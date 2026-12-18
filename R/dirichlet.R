@@ -26,11 +26,17 @@
 #' Response predictions are matrices of mean proportions, in response-column
 #' order. mgcv currently drops prediction column names; component names are
 #' retained in `colnames(fit$y)` and in simulated responses. Standard errors
-#' use the full coefficient covariance. Link
-#' predictions contain `K` log ratios followed by log concentration; exponentiate
-#' the final column to obtain concentration. Internally, fitted values retain
-#' these link-scale predictors for simulation. Use response predictions to
-#' obtain fitted mean proportions.
+#' use the full coefficient covariance. Link predictions contain `K` log
+#' ratios followed by log concentration. Exponentiate the final column to
+#' obtain concentration. `fitted()` retains these link-scale predictors.
+#'
+#' The family's `rd(mu, wt, scale)` callback takes link-scale predictors in
+#' `mu` and returns a response matrix. The compatibility arguments `wt` and
+#' `scale` do not change the distribution. For each coefficient draw,
+#' `gratia::posterior_samples()` uses the full set of predictors to simulate
+#' the components jointly. Mean proportions alone omit the concentration.
+#' Very small shape parameters can yield simulated zeros through floating-point
+#' underflow. Such draws cannot be used directly as fitting responses.
 #'
 #' Response residuals are componentwise differences. Pearson residuals are
 #' nonnegative distances, one per observation, whose square is
@@ -53,11 +59,6 @@
 #' reference. The fitting criteria and uncertainty calculations differ:
 #' this family uses penalized likelihood with smoothing parameter selection.
 #' Use explicit namespaces when both packages are attached.
-#' The family's `rd(mu, wt, scale)` callback takes link-scale predictors and
-#' returns a response matrix. The compatibility arguments `wt` and `scale`
-#' do not change the distribution. Very
-#' small shape parameters can yield simulated zeros through floating-point
-#' underflow; such draws cannot be used directly as fitting responses.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife
@@ -126,7 +127,10 @@ dirichlet <- function(K = 1) {
 
   predict <- function(family, se = FALSE, eta = NULL, y = NULL, X = NULL,
                       beta = NULL, off = NULL, Vb = NULL) {
-    if (is.null(eta)) eta <- .dirichlet_eta(X, beta, off) else se <- FALSE
+    # gratia passes the direct-eta result to rd(). The mean proportions
+    # returned by predict.gam() have the same width but omit concentration.
+    if (!is.null(eta)) return(list(fit = eta))
+    eta <- .dirichlet_eta(X, beta, off)
     mu <- .dirichlet_parameters(eta)$mu
     colnames(mu) <- family$data$component.names
     if (!se) return(list(fit = mu))
