@@ -164,8 +164,10 @@ record the optimizer calls and criterion, including the QNCV flag.
   comparisons are in `tools/secondary-tests/test-hyper-poisson-*.R`.
 - **Beta mean and precision:** `betals()` uses two formulae for logit mean
   and log precision, with smooths and offsets in both. Responses must be
-  strictly inside `(0, 1)`. It supports REML Newton/BFGS and NCV, including
-  grouped neighbourhoods; QNCV and shared coefficients are unsupported.
+  strictly inside `(0, 1)`. REML with Newton or BFGS allows either predictor
+  to have just an intercept. NCV supports grouped neighbourhoods and
+  non-unit `gamma` even with a single smoothing parameter. QNCV and
+  shared coefficients are unsupported.
   Response columns are `mu`, `phi`, with variance `mu * (1 - mu) / (1 + phi)`.
   See `inst/tinytest/test-betals*.R` for the numerical checks and
   `tools/secondary-tests/test-betals-selection.R` for smoothing selection.

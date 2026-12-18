@@ -64,12 +64,19 @@ avoids subtraction of large gamma derivatives in the precision direction.
 Partial Bell polynomials compose H with log(u) + t and log(v) + t.
 
 Derivatives of total order r are packed as eta1^r, eta1^(r-1) eta2, ...,
-eta2^r, and contracted with the design matrices by `mgcv::gamlss.gH()`.
-REML outer Newton requires up to fourth order; BFGS and NCV use the same
-analytic evaluator. NCV passes row identifiers through the mgcv helper to
-keep response and offset subsets aligned, including repeated deletion rows
-and gamma adjustments. Sandwich information is the cross-product of weighted
-observation scores.
+eta2^r, and contracted with the design matrices by `.inlaws_gamlss_gh()`.
+This wrapper around `mgcv::gamlss.gH()` preserves the matrix dimensions
+needed for the BFGS trace when either predictor has a single coefficient.
+REML outer Newton requires derivatives through fourth order. Sandwich
+information is the cross-product of weighted observation scores.
+
+The shared `.inlaws_gamlss_ncv()` callback uses mgcv's compiled deletion
+updates and evaluates the beta log density at the held-out predictors,
+including their offsets. For each prediction row, let L be the weighted
+full-data log density and C the weighted held-out log density. Its NCV
+contribution is `-L - gamma * (C - L)`. Both terms and their derivatives
+follow the prediction indices, including repeated rows. With one smoothing
+parameter the gradient contributions still form a one-column matrix.
 
 ## Conditional deviance
 
@@ -109,5 +116,9 @@ NCV gamma adjustments and derivatives, replication weights, direct
 unpenalized maximum likelihood, conditional deviance, response and link
 predictions and standard errors, missing observations, serialization,
 distribution callbacks, and invalid input.
+`inst/tinytest/test-betals-smoothing.R` checks REML scores and gradients
+with either predictor held constant apart from its offset and with two
+smooths. It checks NCV predictions and scores against direct deletion
+solves and differences those scores to verify the smoothing gradients.
 `tools/secondary-tests/test-betals-selection.R` compares Newton and BFGS
-for REML and checks ordinary and grouped NCV.
+fits and checks ordinary and grouped NCV with one and two smooths.
