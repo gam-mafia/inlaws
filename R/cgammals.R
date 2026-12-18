@@ -82,6 +82,8 @@ cgammals <- function(link = list("log", "log"), observe = NULL) {
   })
   postproc <- expression({
     colnames(object$fitted.values) <- c("mu", "phi")
+    # Sum fitted rows before residuals.gam() restores excluded positions.
+    object$deviance <- sum(object$family$residuals(object, "deviance")^2)
     object$null.deviance <- object$family$null.deviance(object, G$offset)
   })
   family <- structure(list(family = "cgammals", link = unlist(link), nlp = 2L,
