@@ -100,6 +100,7 @@
 #' per observation grows as `choose(R + 2, 4)`, so use modest category counts.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @references Paul-Christian Bürkner, [Parameterization of Response
 #'   Distributions in brms](https://paulbuerkner.com/brms/articles/brms_families.html#ordinal-and-categorical-models).
 #' @seealso [cumulative_link()], [family_diagnostics]

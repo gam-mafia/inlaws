@@ -285,6 +285,7 @@
 #' a separate fitting route and remains available.
 #'
 #' @template ncv-neighbourhoods-extended
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(12)

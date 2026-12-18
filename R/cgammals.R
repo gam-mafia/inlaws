@@ -53,6 +53,7 @@
 #'   observations. Mathematical details are in `inst/maths/cgammals.md`.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(12)

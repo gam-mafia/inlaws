@@ -138,6 +138,17 @@ With a list of formulas, omit the separate \code{offset} argument or set
 one formula.
 }
 
+\section{NCV jackknife covariance}{
+
+In \code{gam()} with NCV or QNCV, predicting each row once in a separate
+neighbourhood can trigger a jackknife based on residual ratios. When
+this calculation would apply offsets twice or pair predictions with
+the wrong rows, inlaws stops. Set \code{nei$jackknife <- FALSE} to keep the
+deletion and prediction sets and use the usual model covariance.
+Ordinary leave-one-out avoids this correction. See the family
+compatibility vignette for details.
+}
+
 \examples{
 set.seed(21)
 n <- 150L

@@ -60,6 +60,7 @@
 #'   Pearson residuals are `NA` for censored observations.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(17)

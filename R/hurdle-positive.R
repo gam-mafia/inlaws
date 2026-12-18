@@ -58,6 +58,7 @@
 #' REML, and NCV and QNCV use BFGS.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @seealso [cgammals()], [clognormalls()], [family_diagnostics]
 #' @export
 #' @examples
@@ -122,10 +123,13 @@ hurdle_lognormal <- function(link = list("log", "log", "logit")) {
     }),
     predict = .hurdle_positive_predict,
     residuals = function(object, type = c("deviance", "pearson", "response",
-                                           "scaled.pearson"), ...)
-      .hurdle_positive_residuals(object$y, object$fitted.values,
-        object$linear.predictors, object$prior.weights, distribution,
-        match.arg(type)),
+                                           "scaled.pearson"), ...) {
+      # The jackknife runs before postproc adds the marginal mean.
+      mu <- object$fitted.values
+      eta <- if (ncol(mu) == 3L) .inlaws_residual_eta(object) else object$linear.predictors
+      .hurdle_positive_residuals(object$y, mu, eta, object$prior.weights,
+                                 distribution, match.arg(type))
+    },
     null.deviance = .hurdle_positive_null,
     sandwich = function(y, X, coef, wt, family, offset = NULL)
       family$ll(y, X, coef, wt, family, offset, deriv = 1L, sandwich = TRUE)$lbb,

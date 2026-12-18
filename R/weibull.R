@@ -52,6 +52,7 @@
 #' or as a regression coefficient can give different REML estimates.
 #' @seealso [weibulls()], [stats::Weibull], [family_diagnostics]
 #' @template ncv-neighbourhoods-extended
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(79)

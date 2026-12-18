@@ -21,5 +21,5 @@ fix.family.link.inlaws_extended <- function(fam) {
 .inlaws_extended_family <- function(family) {
   class(family) <- c("inlaws_extended", "extended.family", "family")
   family$preinitialize <- .inlaws_extended_preinitialize
-  family
+  .inlaws_jackknife_family(family)
 }

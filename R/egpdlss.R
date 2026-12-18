@@ -54,6 +54,7 @@
 #' @return An mgcv `general.family` object.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(12)

@@ -95,6 +95,7 @@
 #' gaps, the number of higher-order likelihood derivatives grows rapidly.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @references
 #' [brms family reference](https://paulbuerkner.com/brms/reference/brmsfamily.html)
 #' and [brms log likelihood](https://github.com/paul-buerkner/brms/blob/master/R/log_lik.R).

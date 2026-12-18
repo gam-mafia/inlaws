@@ -211,6 +211,12 @@
 
 ## Bug fixes
 
+* Guard against incorrect NCV and QNCV jackknife covariance when mgcv
+  would count offsets twice or pair predictions with the wrong responses.
+  Setting `nei$jackknife <- FALSE` retains the neighbourhood criterion
+  without the jackknife adjustment. Use the held-out fitted values
+  consistently when computing the residuals for that adjustment.
+
 * Isolate estimated nuisance state across direct fits, including for the
   censored, ordinal, and count families. Report likelihood and deviance
   at the final parameters in discrete BAM. Reject nonunit likelihood scales

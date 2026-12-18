@@ -60,6 +60,7 @@
 #' underflow; such draws cannot be used directly as fitting responses.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #'
 #' @examples
 #' set.seed(12)

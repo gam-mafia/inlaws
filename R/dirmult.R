@@ -76,6 +76,7 @@
 #' The example illustrates this at moderate concentration.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @seealso [mgcv::multinom()], [mgcv::gam()]
 #' @export
 #' @examples
@@ -242,7 +243,8 @@ dirmult <- function(K=1) {
   }
   residuals <- function(object,type=c("deviance","pearson","response")) {
     type <- match.arg(type)
-    eta <- object$linear.predictors; y <- object$y
+    # Identity links. The NCV jackknife updates only fitted.values.
+    eta <- object$fitted.values; y <- object$y
     if (type == "deviance") {
       wt <- object$prior.weights
       active <- wt > 0

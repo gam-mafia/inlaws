@@ -81,6 +81,17 @@ NCV uses the working linear model. Use \code{scale = 1} in \code{bam()} so mgcv 
 the scale as fixed in the fitted model. Fixed nuisance parameters and separate
 predictors for precision or cutpoints are unavailable.
 }
+\section{NCV jackknife covariance}{
+
+In \code{gam()} with NCV or QNCV, predicting each row once in a separate
+neighbourhood can trigger a jackknife based on residual ratios. When
+this calculation would apply offsets twice or pair predictions with
+the wrong rows, inlaws stops. Set \code{nei$jackknife <- FALSE} to keep the
+deletion and prediction sets and use the usual model covariance.
+Ordinary leave-one-out avoids this correction. See the family
+compatibility vignette for details.
+}
+
 \examples{
 set.seed(4)
 d <- data.frame(x = runif(200))

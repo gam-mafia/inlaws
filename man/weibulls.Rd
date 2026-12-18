@@ -93,6 +93,17 @@ before any family hook and cannot receive the inlaws diagnostic. See the
 family compatibility vignette for route and version qualifications.
 }
 
+\section{NCV jackknife covariance}{
+
+In \code{gam()} with NCV or QNCV, predicting each row once in a separate
+neighbourhood can trigger a jackknife based on residual ratios. When
+this calculation would apply offsets twice or pair predictions with
+the wrong rows, inlaws stops. Set \code{nei$jackknife <- FALSE} to keep the
+deletion and prediction sets and use the usual model covariance.
+Ordinary leave-one-out avoids this correction. See the family
+compatibility vignette for details.
+}
+
 \examples{
 set.seed(78)
 d <- data.frame(x = runif(220), z = runif(220))

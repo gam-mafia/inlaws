@@ -48,6 +48,7 @@
 #' @return An `extended.family` object for [mgcv::gam()] or [mgcv::bam()].
 #' @seealso [log_logisticls()], [stats::Logistic]
 #' @template ncv-neighbourhoods-extended
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(21)
@@ -175,7 +176,7 @@ log_logistic <- function(theta = NULL, link = "log") {
       cdf = function(q, mu, wt = 1, scale = 1, logp = FALSE, lower.tail = TRUE)
         .llog_cdf(q, mu, getTheta(TRUE), logp, lower.tail))),
     class = c("log_logistic.family", "extended.family", "family"))
-  .inlaws_diagnostic_family(family, "log_logistic")
+  .inlaws_jackknife_family(.inlaws_diagnostic_family(family, "log_logistic"))
 }
 
 # Clone before bam captures the family, as for pig.family.

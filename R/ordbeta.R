@@ -69,6 +69,7 @@
 #' NCV uses the working linear model. Use `scale = 1` in `bam()` so mgcv records
 #' the scale as fixed in the fitted model. Fixed nuisance parameters and separate
 #' predictors for precision or cutpoints are unavailable.
+#' @template ncv-jackknife
 #' @references
 #' Kubinec, R. (2023). Ordered Beta Regression: A Parsimonious, Well-Fitting
 #' Model for Continuous Data with Lower and Upper Bounds. Political Analysis,
@@ -185,7 +186,9 @@ ordbeta <- function(link = "logit", start = NULL) {
     type <- match.arg(type)
     if (type == "working") return(object$residuals)
     mu <- object$fitted.values
-    p <- .ordbeta_components(object$linear.predictors, object$family$getTheta(TRUE))
+    # The NCV jackknife updates only fitted.values. Use the same interior
+    # mean for the endpoint probabilities and the deviance contribution.
+    p <- .ordbeta_components(stats::qlogis(mu), object$family$getTheta(TRUE))
     r <- object$y - (p[, 3]+p[, 2]*mu)
     if (type == "response") return(r)
     if (type == "pearson") return(r*sqrt(object$prior.weights/object$family$variance(mu)))
@@ -316,7 +319,7 @@ ordbeta <- function(link = "logit", start = NULL) {
                    validmu = function(mu) all(is.finite(mu) & mu > 0 & mu < 1)),
               lk[c("linkfun", "linkinv", "mu.eta", "valideta")]),
             class = c("ordbeta.family", "extended.family", "family"))
-  .inlaws_diagnostic_family(family, "ordbeta")
+  .inlaws_jackknife_family(.inlaws_diagnostic_family(family, "ordbeta"))
 }
 
 # Clone before bam captures a local family and passes the same state to its fitter.

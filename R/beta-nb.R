@@ -125,6 +125,7 @@
 #'   [Beta negative binomial distribution](https://mc-stan.org/docs/functions-reference/unbounded_discrete_distributions.html#beta-negative-binomial-distribution).
 #' @seealso [family_diagnostics], [nbls()]
 #' @template list-offsets
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(43)

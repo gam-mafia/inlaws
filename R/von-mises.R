@@ -139,6 +139,7 @@
 #' [Stan Functions Reference, Von Mises distribution](https://mc-stan.org/docs/functions-reference/circular_distributions.html#von-mises-distribution)
 #' and [brms response distributions, Circular models](https://paulbuerkner.com/brms/articles/brms_families.html#circular-models).
 #' @template list-offsets
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(41)

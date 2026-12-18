@@ -131,6 +131,7 @@
 #'   "inlaws")` for details.
 #' @seealso [betabinomial()], [zinb()], [family_diagnostics]
 #' @template list-offsets
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(41)

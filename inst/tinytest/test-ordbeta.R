@@ -12,6 +12,18 @@ expect_difference <- function(a, plus, minus, h, tol = 3e-6) {
 make_family <- getFromNamespace(".ordbeta_family", "inlaws")
 components <- getFromNamespace(".ordbeta_components", "inlaws")
 
+# The NCV jackknife replaces fitted.values alone. Here the held-out
+# predictors reverse the signs of both deviance residuals.
+family <- ordbeta()
+eta <- c(2, -2)
+held <- list(
+  family = family, y = c(0.5, 0.5), prior.weights = c(1, 2),
+  fitted.values = plogis(eta), linear.predictors = -eta
+)
+mu <- response_values(eta, family$getTheta(TRUE))[, "mean"]
+expect_close(family$residuals(held, "response"), held$y - mu)
+expect_identical(sign(family$residuals(held, "deviance")), c(-1, 1))
+
 prediction_contract <- function(object, nd) {
   X <- predict(object, nd, type = "lpmatrix")
   eta <- drop(X %*% coef(object)) + nd$off
