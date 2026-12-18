@@ -102,7 +102,7 @@ weibulls <- function(link = list("log", "log")) {
         object$fitted.values, object$prior.weights))
       object$null.deviance <- object$family$null.deviance(object$y,
         object$fitted.values[, 2L], object$prior.weights, G$offset[[1L]],
-        attr(G$pterms[[1L]], "intercept") == 1L)
+        intercept = 0L %in% G$assign[[1L]])
     }),
     predict = .weibulls_predict, residuals = .weibulls_residuals,
     dev.resids = function(y, mu, wt) .weibull_deviance(y, mu[, 1L], mu[, 2L], wt),

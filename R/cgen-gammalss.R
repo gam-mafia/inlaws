@@ -151,7 +151,7 @@ cgen_gammalss <- function(link = list("log", "log", "log"), observe = NULL) {
   out
 }
 
-.cgen_gamma_null_deviance <- function(object, offset) {
+.cgen_gamma_null_deviance <- function(object, offset, intercept = 0L %in% object$assign[[1L]]) {
   keep <- object$prior.weights > 0; r <- .cg_response(object$y)
   y <- r$y[keep]; attr(y, "censor") <- r$censor[keep]
   w <- object$prior.weights[keep]; mu <- object$fitted.values[keep, , drop = FALSE]
@@ -164,7 +164,7 @@ cgen_gammalss <- function(link = list("log", "log", "log"), observe = NULL) {
     ans <- sum(2*w*(sat-ell))
     if (is.finite(ans)) ans else .Machine$double.xmax/100
   }
-  if (isTRUE(attr(object$pterms[[1]], "intercept") == 0)) return(max(0, objective(0)))
+  if (!intercept) return(max(0, objective(0)))
   initial <- stats::weighted.mean(eta[, 1]-off, w)
   max(0, stats::optim(initial, objective, method = "BFGS")$value)
 }

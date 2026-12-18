@@ -105,7 +105,9 @@ gen_gammalss <- function(link = list("log", "log", "log")) {
     postproc = expression({
       colnames(object$fitted.values) <- c("mu", "sigma", "r")
       object$deviance <- sum(object$family$dev.resids(object$y, object$fitted.values, object$prior.weights))
-      object$null.deviance <- object$family$null.deviance(object, G$offset)
+      # Both gamma families need the fitted design before gam() sets object$assign.
+      object$null.deviance <- object$family$null.deviance(
+        object, G$offset, intercept = 0L %in% G$assign[[1L]])
     }),
     residuals = .gen_gamma_residuals, predict = .gen_gamma_predict,
     dev.resids = .gen_gamma_deviance, null.deviance = .gen_gamma_null_deviance,
@@ -260,7 +262,7 @@ gen_gammalss <- function(link = list("log", "log", "log")) {
   }
   ans
 }
-.gen_gamma_null_deviance <- function(object, offset) {
+.gen_gamma_null_deviance <- function(object, offset, intercept = 0L %in% object$assign[[1L]]) {
   keep <- object$prior.weights > 0; y <- object$y[keep]; w <- object$prior.weights[keep]
   eta <- log(object$fitted.values[keep, , drop = FALSE])
   off <- if (length(offset) && !is.null(offset[[1]]))
@@ -271,7 +273,7 @@ gen_gammalss <- function(link = list("log", "log", "log")) {
     v <- sum(2*w*(r$sat[, 1]-r$ell[, 1]))
     if (is.finite(v)) v else .Machine$double.xmax/100
   }
-  if (isTRUE(attr(object$pterms[[1]], "intercept") == 0)) return(objective(0))
+  if (!intercept) return(objective(0))
   initial <- stats::weighted.mean(eta[, 1]-off, w)
   max(0, stats::optim(initial, objective, method = "BFGS")$value)
 }

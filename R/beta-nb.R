@@ -166,7 +166,8 @@ beta_nb <- function(link = list("log", "log", "log")) {
       colnames(object$fitted.values) <- c("mu", "size", "shape")
       object$deviance <- sum(object$family$dev.resids(
         object$y, object$fitted.values, object$prior.weights))
-      object$null.deviance <- object$family$null.deviance(object, G$offset)
+      # gam() attaches the formula metadata to object after postproc.
+      object$null.deviance <- object$family$null.deviance(object, G$offset, G$assign)
     }),
     residuals = .beta_nb_residuals, predict = .beta_nb_predict,
     dev.resids = .beta_nb_deviance,
@@ -308,13 +309,14 @@ beta_nb <- function(link = list("log", "log", "log")) {
   out
 }
 
-.beta_nb_null_deviance <- function(object, offset) {
+.beta_nb_null_deviance <- function(object, offset, assignments = object$assign) {
   keep <- object$prior.weights > 0
   off <- .beta_nb_offsets(offset, keep)
   wt <- object$prior.weights[keep]
   y <- object$y[keep]
-  has_intercept <- vapply(object$pterms[seq_len(3L)], function(tt)
-    attr(tt, "intercept") == 1L, logical(1))
+  # Term zero identifies an intercept retained in the design matrix, even
+  # when drop.intercept overrides the intercept specified in a formula.
+  has_intercept <- vapply(assignments, function(a) 0L %in% a, logical(1))
   if (!any(has_intercept)) return(sum(.beta_nb_deviance(y, exp(off), wt)))
   start <- colSums((object$linear.predictors[keep, , drop = FALSE] - off) *
     (wt / sum(wt)))
@@ -327,10 +329,21 @@ beta_nb <- function(link = list("log", "log", "log")) {
     ll <- .beta_nb_mean_deriv(y, eta, wt, order = 0L)$l
     if (is.finite(ll)) -ll else Inf
   }
-  start <- start[has_intercept]
-  loss <- stats::optim(start, evaluate, method = "BFGS",
-    control = list(reltol = 1e-9, maxit = 200L))$value
-  max(0, 2 * (sum(wt * stats::dpois(y, y, log = TRUE)) + loss))
+  # Start from the fitted predictors. At unit mean and shape, symmetry in
+  # size and 1/size makes log size zero stationary even at a likelihood
+  # minimum. Retry from zero if BFGS stalls in a flat tail and fails to
+  # improve on the offsets alone.
+  fit_from <- function(par) stats::optim(par, evaluate, method = "BFGS",
+    control = list(reltol = 1e-9, maxit = 200L))
+  fit <- fit_from(start[has_intercept])
+  zero <- numeric(sum(has_intercept))
+  baseline <- evaluate(zero)
+  if (is.finite(baseline) && (fit$convergence != 0L || baseline < fit$value)) {
+    retry <- fit_from(zero)
+    if (retry$value < fit$value) fit <- retry
+  }
+  if (fit$convergence != 0L) warning("beta_nb null-deviance optimization did not converge")
+  max(0, 2 * (sum(wt * stats::dpois(y, y, log = TRUE)) + fit$value))
 }
 
 .beta_nb_residuals <- function(object, type = c("deviance", "pearson", "response", "scaled.pearson"), ...) {
