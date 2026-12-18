@@ -48,10 +48,17 @@
 #'
 #'   Response and Pearson residuals are on the count scale. Deviance maximizes
 #'   each row's likelihood over its mean with fitted precision held fixed;
-#'   that mean is not generally the observed proportion. Null deviance fits a
+#'   that mean is not generally the observed proportion. Deviance residuals
+#'   are negative below the fitted count mean and nonnegative otherwise,
+#'   so a tie retains its deviance contribution. Null deviance fits a
 #'   constant mean predictor with mean offsets and fitted precisions retained.
-#'   These are conditional mean-fit diagnostics. Simulation, CDF, and quantile
-#'   callbacks are not supplied. Mathematical details are in the source file
+#'   These are conditional mean-fit diagnostics.
+#'
+#'   The [response diagnostics][family_diagnostics] use each row's trial
+#'   total to simulate counts and calculate probabilities and quantiles.
+#'   QQ and worm plots in gratia recompute residuals for each simulated
+#'   count. The family has no standalone `rd`, `cdf` or `qf` callbacks.
+#'   Mathematical details are in the source file
 #'   `inst/maths/betabinomial.md`.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -367,30 +374,35 @@ betabinomial <- function(link = list("logit", "log")) {
   }, numeric(1))
 }
 
-.bb_residuals <- function(object, type = c("deviance", "pearson", "response")) {
-  type <- match.arg(type)
-  y <- object$y; m <- object$family$trials
-  mu <- object$fitted.values[, 1L]; phi <- object$fitted.values[, 2L]
-  r <- y - m * mu
-  if (type == "deviance") return(sign(r) * sqrt(object$bb.deviance))
-  if (type == "pearson") {
-    variance <- m * mu * (1 - mu) * (1 + (m - 1) / (1 + phi))
-    keep <- object$prior.weights > 0 & m > 0
-    r[!keep] <- 0
-    r[keep] <- sqrt(object$prior.weights[keep]) * r[keep] / sqrt(variance[keep])
+.bb_deviance <- function(y, m, wt, eta) {
+  keep <- wt > 0 & m > 0
+  sat <- dev <- numeric(length(y))
+  sat[keep] <- .bb_saturated(y[keep], m[keep], eta[keep, 2L])
+  # With no finite logit available, a boundary probability represents
+  # a point mass. Avoid multiplying a zero count by log(0).
+  boundary <- keep & is.infinite(eta[, 1L])
+  dev[boundary & y != m * (eta[, 1L] > 0)] <- Inf
+  keep <- keep & !boundary
+  if (any(keep)) {
+    loglik <- .bb_derivatives(y[keep], m[keep], eta[keep, , drop = FALSE], 0L)$l0
+    dev[keep] <- pmax(0, 2 * wt[keep] * (sat[keep] - loglik))
   }
-  r
+  list(deviance = dev, saturated = sat)
+}
+
+.bb_residuals <- function(object, type = c("deviance", "pearson", "response")) {
+  .beta_residual_values(object$y, object$fitted.values, object$prior.weights,
+    match.arg(type), object$family$trials, .inlaws_residual_eta(object),
+    .beta_cached_deviance(object, object$bb.deviance))
 }
 
 .bb_finish <- function(object, X, offset) {
   y <- object$y; m <- object$family$trials; wt <- object$prior.weights
   keep <- wt > 0 & m > 0
   eta <- object$linear.predictors
-  sat <- numeric(length(y))
-  sat[keep] <- .bb_saturated(y[keep], m[keep], eta[keep, 2L])
-  loglik <- .bb_derivatives(y[keep], m[keep], eta[keep, , drop = FALSE], 0L)$l0
-  object$bb.deviance <- numeric(length(y))
-  object$bb.deviance[keep] <- pmax(0, 2 * wt[keep] * (sat[keep] - loglik))
+  d <- .bb_deviance(y, m, wt, eta)
+  object$bb.deviance <- d$deviance
+  object$deviance.inputs <- .beta_deviance_inputs(object)
   object$deviance <- sum(object$bb.deviance)
   off <- if (length(offset) && !is.null(offset[[1L]]))
     rep_len(offset[[1L]], length(y))[keep] else numeric(sum(keep))
@@ -399,7 +411,7 @@ betabinomial <- function(link = list("logit", "log")) {
   initial <- stats::qlogis(sum(wt[keep] * y[keep]) / sum(wt[keep] * m[keep])) -
     stats::weighted.mean(off, wt[keep])
   null <- stats::optim(initial, objective, method = "BFGS", control = list(reltol = 1e-10))
-  object$null.deviance <- max(0, 2 * (sum(wt[keep] * sat[keep]) + null$value))
+  object$null.deviance <- max(0, 2 * (sum(wt[keep] * d$saturated[keep]) + null$value))
   if (null$convergence != 0L) warning("betabinomial conditional null fit did not converge")
   ind <- attr(X, "lpi")[[2L]]
   info <- -object$family$ll(y, X, object$coefficients, wt, object$family,

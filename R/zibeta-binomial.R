@@ -312,9 +312,18 @@ zibeta_binomial <- function(link = list("logit", "log", "logit")) {
   type <- match.arg(type)
   trials <- object$family$trials
   p <- object$fitted.values
-  moments <- .zibb_moments(p[, 1L], p[, 2L], p[, 3L], trials, object$linear.predictors)
-  .zibb_count_residuals(object$y, trials, object$prior.weights, moments, type,
-                        object$zibb.deviance)
+  eta <- .inlaws_residual_eta(object)
+  dev <- NULL
+  if (type == "deviance") {
+    dev <- .beta_cached_deviance(object, object$zibb.deviance)
+    if (is.null(dev)) {
+      # Use the same likelihood as the simulated diagnostic references.
+      d <- .zibb_diagnostic_factory(trials)(p, object$prior.weights, 1, object$y, eta)
+      return(d$diagnostic_residuals(object$y, type))
+    }
+  }
+  moments <- .zibb_moments(p[, 1L], p[, 2L], p[, 3L], trials, eta)
+  .zibb_count_residuals(object$y, trials, object$prior.weights, moments, type, dev)
 }
 
 .zibb_finish <- function(object, X, offset) {
@@ -330,6 +339,7 @@ zibeta_binomial <- function(link = list("logit", "log", "logit")) {
   de <- .zibb_derivatives(y, trials, eta, 2L)
   object$zibb.deviance <- numeric(length(wt))
   object$zibb.deviance[keep] <- pmax(0, 2 * w * (sat - de$l0))
+  object$deviance.inputs <- .beta_deviance_inputs(object)
   object$deviance <- sum(object$zibb.deviance)
 
   off <- if (length(offset) && !is.null(offset[[1L]])) offset[[1L]] else 0

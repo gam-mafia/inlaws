@@ -27,6 +27,13 @@
 #'   parts of the model. The cumulative probability just below zero is zero.
 #'   CDF and quantile calculations can be slow for groups with many trials.
 #'
+#'   For [betals()], [betabinomial()] and [zibeta_binomial()], simulated QQ
+#'   and worm plots compute deviance residuals from each simulated response.
+#'   They keep the fitted precision, case weights, trial totals and any
+#'   zero-inflation probabilities fixed. For grouped observations the
+#'   `diagnostic_residuals(y, type)` callback accepts success counts or
+#'   two columns of successes and failures with the same trial totals.
+#'
 #'   For [beta_nb()], a response residual is the observed count minus the
 #'   expected count. A Pearson check in gratia requires finite variance for every
 #'   fitted observation (`shape > 1`). Use
@@ -202,12 +209,24 @@ NULL
       out$continuous <- TRUE
       out$mean <- m
       out$variance <- m * (1 - m) / (1 + mu[, 2L])
+      out$diagnostic_residuals <- function(y, type)
+        .beta_residual_values(y, mu, wt, type)
     }
     if (kind == "betabinomial") {
       trials <- if (is.matrix(y) && NCOL(y) == 2L) rowSums(y) else family$trials
       if (is.null(trials) || length(trials) != NROW(mu))
         stop("Beta-binomial diagnostics require trial totals in fitting order", call. = FALSE)
       out <- .inlaws_bb_distribution(mu[, 1L], mu[, 2L], trials)
+      # Preserve matching finite logits when probabilities round to 0 or 1.
+      # Precision is independent and can have its own rounding error.
+      logit <- stats::qlogis(m)
+      if (!missing(eta) && !is.null(eta)) {
+        same <- which(stats::plogis(eta[, 1L]) == m)
+        logit[same] <- eta[same, 1L]
+      }
+      predictors <- cbind(logit, log(mu[, 2L]))
+      out$diagnostic_residuals <- function(y, type)
+        .beta_residual_values(y, mu, wt, type, trials, predictors)
     }
     if (kind %in% c("dirichlet", "dirmult")) {
       pars <- if (is.null(eta)) mu else eta

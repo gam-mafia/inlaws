@@ -52,19 +52,21 @@ here rather than a family parameter.
 
 Deviance maximizes each observation's likelihood over its mean with fitted
 precision held fixed. The maximizing mean is generally not the response.
-Deviance residuals use the sign of \code{y - mu}. Null deviance fits a constant
-mean predictor retaining mean offsets and fitted precisions; these are
-conditional mean-fit diagnostics. Log likelihood and AIC include density
-constants.
+Deviance residuals are negative below the fitted mean and nonnegative
+otherwise. Even at the fitted mean an observation can have positive
+deviance. Null deviance fits a constant mean predictor retaining mean
+offsets and fitted precisions. These are conditional mean-fit diagnostics.
+Log likelihood and AIC include density constants.
 
 The distribution callbacks \code{rd(mu, wt = 1, scale = 1)},
 \code{qf(p, mu, wt = 1, scale = 1, lower.tail = TRUE, log.p = FALSE)} and
 \code{cdf(q, mu, wt = 1, scale = 1, logp = FALSE, lower.tail = TRUE)} take a
 two-column response-scale matrix as \code{mu}. They ignore \code{wt} and external
 \code{scale}. \code{rd} draws one response per row. Very small shapes can produce
-simulated endpoints through floating-point rounding. Native
-\code{gratia_diagnostics()} supplies response moments and distribution callbacks
-without requiring gratia. Mathematical details are in
+simulated endpoints through floating-point rounding. If this happens,
+deviance references cannot be computed. Use quantile residuals instead.
+The \link[=family_diagnostics]{response diagnostics} recompute deviance for
+each simulated response in QQ and worm plots. Mathematical details are in
 \code{inst/maths/betals.md} in the package source.
 }
 \section{Offsets with a list of formulas}{

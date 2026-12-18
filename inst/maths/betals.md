@@ -80,9 +80,15 @@ At fixed phi the saturated mean solves
 \]
 
 The score decreases strictly in mu. Its unique solution lies between y and
-1/2. The implementation solves for the logit of this mean. Deviance is twice
-the weighted difference between saturated and fitted log densities, with
-residual sign given by y - fitted mean. The null model maximizes likelihood
+1/2. Reflecting responses above 1/2 and swapping the shapes preserves the
+density. For each draw, batched Newton steps solve for the logit of the
+saturated mean. If a step leaves the bracket or the iteration fails to
+converge, a bounded scalar solve uses the stable logit-scale score.
+
+Deviance is twice the weighted difference between saturated and fitted
+log densities. The residual is negative below the fitted mean and
+nonnegative otherwise, preserving the deviance even at a tie.
+The null model maximizes likelihood
 over a constant mean intercept with mean offsets and fitted precisions
 retained. These measure conditional mean fit, holding precision fixed.
 

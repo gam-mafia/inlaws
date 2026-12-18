@@ -197,6 +197,14 @@ expect_close(residuals(weighted, "pearson"), pearson)
 expect_close(r$diagnostic_residuals(weighted$y, "pearson"), pearson)
 expect_close(sum(residuals(weighted, "deviance")^2), deviance(weighted))
 
+# A substituted response needs the same per-draw calculation as gratia.
+changed <- weighted
+changed$y <- numeric(length(weighted$y))
+expect_close(residuals(changed), r$diagnostic_residuals(changed$y, "deviance"))
+changed <- weighted
+changed$zibb.deviance <- NULL
+expect_close(residuals(changed), residuals(weighted))
+
 p <- predict(fit, newdata = d[20:27, ], type = "response", se.fit = TRUE)
 lp <- predict(fit, newdata = d[20:27, ], type = "link", se.fit = TRUE)
 expect_close(

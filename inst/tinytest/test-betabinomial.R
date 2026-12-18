@@ -70,6 +70,23 @@ expect_max_error(
 )
 expect_true(all(is.finite(residuals(counts_fit, type = "pearson"))))
 
+# A changed trial total or fitted parameter invalidates the row deviances
+# even if the original response is retained. The NCV jackknife supplies
+# held-out fitted values before the cache exists.
+changed <- counts_fit
+changed$family$trials <- d$m + 1L
+diagnostic <- family$gratia_diagnostics(
+  fitted(changed), 1, 1, cbind(d$y, d$m + 1L - d$y), NULL
+)
+expect_numeric_equal(residuals(changed), diagnostic$diagnostic_residuals(d$y, "deviance"), 1e-7)
+changed <- counts_fit
+changed$fitted.values[, 1] <- 0.35
+diagnostic <- counts_fit$family$gratia_diagnostics(fitted(changed), 1, 1, d$y, NULL)
+reference <- diagnostic$diagnostic_residuals(d$y, "deviance")
+expect_numeric_equal(residuals(changed), reference, 1e-7)
+changed$bb.deviance <- NULL
+expect_numeric_equal(residuals(changed), reference, 1e-7)
+
 # Verify the conditional saturated optimum independently over a wider interval.
 sat <- getFromNamespace(".bb_saturated", "inlaws")
 for (i in 1:8) {

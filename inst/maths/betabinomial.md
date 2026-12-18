@@ -132,6 +132,9 @@ Conditional deviance holds precision fixed and maximizes each row likelihood
 over its mean. Endpoint counts have saturated log probability zero. For an
 interior count, the maximizing mean lies between `y/m` and `1/2`; use bounded
 optimization on the corresponding logit interval. It is generally not `y/m`.
+The signed square root is negative below the expected count and nonnegative
+otherwise so that a tie preserves the deviance contribution. Simulated
+residuals use the same trial totals and refit the saturated mean for each draw.
 Null deviance fits a constant mean predictor with first-predictor offsets and
 fitted precisions retained. These diagnostics do not compare both predictors
 to a joint null model.
