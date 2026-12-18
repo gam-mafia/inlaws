@@ -217,6 +217,11 @@
 
 ## Bug fixes
 
+* With `na.action = na.exclude`, `cgammals()`, `clognormalls()`, `gpdlss()`,
+  `log_logisticls()`, `nbls()`, `zinb()` and `zanb()` now calculate deviance
+  from the rows used to fit the model. Residuals still contain `NA` at
+  excluded positions.
+
 * Guard against incorrect NCV and QNCV jackknife covariance when mgcv
   would count offsets twice or pair predictions with the wrong responses.
   Setting `nei$jackknife <- FALSE` retains the neighbourhood criterion

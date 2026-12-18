@@ -66,6 +66,8 @@ log_logisticls <- function(link = list("log", "logit")) {
   })
   postproc <- expression({
     colnames(object$fitted.values) <- c("mu", "s")
+    # Sum fitted rows before residuals.gam() restores excluded positions.
+    object$deviance <- sum(object$family$residuals(object, "deviance")^2)
     object$null.deviance <- object$family$null.deviance(object, G$offset)
   })
   family <- structure(list(family = "log_logisticls", link = unlist(link), nlp = 2L,

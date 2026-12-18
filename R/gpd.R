@@ -98,8 +98,11 @@ gpdlss <- function(link = list("log", "logshift")) {
       start <- family$initialize.coef(y, x, weights, offset, start, family)
     }),
     postproc = expression({
-      object$null.deviance <- NA_real_
       colnames(object$fitted.values) <- c("scale", "shape")
+      # Exclude only omitted rows. Undefined deviance on a fitted row
+      # must still make the total undefined.
+      object$deviance <- sum(object$family$residuals(object, "deviance")^2)
+      object$null.deviance <- NA_real_
     }),
     predict = .gpd_predict, residuals = .gpd_residuals,
     rd = .gpd_rd, qf = .gpd_qf, cdf = .gpd_cdf,

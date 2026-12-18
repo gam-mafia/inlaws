@@ -97,6 +97,8 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
       init = .zinb_initialize,
       postproc = expression({
         colnames(object$fitted.values) <- c("mu", "p", "theta")
+        # Sum fitted rows before residuals.gam() restores excluded positions.
+        object$deviance <- sum(object$family$residuals(object, "deviance")^2)
         object$null.deviance <- object$family$null.deviance(object, G$offset)
       }),
       residuals = .zinb_residuals, ncv = .inlaws_gamlss_ncv, predict = .zinb_predict,
