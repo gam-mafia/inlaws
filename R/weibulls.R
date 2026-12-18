@@ -47,6 +47,7 @@
 #' Null deviance fits a constant log mean, retaining mean offsets and fitted
 #' shapes. With no mean intercept it uses the offsets alone.
 #' @seealso [weibull()], [family_diagnostics]
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -117,7 +118,7 @@ weibulls <- function(link = list("log", "log")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_diagnostic_family(family, "weibulls")
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "weibulls"))
 }
 
 .weibulls_preinitialize <- function(G) {

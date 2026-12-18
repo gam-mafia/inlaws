@@ -121,6 +121,7 @@
 #'
 #' \url{https://github.com/paul-buerkner/brms/blob/master/inst/chunks/fun_xbeta.stan}
 #' @seealso [betals()], [ordbeta()], [zoibetals()], [family_diagnostics]
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(981)
@@ -175,7 +176,7 @@ extended_beta <- function() {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE
   ), class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .xb_preinitialize <- function(G) {

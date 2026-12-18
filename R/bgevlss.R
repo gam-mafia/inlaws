@@ -84,6 +84,7 @@
 #'   *Environmetrics*, 33(6), e2742.
 #'   [DOI 10.1002/env.2742](https://doi.org/10.1002/env.2742)
 #' @seealso [family_diagnostics], [gpdlss()], [mgcv::gam()]
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -191,7 +192,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
     class = c("general.family", "extended.family", "family"))
 
   # scasm has a general-family presetup hook, but no nei argument.
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .bgev_response <- function(y) {

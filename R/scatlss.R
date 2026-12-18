@@ -81,6 +81,7 @@
 #' estimates. [mgcv::shash()] is a different, four-parameter sinh-arcsinh
 #' distribution with a skewness predictor; `scatlss()` is symmetric.
 #' @seealso [mgcv::scat()], [mgcv::shash()], [family_diagnostics]
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -148,7 +149,7 @@ scatlss <- function(min.df = 3) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(.inlaws_diagnostic_family(family, "scatlss"))
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "scatlss"))
 }
 
 .scatlss_response <- function(y) {

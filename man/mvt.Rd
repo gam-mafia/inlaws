@@ -150,6 +150,18 @@ a single residual correlation matrix is comparable to a multivariate
 Student model in brms with \code{rescor = TRUE}.
 }
 
+\section{Offsets with a list of formulas}{
+
+Put each \code{offset()} term in the formula for the predictor it affects.
+Combine contributions to the same predictor in one term, such as
+\code{offset(a + b)}. Supply the variables used in these terms in \code{newdata}
+when predicting.
+
+With a list of formulas, omit the separate \code{offset} argument or set
+\code{offset = NULL}. Other values cause an error, even for a list containing
+one formula.
+}
+
 \examples{
 set.seed(42)
 dat <- data.frame(x = runif(180))

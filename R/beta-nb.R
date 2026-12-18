@@ -124,6 +124,7 @@
 #' @references Stan Functions Reference,
 #'   [Beta negative binomial distribution](https://mc-stan.org/docs/functions-reference/unbounded_discrete_distributions.html#beta-negative-binomial-distribution).
 #' @seealso [family_diagnostics], [nbls()]
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(43)
@@ -188,7 +189,7 @@ beta_nb <- function(link = list("log", "log", "log")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE
   ), class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(.inlaws_diagnostic_family(family, "beta_nb"))
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "beta_nb"))
 }
 
 .beta_nb_parameters <- function(mu) {

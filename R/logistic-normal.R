@@ -83,6 +83,7 @@
 #' quantile diagnostics. It computes the moments and higher-dimensional CDFs
 #' by deterministic numerical integration. Two-part marginal CDFs use the
 #' normal distribution on the logit scale. See [family_diagnostics].
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @seealso [dirichlet()], [mgcv::mvn()]
 #' @export
@@ -265,7 +266,7 @@ logistic_normal <- function(D = 2, refcat = 1, lkj = 1) {
     available.derivs = 1L, d2link = 1, d3link = 1, d4link = 1, ls = 1,
     discrete.ok = FALSE, no.r.sq = TRUE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .logistic_normal_penalty_gh <- function(gh, penalty, X, jj, deriv, d1b, fh) {

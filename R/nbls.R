@@ -41,6 +41,7 @@
 #'   weight the likelihood; they do not change the distribution simulated for
 #'   an individual observation. Mathematical details are in
 #'   `inst/maths/nbls.md` in the package source.
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(42)
@@ -101,7 +102,7 @@ nbls <- function(link = list("log", "log")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1,
     available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(.inlaws_diagnostic_family(family, "nbls"))
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "nbls"))
 }
 
 # Pure theta derivatives. In the Poisson limit, evaluate a convergent series

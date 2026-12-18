@@ -63,6 +63,7 @@
 #' @return A `general.family` object for [mgcv::gam()].
 #' @seealso [cumulative_link()],
 #'   [brms ordinal parameterizations](https://paulbuerkner.com/brms/articles/brms_families.html#ordinal-and-categorical-models)
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -124,7 +125,7 @@ stopping_ratio <- function(R,
     available.derivs = 2L, d2link = 1, d3link = 1, d4link = 1, ls = 1,
     scale = 1, discrete.ok = FALSE, no.r.sq = TRUE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(.ordinal_ratio_diagnostics(family))
+  .inlaws_general_family(.ordinal_ratio_diagnostics(family))
 }
 
 .ordinal_ratio_design <- function(X) {

@@ -57,6 +57,7 @@
 #' @references
 #'   [Stan User's Guide: Zero-inflated and hurdle models](https://mc-stan.org/docs/stan-users-guide/finite-mixtures.html#zero-inflated-and-hurdle-models).
 #'   [brms family reference](https://paulbuerkner.com/brms/reference/brmsfamily.html).
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -105,7 +106,7 @@ zipoisson <- function(link = list("log", "logit")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .zip_offset <- function(offset, j, n) {

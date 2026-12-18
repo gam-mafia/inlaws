@@ -126,6 +126,18 @@ default leave-one-out NCV or QNCV, \code{gam()} uses the remaining rows directly
 See \code{vignette("family-compatibility", package = "inlaws")} for details.
 }
 
+\section{Offsets with a list of formulas}{
+
+Put each \code{offset()} term in the formula for the predictor it affects.
+Combine contributions to the same predictor in one term, such as
+\code{offset(a + b)}. Supply the variables used in these terms in \code{newdata}
+when predicting.
+
+With a list of formulas, omit the separate \code{offset} argument or set
+\code{offset = NULL}. Other values cause an error, even for a list containing
+one formula.
+}
+
 \examples{
 set.seed(21)
 n <- 150L

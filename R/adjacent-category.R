@@ -30,11 +30,8 @@
 #' include the covariate in that threshold's formula. For `R = 2`, use an
 #' ordinary two-sided formula. Each formula needs at least one coefficient.
 #'
-#' Missing observations follow `gam()`'s `na.action`. Use `offset()` in
-#' the corresponding formula to include an offset in predictions as well as
-#' in the fit. Combine multiple offsets in a formula inside one `offset()`
-#' term. The `gam(offset = ...)` argument applies to location during
-#' fitting only. Prior weights multiply each row's log likelihood. They must
+#' Missing observations follow `gam()`'s `na.action`.
+#' Prior weights multiply each row's log likelihood. They must
 #' be finite, nonnegative, and include at least one positive weight.
 #'
 #' @section Likelihood and identification:
@@ -101,6 +98,7 @@
 #' `bam()` and `gamm()` are unavailable. Analytic likelihood derivatives are
 #' provided through fourth order. The number of distinct fourth derivatives
 #' per observation grows as `choose(R + 2, 4)`, so use modest category counts.
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @references Paul-Christian Bürkner, [Parameterization of Response
 #'   Distributions in brms](https://paulbuerkner.com/brms/articles/brms_families.html#ordinal-and-categorical-models).
@@ -164,7 +162,7 @@ adjacent_category <- function(R, link = "logit") {
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE
   ), .acat_response_functions(design)),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 #' @rdname adjacent_category
@@ -227,12 +225,6 @@ adjacent_category_formula <- function(formula, family, thresholds = ~ 1) {
   # binary model specified by a single formula.
   attr(X, "lpi") <- jj
   offset <- .acat_offset_list(G$offset)
-  # With a formula list, mgcv uses formula offsets when setting up each block.
-  # A separate offset supplied to gam() belongs to the first predictor.
-  if (is.list(G$formula) && "(offset)" %in% names(G$mf)) {
-    first <- offset[[1L]]
-    offset[[1L]] <- G$mf[["(offset)"]] + if (is.null(first)) 0 else first
-  }
   if (any(!is.finite(unlist(offset, use.names = FALSE))))
     stop("offsets must be finite", call. = FALSE)
   list(X = X, offset = offset, offxset = offset)

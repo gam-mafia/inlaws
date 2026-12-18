@@ -130,6 +130,7 @@
 #'   retained for fitting. See `vignette("family-compatibility", package =
 #'   "inlaws")` for details.
 #' @seealso [betabinomial()], [zinb()], [family_diagnostics]
+#' @template list-offsets
 #' @export
 #' @examples
 #' set.seed(41)
@@ -186,7 +187,7 @@ zibeta_binomial <- function(link = list("logit", "log", "logit")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1,
     available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .zibb_preinitialize <- function(G) {

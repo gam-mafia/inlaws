@@ -74,6 +74,7 @@
 #' Simulate counts by drawing gamma variates with shapes `phi * p`, normalizing
 #' them to probabilities, then calling `rmultinom()` with the desired total.
 #' The example illustrates this at moderate concentration.
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @seealso [mgcv::multinom()], [mgcv::gam()]
 #' @export
@@ -279,7 +280,7 @@ dirmult <- function(K=1) {
       tri=.dirmult_tri(C),available.derivs=2L,
       d2link=1,d3link=1,d4link=1,ls=1,discrete.ok=FALSE),
       class=c("general.family","extended.family","family"))
-  .inlaws_ncv_family(.inlaws_diagnostic_family(family, "dirmult"))
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "dirmult"))
 }
 
 #' @rdname dirmult

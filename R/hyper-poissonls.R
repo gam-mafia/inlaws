@@ -73,6 +73,7 @@
 #'   Modeling via GAMLSS. The R Journal.
 #'   <https://journal.r-project.org/articles/RJ-2026-004/>.
 #' @seealso [cmpls()], [family_diagnostics]
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @export
 #' @examples
@@ -132,7 +133,7 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(.inlaws_diagnostic_family(family, "hyper_poissonls"))
+  .inlaws_general_family(.inlaws_diagnostic_family(family, "hyper_poissonls"))
 }
 
 .hp_preinitialize <- function(G) {

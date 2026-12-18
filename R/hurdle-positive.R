@@ -56,6 +56,7 @@
 #'
 #' Fits use REML, NCV, or QNCV in `gam()`. Newton and BFGS are tested for
 #' REML, and NCV and QNCV use BFGS.
+#' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @seealso [cgammals()], [clognormalls()], [family_diagnostics]
 #' @export
@@ -138,7 +139,7 @@ hurdle_lognormal <- function(link = list("log", "log", "logit")) {
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE
   ), class = c("general.family", "extended.family", "family"))
-  .inlaws_ncv_family(family)
+  .inlaws_general_family(family)
 }
 
 .hurdle_positive_response <- function(y) {
