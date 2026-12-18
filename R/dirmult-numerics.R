@@ -175,20 +175,75 @@
 }
 
 
-## Intercept-only reference with the same offsets and row weights.
-.dirmult_null <- function(y,wt,offset,eta) {
-  C <- ncol(y); n <- nrow(y)
-  off <- matrix(0,n,C)
-  for (j in seq_len(C)) if (length(offset)>=j && !is.null(offset[[j]]))
-    off[,j] <- offset[[j]]
-  p <- colSums(y*wt)+0.5; p <- p/sum(p)
-  b <- c(log(p[-1]/p[1]),stats::weighted.mean(eta[,C],wt))
-  fn <- function(b) -.dirmult_deriv(y,sweep(off,2,b,"+"),wt,FALSE)$l
-  gr <- function(b) -colSums(.dirmult_deriv(y,sweep(off,2,b,"+"),wt)$l1)
-  fit <- stats::optim(b,fn,gr,method="BFGS",control=list(maxit=200,reltol=1e-10))
-  if (fit$convergence!=0) {
+# Starting log concentrations, including any between-row offset differences.
+# The search interval constrains only the start, never the fitted model.
+.dirmult_initial_phi <- function(y, wt, logits, offset = NULL, profile = TRUE) {
+  interval <- c(-5, 10)
+  centres <- 0
+  if (is.null(offset)) {
+    offset <- 0
+  } else {
+    offset <- rep_len(offset, nrow(y))
+    # Only mixed rows rule out phi approaching zero. Low offsets on pure
+    # rows can push all mixed rows into the flat multinomial limit.
+    mixed <- wt > 0 & rowSums(y > 0) > 1L
+    pure <- wt > 0 & !mixed & rowSums(y) > 1
+    if (!any(mixed)) {
+      # All informative rows favour the zero-concentration limit.
+      centres <- max(offset[pure])
+    } else {
+      centres <- stats::weighted.mean(offset[mixed], wt[mixed])
+      # Large positive offsets on pure rows can create a competing maximum.
+      # Try both regions if the largest contrast exceeds the search range.
+      if (any(pure) && max(offset[pure]) - centres > interval[2L])
+        centres <- c(centres, max(offset[pure]))
+    }
+  }
+  # For a single starting region the joint null fit can start directly
+  # at mean Dirichlet shape one at the reference offset.
+  if (!profile && length(centres) == 1L)
+    return(offset - centres + log(ncol(y)))
+
+  fits <- lapply(centres, function(centre) {
+    off <- offset - centre
+    loss <- function(z)
+      -.dirmult_deriv(y, cbind(logits, off + z), wt, order = 0L)$l
+    stats::optimize(loss, interval)
+  })
+  best <- which.min(vapply(fits, function(fit) fit$objective, numeric(1)))
+  offset - centres[best] + fits[[best]]$minimum
+}
+
+# Intercept-only reference with the same offsets and row weights.
+.dirmult_null <- function(y, wt, offset, eta = NULL) {
+  C <- ncol(y)
+  off <- matrix(0, nrow(y), C)
+  for (j in seq_len(C - 1L)) {
+    if (length(offset) < j || is.null(offset[[j]])) next
+    # Each null predictor has a free intercept. Absorb the constant part of
+    # its offset so large shifts cannot push the initial fit into a flat tail.
+    off[, j] <- offset[[j]]
+    off[, j] <- off[, j] - stats::weighted.mean(off[, j], wt)
+  }
+
+  # Keep eta for callers of the original callback. The full model can be
+  # at the multinomial limit even when the null has finite concentration.
+  pooled <- colSums(y * wt) + 0.5
+  logits <- log(pooled[-1L]) - log(pooled[1L])
+  phi_off <- if (length(offset) >= C) offset[[C]]
+  off[, C] <- .dirmult_initial_phi(y, wt,
+    sweep(off[, -C, drop = FALSE], 2L, logits, "+"), phi_off, profile = FALSE)
+  start <- c(logits, 0)
+  fn <- function(b) -.dirmult_deriv(y, sweep(off, 2L, b, "+"), wt, order = 0L)$l
+  gr <- function(b) {
+    -colSums(.dirmult_deriv(y, sweep(off, 2L, b, "+"), wt, order = 1L)$l1)
+  }
+  # Scale the search steps by total weight. optim() returns the unscaled loss.
+  fit <- stats::optim(start, fn, gr, method = "BFGS",
+    control = list(fnscale = sum(wt), maxit = 200, reltol = 1e-10))
+  if (fit$convergence != 0L) {
     warning("dirmult intercept-only reference did not converge")
     return(NA_real_)
   }
-  2*fit$value
+  2 * fit$value
 }
