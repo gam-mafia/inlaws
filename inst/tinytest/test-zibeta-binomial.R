@@ -150,6 +150,15 @@ prop <- gam(propform, data = d, weights = m, family = family, method = "REML")
 expect_close(coef(prop), coef(fit), 1e-5)
 expect_close(prop$family$trials, d$m)
 expect_close(prop$prior.weights, rep(1, n))
+# The trial totals enter the mass once, even though supplied in weights.
+prop_pars <- fitted(prop)
+prop_dist <- prop$family$gratia_diagnostics(
+  prop_pars, prop$prior.weights, 1, prop$y, prop$linear.predictors
+)
+expect_close(
+  prop_dist$log_lik(prop$y),
+  log(mass(d$y, d$m, prop_pars[, 1], prop_pars[, 2], prop_pars[, 3]))
+)
 
 # Positive case weights act like replication. Zero weights and zero totals do
 # not contribute, while subset and missing-row removal keep the totals aligned.

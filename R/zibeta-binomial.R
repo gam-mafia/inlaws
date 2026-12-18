@@ -89,6 +89,11 @@
 #'   use a random point in this jump. Calculating CDFs and quantiles can be
 #'   slow for groups with many trials.
 #'
+#'   For each coefficient draw, `gratia::log_lik()` returns each group's log
+#'   probability multiplied by its case weight. Groups with zero case weight
+#'   or no trials contribute zero. For proportion responses, the trial totals
+#'   supplied in `weights` enter the probability calculation only.
+#'
 #'   The family simulates counts using the same number of trials as in the
 #'   fitted data. Case weights leave the distribution of each simulated count
 #'   unchanged. In gratia this supports simulated QQ and worm plots and
@@ -380,6 +385,13 @@ zibeta_binomial <- function(link = list("logit", "log", "logit")) {
     out <- .zibb_distribution(mu[, 1L], mu[, 2L], mu[, 3L], m, eta)
     out$p0 <- NULL
     wt <- rep_len(if (is.null(wt)) 1 else wt, length(m))
+    # Deviance weights the difference between two unweighted log masses.
+    # Only the pointwise likelihood includes the case weight directly.
+    log_mass <- out$log_lik
+    out$log_lik <- function(y) {
+      if (is.matrix(y)) y <- y[, 1L]
+      .inlaws_weighted_log_lik(log_mass(y), wt)
+    }
     out$diagnostic_residuals <- function(y, type) {
       y <- if (is.matrix(y)) y[, 1L] else y
       dev <- NULL
@@ -387,7 +399,7 @@ zibeta_binomial <- function(link = list("logit", "log", "logit")) {
         keep <- wt > 0 & m > 0
         dev <- numeric(length(m))
         sat <- .zibb_saturated(y[keep], m[keep], eta[keep, , drop = FALSE])
-        dev[keep] <- pmax(0, 2 * wt[keep] * (sat - out$log_lik(y)[keep]))
+        dev[keep] <- pmax(0, 2 * wt[keep] * (sat - log_mass(y)[keep]))
       }
       .zibb_count_residuals(y, m, wt, out, type, dev)
     }

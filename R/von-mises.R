@@ -91,7 +91,9 @@
 #' with a scaled Bessel normalising constant, series expansions at low and
 #' high concentration, and analytic derivatives through fourth order. Each
 #' observation's weight multiplies its log likelihood. Weights must be finite
-#' and non-negative, with at least one positive weight.
+#' and non-negative, with at least one positive weight. For each coefficient
+#' draw, `gratia::log_lik()` returns the weighted log density per radian for
+#' each observation. A zero-weight observation contributes zero.
 #'
 #' At `kappa = 0` all directions are equally likely, so there is no unique
 #' mean direction. If observations are spread nearly evenly around the circle,
@@ -222,7 +224,8 @@ von_mises <- function(link = list("tan_half", "log"), period = NULL) {
       .von_mises_probability(q, mu, lower.tail = lower.tail, log.p = logp),
     qf = function(p, mu, wt = 1, scale = 1, lower.tail = TRUE, log.p = FALSE)
       .von_mises_quantile(p, mu, lower.tail = lower.tail, log.p = log.p),
-    gratia_diagnostics = .von_mises_diagnostics,
+    gratia_diagnostics = function(mu, wt = 1, scale = 1, y = NULL, eta = NULL)
+      .von_mises_diagnostics(mu, wt, eta, link[1L]),
     d2link = 1, d3link = 1, d4link = 1, ls = 1, scale = 1,
     no.r.sq = TRUE, available.derivs = 2L, discrete.ok = FALSE),
     class = c("general.family", "extended.family", "family"))

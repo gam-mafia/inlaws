@@ -111,6 +111,11 @@ Randomised probability integral transform (PIT) and quantile residuals
 use a random point in this jump. Calculating CDFs and quantiles can be
 slow for groups with many trials.
 
+For each coefficient draw, \code{gratia::log_lik()} returns each group's log
+probability multiplied by its case weight. Groups with zero case weight
+or no trials contribute zero. For proportion responses, the trial totals
+supplied in \code{weights} enter the probability calculation only.
+
 The family simulates counts using the same number of trials as in the
 fitted data. Case weights leave the distribution of each simulated count
 unchanged. In gratia this supports simulated QQ and worm plots and

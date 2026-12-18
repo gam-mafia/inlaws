@@ -159,7 +159,8 @@
   report undefined moments explicitly. For `betals()` and `betabinomial()`,
   simulated QQ and worm plots recompute deviance residuals for each draw.
   These families and `zibeta_binomial()` reuse fitted row deviances only
-  while their inputs are unchanged.
+  while their inputs are unchanged. For `von_mises()` and `zibeta_binomial()`,
+  `gratia::log_lik()` includes case weights in each observation's contribution.
 * Censored constructors accept a known `observe` function for simulated
   diagnostic references. `censoring_process()` implements shared scalar limits;
   interval PIT and quantile checks remain available when the rule is unknown.
