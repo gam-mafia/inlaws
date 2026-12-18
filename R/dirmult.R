@@ -182,9 +182,15 @@ dirmult <- function(K=1) {
       ## Starting concentration only: the search interval is not a fit bound.
       p0 <- colSums(y*weights)+0.5; p0 <- p0/sum(p0)
       e0 <- matrix(log(p0[-1]/p0[1]),nobs,nc-1,byrow=TRUE)
-      ph0 <- stats::optimize(function(z) -family$initial.ll(y,cbind(e0,z),weights),
-                      c(-5,10))$minimum
-      yt <- cbind(yt,ph0)
+      # For an intercept plus offset, search over log concentration at the
+      # reference offset. Keep the between-row differences in the likelihood.
+      phi_off <- NULL
+      ix <- jj[[nc]]
+      if (length(offset) >= nc && !is.null(offset[[nc]]) &&
+          length(ix) == 1L && all(x[, ix] == x[1L, ix]))
+        phi_off <- offset[[nc]]
+      ph0 <- family$initial.phi(y, weights, e0, phi_off)
+      yt <- cbind(yt, ph0)
       ## Joint least squares handles coefficients shared by predictors.
       H0 <- matrix(0,ncol(x),ncol(x)); b0 <- numeric(ncol(x))
       for (j in seq_len(nc)) {
@@ -255,8 +261,8 @@ dirmult <- function(K=1) {
   }
   postproc <- expression({
     object$deviance <- -2*object$l
-    object$null.deviance <- object$family$null.deviance(object$y,object$prior.weights,
-                          object$family$training.offset,object$linear.predictors)
+    object$null.deviance <- object$family$null.deviance(
+      object$y, object$prior.weights, object$family$training.offset)
     eta <- object$linear.predictors
     colnames(eta) <- c(paste0("logit",seq_len(ncol(eta)-1L)),"log.concentration")
     object$linear.predictors <- object$fitted.values <- eta
@@ -268,6 +274,7 @@ dirmult <- function(K=1) {
       ll=ll,ncv=.inlaws_gamlss_ncv,initialize=initialize,preinitialize=preinitialize,validate=validate,
       postproc=postproc,predict=predict,residuals=residuals,
       initial.ll=function(y,eta,wt) .dirmult_deriv(y,eta,wt,FALSE)$l,
+      initial.phi=.dirmult_initial_phi,
       null.deviance=.dirmult_null,
       tri=.dirmult_tri(C),available.derivs=2L,
       d2link=1,d3link=1,d4link=1,ls=1,discrete.ok=FALSE),

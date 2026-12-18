@@ -143,6 +143,102 @@ dr <- d[rep(seq_len(n), d$w), ]
 br <- gam(list(y ~ 1, ~1, ~1), family = dirmult(2), data = dr, method = "REML")
 expect_numeric_equal(coef(br), coef(b0), tolerance = 1e-6)
 
+# Each count pair has total weight two after pooling over x. The null
+# beta-binomial with p = 1/2 and phi = 2 gives all three pairs probability
+# 1/3, even with a large constant shift in the logit offset.
+ds <- data.frame(
+  a = rep(0:2, 2),
+  b = rep(2:0, 2),
+  x = rep(0:1, each = 3),
+  w = c(0.5, 1, 1.5, 1.5, 1, 0.5),
+  o = -100
+)
+shifted <- gam(
+  list(cbind(a, b) ~ x + offset(o), ~1),
+  family = dirmult(),
+  data = ds,
+  weights = w,
+  method = "REML"
+)
+uniform_deviance <- 2 * sum(ds$w) * log(3)
+expect_numeric_equal(shifted$null.deviance, uniform_deviance, tolerance = 1e-8)
+
+# Supplying fitted predictors at the multinomial limit to the original
+# callback must still allow the null model to estimate finite concentration.
+limit <- shifted$linear.predictors
+limit[, 2L] <- 50
+expect_numeric_equal(
+  shifted$family$null.deviance(shifted$y, ds$w, NULL, limit),
+  uniform_deviance,
+  tolerance = 1e-8
+)
+
+# Retain the between-group differences in both offsets. The beta-binomial
+# shapes (1, 1) and (2, 1) give exactly the observed proportions w / 3
+# within each group. The intercept absorbs the shift in log concentration.
+ds$w <- c(1, 1, 1, 0.5, 1, 1.5)
+varying <- gam(
+  list(cbind(a, b) ~ offset(-x * log(2)), ~offset(100 + x * log(1.5))),
+  family = dirmult(),
+  data = ds,
+  weights = w,
+  method = "REML"
+)
+expect_numeric_equal(
+  varying$null.deviance,
+  -2 * sum(ds$w * log(ds$w / 3)),
+  tolerance = 1e-8
+)
+
+# A large contrast in log concentration can also flatten the likelihood
+# at the starting values. At p = 1/2 the first two (pure) pairs each have
+# probability 1/2 to machine precision. The other three are uniform at phi = 2.
+contrast <- data.frame(
+  a = c(2, 0, 0, 1, 2),
+  b = c(0, 2, 2, 1, 0),
+  o = c(-100, -100, 0, 0, 0)
+)
+widely_spaced <- gam(
+  list(cbind(a, b) ~ 1, ~offset(o)),
+  family = dirmult(),
+  data = contrast,
+  method = "REML"
+)
+expected <- 4 * log(2) + 6 * log(3)
+expect_numeric_equal(widely_spaced$deviance, expected, tolerance = 1e-8)
+expect_numeric_equal(widely_spaced$null.deviance, expected, tolerance = 1e-8)
+
+# Reverse the contrast and give the pure rows large totals. The likelihood
+# now has two maxima. Symmetry gives p = 1/2, so optimise the independent
+# density near the better maximum where the pure rows have finite phi.
+contrast$a[1] <- 100
+contrast$b[2] <- 100
+contrast$o <- -contrast$o
+reversed <- gam(
+  list(cbind(a, b) ~ 1, ~offset(o)),
+  family = dirmult(),
+  data = contrast,
+  method = "REML"
+)
+counts <- cbind(contrast$a, contrast$b)
+expected <- optimize(
+  function(z) -2 * sum(reference(counts, cbind(0, z + contrast$o))),
+  c(-105, -95)
+)$objective
+expect_numeric_equal(reversed$deviance, expected, tolerance = 1e-8)
+expect_numeric_equal(reversed$null.deviance, expected, tolerance = 1e-8)
+
+# If all positive-weight rows are pure, the optimum is approached as
+# phi tends to zero. The four equally weighted outcomes each have limiting
+# probability 1/2. Neither singleton totals nor zero weights inform phi.
+pure <- cbind(a = c(2, 0, 1, 0, 1), b = c(0, 2, 0, 1, 1))
+pure_null <- dirmult()$null.deviance(
+  pure,
+  wt = c(1, 1, 1, 1, 0),
+  offset = list(NULL, c(-100, 0, 100, 100, 1000))
+)
+expect_numeric_equal(pure_null, 8 * log(2), tolerance = 1e-5)
+
 # With EFS, estimate two smooth logits and a linear concentration
 # predictor. Each offset has a different coefficient, exposing swaps.
 b <- gam(

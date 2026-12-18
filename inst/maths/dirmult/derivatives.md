@@ -108,9 +108,24 @@ uses pseudocounts only for starting logits, a one-dimensional search for startin
 concentration, and joint penalized least squares to respect shared coefficients.
 The concentration search interval constrains initialization only, never fitting.
 
+For an intercept plus a log-concentration offset, the search uses the weighted
+mean offset among rows with counts in several categories as its reference.
+Only these rows have probability tending to zero as concentration tends to
+zero. If every positive-weight row has counts in a single category, the
+reference is the largest offset among positive-weight rows with total above
+one. A large positive offset on a single-category row can create a second
+likelihood maximum. If its contrast with the reference exceeds 10 log units,
+the search also uses the largest such offset as a second reference and keeps
+the start with the higher likelihood.
+
 Residual deviance is -2 times log probability (a probability-one reference),
 not a saturated Dirichlet-multinomial likelihood ratio. Null deviance fits a
 weighted intercept-only composition/concentration model with the same offsets.
+Each free intercept absorbs the constant part of its offset. The null fit
+starts at concentration equal to the number of categories at the reference
+offset, or uses the same two searches when there are competing starting
+regions. This makes the null fit independent of the full model's fitted
+concentration.
 Pearson residuals are marginal, correlated category residuals. Response-scale
 standard errors propagate the full coefficient covariance.
 
