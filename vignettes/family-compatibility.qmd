@@ -355,6 +355,49 @@ record the optimizer calls and criterion, including the QNCV flag.
 - **Scope:** `cmp()` is a pure-R reference implementation whose large-data
   performance is unvalidated. No family here has a supported `gamm()` route.
 
+## Jackknife covariance with NCV and QNCV
+
+In `gam()`, the neighbourhoods used to select smoothing parameters can
+also affect the coefficient covariance. By default, mgcv computes a
+jackknife when there is one neighbourhood per observation and each
+row is predicted once. Ordinary leave-one-out uses coefficient changes
+directly. With larger deletion sets, mgcv can instead rescale the
+leave-one-out changes by the ratio of held-out to full-data residuals.
+This second calculation takes place after smoothing parameter selection.
+An accurate NCV score can therefore accompany incorrect standard errors.
+
+For example, to delete each observation and its next neighbour but score
+only the first observation of each pair, use the following neighbourhoods
+for `n` complete observations in data order.
+
+```r
+i <- seq_len(n)
+nei <- list(a = as.vector(rbind(i, c(i[-1], 1L))),
+            ma = 2L * i, d = i, md = i)
+nei$jackknife <- FALSE
+```
+
+Setting `nei$jackknife <- FALSE` keeps the same deletions, predictions and
+smoothing criterion and uses the usual model covariance. For this design,
+logical `TRUE` requests a direct jackknife based on deleting the supplied
+neighbourhoods. These are different uncertainty estimates. Family-specific
+restrictions on jackknife support still apply.
+
+inlaws stops the residual-ratio calculation if predictions are out of
+data order or a nonzero offset would be applied twice. mgcv pairs those
+predictions with the original responses in row order and adds offsets
+when converting held-out predictors to fitted values. The predictors
+already include offsets for general families in mgcv 1.9-3 through 1.9-5,
+and for extended families in 1.9-5. The guard remains in place for later
+versions pending verification. In 1.9-3 and 1.9-4, the extended-family NCV
+score itself can omit offsets. Disabling the jackknife cannot correct
+that separate problem.
+
+The guard also rejects an explicitly requested jackknife if there is
+no one-to-one correspondence between neighbourhoods and predicted rows.
+Supplying `nei` for a supplementary score during REML does not invoke
+the jackknife correction.
+
 ## Explicit neighbourhoods and missing observations
 
 When `nei` is supplied, `gam()` and `bam()` use `nanei()` to adjust the

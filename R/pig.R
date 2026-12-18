@@ -48,6 +48,7 @@
 #' Computation grows with the largest observed count; very large counts may
 #' be expensive. Mathematical details are in `inst/maths/pig.md` in the source.
 #' @template ncv-neighbourhoods-extended
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(12)
@@ -186,7 +187,7 @@ pig <- function(theta = NULL, link = "log") {
     variance = variance, n.theta = as.integer(!fixed), ini.theta = initial,
     getTheta = getTheta, putTheta = putTheta, scale = 1, rd = rd, cdf = cdf, qf = qf),
     class = c("pig.family", "extended.family", "family"))
-  .inlaws_diagnostic_family(family, "pig")
+  .inlaws_jackknife_family(.inlaws_diagnostic_family(family, "pig"))
 }
 
 # Clone at the public mgcv link-fixing dispatch, before bam retains separate

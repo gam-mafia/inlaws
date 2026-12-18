@@ -61,6 +61,7 @@
 #' @seealso [gen_gammalss()], [cgamma()], [censoring_process()]
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(31)

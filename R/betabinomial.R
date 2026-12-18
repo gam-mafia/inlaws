@@ -55,6 +55,7 @@
 #'   `inst/maths/betabinomial.md`.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(42)

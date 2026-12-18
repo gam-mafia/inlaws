@@ -59,6 +59,7 @@
 #' @aliases gpd
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @return An mgcv `general.family` object.
 #' @export
 #' @examples

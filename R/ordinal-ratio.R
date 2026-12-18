@@ -65,6 +65,7 @@
 #'   [brms ordinal parameterizations](https://paulbuerkner.com/brms/articles/brms_families.html#ordinal-and-categorical-models)
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(16)

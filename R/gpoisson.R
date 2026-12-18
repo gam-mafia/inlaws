@@ -61,6 +61,7 @@
 #' Discrete `bam()` NCV uses a separate working-model criterion.
 #'
 #' @template ncv-neighbourhoods-extended
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(12)

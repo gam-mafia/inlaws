@@ -60,6 +60,7 @@
 #' @return An `extended.family` object for [mgcv::gam()] and [mgcv::bam()].
 #' @seealso [mgcv::ocat()], [MASS::polr()]
 #' @template ncv-neighbourhoods-extended
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(12)
@@ -214,7 +215,7 @@ cumulative_link <- function(R = NULL,
     d <- object$family$dev.resids(object$y, object$fitted.values, object$prior.weights)
     attr(d, "sign") * sqrt(pmax(0, d))
   }
-  .inlaws_diagnostic_family(fam, "cumulative_link")
+  .inlaws_jackknife_family(.inlaws_diagnostic_family(fam, "cumulative_link"))
 }
 
 # Clone before bam captures a local family and passes the same state to its fitter.

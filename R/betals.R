@@ -58,6 +58,7 @@
 #' @seealso [mgcv::betar()], [ordbeta()], [betabinomial()]
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(42)

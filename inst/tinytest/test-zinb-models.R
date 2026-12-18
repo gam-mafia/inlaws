@@ -62,6 +62,40 @@ for (name in names(zinb_families)) {
     1e-6, info = name
   )
 
+  # For its NCV jackknife, mgcv replaces fitted.values while leaving the
+  # original linear.predictors in place. Check against the held-out mass.
+  # At y = 1 the saturated hurdle mass tends to one as the NB mean tends
+  # to zero. The saturated mixture is an ordinary NB with mean one.
+  held <- list(
+    family = family, y = c(0, 1, 0), prior.weights = c(2, 0.5, 0),
+    fitted.values = cbind(c(2, 0.8, 1), c(0.7, 0.3, 0.4), c(1, 2, 3)),
+    linear.predictors = matrix(0, 3, 3)
+  )
+  pars <- held$fitted.values
+  mass <- zinb_mass(held$y, pars[, 1], pars[, 2], pars[, 3], hurdle)
+  saturated <- c(1, if (hurdle) 1 else dnbinom(1, mu = 1, size = 2), 1)
+  reference <- c(-1, 1, -1) * sqrt(2 * held$prior.weights * log(saturated / mass))
+  expect_scaled_equal(family$residuals(held), reference, 1e-10, info = name)
+  # A zero-weight size that underflows must never reach the saturated
+  # hurdle likelihood solver. Unrelated CV predictors cannot override mu.
+  held$y[3] <- 3
+  held$fitted.values[3, 3] <- 0
+  held$gcv.ubre <- structure(0, eta.cv = matrix(1, 3, 3))
+  expect_scaled_equal(family$residuals(held), reference, 1e-10, info = name)
+
+  # Recovering the logit from p = 0 would give an infinite residual.
+  # Keep a matching finite predictor for both full and held-out fits.
+  rare <- list(
+    family = family, y = 1, prior.weights = 1,
+    fitted.values = matrix(c(1, 0, 1), 1),
+    linear.predictors = matrix(c(0, -800, 0), 1)
+  )
+  reference <- sqrt(2 * (800 + if (hurdle) log(2) else 0))
+  expect_scaled_equal(family$residuals(rare), reference, 1e-10, info = name)
+  rare$gcv.ubre <- structure(0, eta.cv = rare$linear.predictors)
+  rare$linear.predictors[1, 2] <- 0
+  expect_scaled_equal(family$residuals(rare), reference, 1e-10, info = name)
+
   # The first three columns apply inverse links and the delta method. The
   # last three give the marginal mean, variance and probability of zero.
   new_data <- dat[1:7, ]

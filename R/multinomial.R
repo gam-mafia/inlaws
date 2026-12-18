@@ -107,6 +107,7 @@
 #' See `vignette("family-compatibility", package = "inlaws")` for details.
 #' @seealso [dirmult()], [mgcv::multinom()], [family_diagnostics]
 #' @template list-offsets
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(21)
@@ -275,7 +276,8 @@ multinomial <- function(K = 1) {
 .multinomial_residuals <- function(object, type = c("deviance", "pearson", "response")) {
   type <- match.arg(type)
   y <- object$y
-  eta <- object$linear.predictors
+  # Identity links. The NCV jackknife updates only fitted.values.
+  eta <- object$fitted.values
   wt <- object$prior.weights
   if (type == "deviance") return(sqrt(.multinomial_deviance(y, eta, wt)))
   .multinomial_margin_residuals(y, .multinomial_prob(eta), rowSums(y), wt, type)

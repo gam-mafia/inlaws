@@ -55,6 +55,7 @@
 #'   Mathematical details are in `inst/maths/zinb-zanb.md`.
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(29)
@@ -458,6 +459,7 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   }
   out
 }
+
 .zinb_residuals <- function(object, type = c("deviance", "pearson", "response", "scaled.pearson")) {
   type <- match.arg(type)
   mu <- object$fitted.values
@@ -467,17 +469,17 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   if (type == "response") {
     return(r)
   }
+  ans <- numeric(length(r))
+  ii <- w > 0
+  if (!any(ii)) return(ans)
   if (type %in% c("pearson", "scaled.pearson")) {
-    ans <- numeric(length(r))
-    ii <- w > 0
     ans[ii] <- sqrt(w[ii]) * r[ii] / sqrt(mom$variance[ii])
     return(ans)
   }
-  l <- .zinb_logjet(object$y, object$linear.predictors, object$family$hurdle)$l0
-  sat <- .zinb_saturated(object$y, mu[, 3], object$family$hurdle)
-  ans <- numeric(length(r))
-  ii <- w > 0
-  ans[ii] <- sign(r[ii]) * sqrt(pmax(0, 2 * w[ii] * (sat[ii] - l[ii])))
+  eta <- .inlaws_residual_eta(object)
+  l <- .zinb_logjet(object$y[ii], eta[ii, , drop = FALSE], object$family$hurdle)$l0
+  sat <- .zinb_saturated(object$y[ii], mu[ii, 3], object$family$hurdle)
+  ans[ii] <- sign(r[ii]) * sqrt(pmax(0, 2 * w[ii] * (sat - l)))
   ans
 }
 .zinb_null <- function(object, offset = NULL) {

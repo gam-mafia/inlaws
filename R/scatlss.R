@@ -83,6 +83,7 @@
 #' @seealso [mgcv::scat()], [mgcv::shash()], [family_diagnostics]
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(46)

@@ -49,6 +49,7 @@
 #' @seealso [weibull()], [family_diagnostics]
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(78)

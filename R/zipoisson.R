@@ -59,6 +59,7 @@
 #'   [brms family reference](https://paulbuerkner.com/brms/reference/brmsfamily.html).
 #' @template list-offsets
 #' @template ncv-neighbourhoods
+#' @template ncv-jackknife
 #' @export
 #' @examples
 #' set.seed(39)

@@ -177,9 +177,16 @@
 .hurdle_cumulative_residuals <- function(object, type = c("deviance", "pearson",
                                                           "response", "scaled.pearson"), ...) {
   mu <- object$fitted.values
+  eta <- object$linear.predictors
+  # Before postproc, convert the jackknife parameters to probabilities
+  # to determine the sign of the deviance residual.
+  if (ncol(mu) == object$family$nlp) {
+    eta <- .inlaws_residual_eta(object)
+    mu <- object$family$predict(object$family, eta = eta)$fit
+  }
   .hurdle_cumulative_residual_values(object$y, mu, object$prior.weights, match.arg(type),
                                       .hurdle_cumulative_moments(mu),
-                                      object$linear.predictors, object$family)
+                                      eta, object$family)
 }
 
 .hurdle_cumulative_diagnostics <- function(mu, wt, scale, y, eta, family) {

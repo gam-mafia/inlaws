@@ -174,8 +174,9 @@
   family$gratia_diagnostics <- factory
   family$residuals <- function(object, type = c("deviance", "pearson", "response")) {
     type <- match.arg(type)
+    # Identity links. The NCV jackknife updates only fitted.values.
     diagnostics <- factory(object$fitted.values, object$prior.weights, object$sig2,
-                           object$y, object$linear.predictors)
+                           object$y, eta = NULL)
     diagnostics$diagnostic_residuals(object$y, type)
   }
   family

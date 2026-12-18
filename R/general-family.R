@@ -4,7 +4,8 @@
 .inlaws_general_family <- function(family) {
   stopifnot(inherits(family, "general.family"))
   if (identical(family$check.offset, .inlaws_check_list_offset)) return(family)
-  if (is.function(family$ncv)) family <- .inlaws_ncv_family(family)
+  if (is.function(family$ncv))
+    family <- .inlaws_jackknife_family(.inlaws_ncv_family(family))
   family$check.offset <- .inlaws_check_list_offset
   family$presetup <- as.expression(c(
     expression(if (is.list(formula)) family$check.offset(mf)),
