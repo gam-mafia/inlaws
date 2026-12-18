@@ -36,11 +36,17 @@ counts or inverse variances. At least one weight must be positive.
 Response predictions are matrices of mean proportions, in response-column
 order. mgcv currently drops prediction column names; component names are
 retained in \code{colnames(fit$y)} and in simulated responses. Standard errors
-use the full coefficient covariance. Link
-predictions contain \code{K} log ratios followed by log concentration; exponentiate
-the final column to obtain concentration. Internally, fitted values retain
-these link-scale predictors for simulation. Use response predictions to
-obtain fitted mean proportions.
+use the full coefficient covariance. Link predictions contain \code{K} log
+ratios followed by log concentration. Exponentiate the final column to
+obtain concentration. \code{fitted()} retains these link-scale predictors.
+
+The family's \code{rd(mu, wt, scale)} callback takes link-scale predictors in
+\code{mu} and returns a response matrix. The compatibility arguments \code{wt} and
+\code{scale} do not change the distribution. For each coefficient draw,
+\code{gratia::posterior_samples()} uses the full set of predictors to simulate
+the components jointly. Mean proportions alone omit the concentration.
+Very small shape parameters can yield simulated zeros through floating-point
+underflow. Such draws cannot be used directly as fitting responses.
 
 Response residuals are componentwise differences. Pearson residuals are
 nonnegative distances, one per observation, whose square is
@@ -63,11 +69,6 @@ using its default logit mean link, log concentration link, and first-column
 reference. The fitting criteria and uncertainty calculations differ:
 this family uses penalized likelihood with smoothing parameter selection.
 Use explicit namespaces when both packages are attached.
-The family's \code{rd(mu, wt, scale)} callback takes link-scale predictors and
-returns a response matrix. The compatibility arguments \code{wt} and \code{scale}
-do not change the distribution. Very
-small shape parameters can yield simulated zeros through floating-point
-underflow; such draws cannot be used directly as fitting responses.
 }
 \section{Offsets with a list of formulas}{
 

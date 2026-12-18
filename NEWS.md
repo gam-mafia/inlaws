@@ -153,11 +153,13 @@
   without requiring gratia. They bind fitted parameters to response moments,
   count left limits, ordinal and ordered-beta masses, censoring intervals, and
   beta-binomial count functions. Multivariate families provide component moments
-  and marginal CDFs with joint simulation. Heavy-tail families report undefined
-  moments explicitly. For `betals()` and `betabinomial()`, simulated QQ and
-  worm plots recompute deviance residuals for each draw. These families
-  and `zibeta_binomial()` reuse fitted row deviances only while their
-  inputs are unchanged.
+  and marginal CDFs with joint simulation. For `dirichlet()` and
+  `logistic_normal()`, `gratia::posterior_samples()` uses the full set of
+  distribution parameters from each coefficient draw. Heavy-tail families
+  report undefined moments explicitly. For `betals()` and `betabinomial()`,
+  simulated QQ and worm plots recompute deviance residuals for each draw.
+  These families and `zibeta_binomial()` reuse fitted row deviances only
+  while their inputs are unchanged.
 * Censored constructors accept a known `observe` function for simulated
   diagnostic references. `censoring_process()` implements shared scalar limits;
   interval PIT and quantile checks remain available when the rule is unknown.

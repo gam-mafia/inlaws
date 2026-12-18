@@ -273,6 +273,18 @@ for (f in list(log_logistic(0.6), log_logisticls())) {
   expect_true(all(is.infinite(d$variance)), info = f$family)
 }
 
+# gratia passes the direct-eta prediction to rd() for each coefficient draw.
+# Keep every predictor, even when the matrix has the same width as the
+# response or a row happens to be a valid composition.
+for (f in list(dirichlet(), dirichlet(2), logistic_normal(2, refcat = 2),
+               logistic_normal(3, refcat = 2))) {
+  eta <- rbind(rep(1 / f$nlp, f$nlp), seq_len(f$nlp) / 5 - 0.5)
+  pars <- f$predict(f, eta = eta)$fit
+  expect_identical(pars, eta, info = f$family)
+  one <- eta[1, , drop = FALSE]
+  expect_identical(f$predict(f, eta = one)$fit, one, info = f$family)
+}
+
 # Multivariate means, beta margins, and joint draws on the correct response scale.
 eta <- rbind(c(0.5, -0.7, log(4)), c(-0.2, 0.3, log(3)))
 p <- exp(cbind(0, eta[, 1:2]))
