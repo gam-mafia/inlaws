@@ -182,6 +182,18 @@ expect_numeric_equal(d$mean, mu[, 1], tolerance = 1e-5)
 expect_numeric_equal(d$variance, v, tolerance = 1e-5)
 expect_true(d$continuous)
 
+# qq.gam substitutes the response on the fitted object. Changing only
+# weights, or removing the cache, must also produce the current deviance.
+changed <- cst
+changed$y <- rep(0.5, n)
+expect_numeric_equal(residuals(changed), d$diagnostic_residuals(changed$y, "deviance"), 1e-8)
+changed <- cst
+changed$prior.weights <- rep(4, n)
+expect_numeric_equal(residuals(changed), 2 * residuals(cst), 1e-8)
+changed <- cst
+changed$beta.deviance <- NULL
+expect_numeric_equal(residuals(changed), residuals(cst), 1e-8)
+
 # Omitted observations need NA residuals in their original positions.
 # Saving and restoring a fitted model must preserve its predictions.
 dat$x[1] <- NA
@@ -304,3 +316,13 @@ reference <- vapply(
   numeric(1)
 )
 expect_numeric_equal(dev, reference, tolerance = 1e-7)
+
+# The upper and lower tails are mirror images. Include an extreme
+# precision and a tiny shape where a trigamma step would overflow.
+y <- c(.Machine$double.eps, 1e-12, 0.25)
+phi <- c(1e16, 1e12, 1e-200)
+upper <- 1 - y
+lower <- 1 - upper
+dev <- getdev(lower, cbind(lower, phi), rep(1, 3))
+expect_true(all(is.finite(dev) & dev > 0))
+expect_numeric_equal(getdev(upper, cbind(upper, phi), rep(1, 3)), dev, 1e-10)

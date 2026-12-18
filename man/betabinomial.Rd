@@ -58,10 +58,17 @@ diagnostic, not a guarantee that other fits are well identified.
 
 Response and Pearson residuals are on the count scale. Deviance maximizes
 each row's likelihood over its mean with fitted precision held fixed;
-that mean is not generally the observed proportion. Null deviance fits a
+that mean is not generally the observed proportion. Deviance residuals
+are negative below the fitted count mean and nonnegative otherwise,
+so a tie retains its deviance contribution. Null deviance fits a
 constant mean predictor with mean offsets and fitted precisions retained.
-These are conditional mean-fit diagnostics. Simulation, CDF, and quantile
-callbacks are not supplied. Mathematical details are in the source file
+These are conditional mean-fit diagnostics.
+
+The \link[=family_diagnostics]{response diagnostics} use each row's trial
+total to simulate counts and calculate probabilities and quantiles.
+QQ and worm plots in gratia recompute residuals for each simulated
+count. The family has no standalone \code{rd}, \code{cdf} or \code{qf} callbacks.
+Mathematical details are in the source file
 \code{inst/maths/betabinomial.md}.
 }
 \section{Offsets with a list of formulas}{

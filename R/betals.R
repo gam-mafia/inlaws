@@ -41,19 +41,21 @@
 #'
 #' Deviance maximizes each observation's likelihood over its mean with fitted
 #' precision held fixed. The maximizing mean is generally not the response.
-#' Deviance residuals use the sign of `y - mu`. Null deviance fits a constant
-#' mean predictor retaining mean offsets and fitted precisions; these are
-#' conditional mean-fit diagnostics. Log likelihood and AIC include density
-#' constants.
+#' Deviance residuals are negative below the fitted mean and nonnegative
+#' otherwise. Even at the fitted mean an observation can have positive
+#' deviance. Null deviance fits a constant mean predictor retaining mean
+#' offsets and fitted precisions. These are conditional mean-fit diagnostics.
+#' Log likelihood and AIC include density constants.
 #'
 #' The distribution callbacks `rd(mu, wt = 1, scale = 1)`,
 #' `qf(p, mu, wt = 1, scale = 1, lower.tail = TRUE, log.p = FALSE)` and
 #' `cdf(q, mu, wt = 1, scale = 1, logp = FALSE, lower.tail = TRUE)` take a
 #' two-column response-scale matrix as `mu`. They ignore `wt` and external
 #' `scale`. `rd` draws one response per row. Very small shapes can produce
-#' simulated endpoints through floating-point rounding. Native
-#' `gratia_diagnostics()` supplies response moments and distribution callbacks
-#' without requiring gratia. Mathematical details are in
+#' simulated endpoints through floating-point rounding. If this happens,
+#' deviance references cannot be computed. Use quantile residuals instead.
+#' The [response diagnostics][family_diagnostics] recompute deviance for
+#' each simulated response in QQ and worm plots. Mathematical details are in
 #' `inst/maths/betals.md` in the package source.
 #' @seealso [mgcv::betar()], [ordbeta()], [betabinomial()]
 #' @template list-offsets
@@ -384,39 +386,78 @@ betals <- function(link = list("logit", "log")) {
   out
 }
 
-.betals_deviance <- function(y, mu, wt) {
-  ans <- numeric(length(y))
-  keep <- which(wt > 0)
-  for (i in keep) {
-    ends <- sort(c(stats::qlogis(y[i]), 0))
-    logphi <- log(mu[i, 2])
+# Each simulated response needs a new saturated likelihood. After reflection
+# y <= 1/2, so the logit root lies in [logit(y), 0]. Solve the fixed-precision
+# score digamma(a) - digamma(b) = logit(y) in batches.
+# The large-shape approximation digamma(a) ~ log(a - 1/2) gives the start.
+.betals_saturated <- function(y, phi) {
+  target <- stats::qlogis(y)
+  location <- log(0.5 + phi * y) - log(0.5 + phi * (1 - y))
+  solved <- y == 0.5
+  # For very small shapes trigamma can overflow even with a finite score.
+  pending <- which(!solved & phi > 2 * sqrt(.Machine$double.xmin))
+  for (iter in seq_len(12L)) {
+    if (!length(pending)) break
+    j <- pending
+    p <- stats::plogis(location[j])
+    q <- stats::plogis(-location[j])
+    a <- p * phi[j]
+    b <- q * phi[j]
+    step <- (digamma(a) - digamma(b) - target[j]) /
+      ((trigamma(a) + trigamma(b)) * a * q)
+    candidate <- location[j] - step
+    inside <- is.finite(step) & candidate >= target[j] & candidate <= 0
+    j <- j[inside]
+    location[j] <- candidate[inside]
+    solved[j] <- abs(step[inside]) <= 1e-11
+    pending <- j[!solved[j]]
+  }
+  # For extreme shapes or a step outside the bracket, use the stable
+  # logit-scale score and the original bounded scalar root finder.
+  for (i in which(!solved)) {
+    ends <- sort(c(target[i], 0))
+    logphi <- log(phi[i])
     score <- function(a) .betals_derivatives(y[i], matrix(c(a, logphi), 1), 1L)$l1[1, 1]
     if (diff(ends) < 1e-12) {
-      location <- mean(ends)
+      location[i] <- mean(ends)
     } else {
       ss <- vapply(ends, score, numeric(1))
-      location <- if (ss[1] * ss[2] < 0) {
+      location[i] <- if (ss[1] * ss[2] < 0) {
         stats::uniroot(score, ends, tol = 1e-11)$root
       } else {
         ends[which.min(abs(ss))]
       }
     }
-    sat <- .betals_derivatives(y[i], matrix(c(location, logphi), 1), 0L)$l0
-    fit <- stats::dbeta(y[i], mu[i, 1] * mu[i, 2], (1 - mu[i, 1]) * mu[i, 2], log = TRUE)
-    ans[i] <- max(0, 2 * wt[i] * (sat - fit))
   }
+  stats::dbeta(y, stats::plogis(location) * phi, stats::plogis(-location) * phi,
+               log = TRUE)
+}
+
+.betals_deviance <- function(y, mu, wt) {
+  ans <- numeric(length(y))
+  keep <- which(wt > 0)
+  if (!length(keep)) return(ans)
+  y <- y[keep]
+  if (any(!is.finite(y) | y <= 0 | y >= 1))
+    stop("Beta deviance requires responses strictly between zero and one. ",
+         "If simulated values round to an endpoint, use quantile residuals.",
+         call. = FALSE)
+  # Reflect the upper half to avoid losing accuracy when a simulated
+  # response is close to one and precision is high. Swap the shapes too.
+  p <- mu[keep, 1L]
+  phi <- mu[keep, 2L]
+  upper <- y > 0.5
+  y[upper] <- 1 - y[upper]
+  sat <- .betals_saturated(y, phi)
+  fit <- stats::dbeta(y, ifelse(upper, 1 - p, p) * phi,
+                      ifelse(upper, p, 1 - p) * phi, log = TRUE)
+  ans[keep] <- pmax(0, 2 * wt[keep] * (sat - fit))
   ans
 }
 
 .betals_residuals <- function(object, type = c("deviance", "pearson", "response", "scaled.pearson"), ...) {
-  type <- match.arg(type)
-  mu <- object$fitted.values
-  r <- object$y - mu[, 1]
-  if (type == "deviance") {
-    return(sign(r) * sqrt(object$beta.deviance))
-  }
-  if (type != "response") r <- r * sqrt(object$prior.weights * (1 + mu[, 2]) / (mu[, 1] * (1 - mu[, 1])))
-  r
+  .beta_residual_values(object$y, object$fitted.values, object$prior.weights,
+    match.arg(type), deviance = .beta_cached_deviance(object, object$beta.deviance))
 }
 
 .betals_finish <- function(object, offset) {
@@ -424,6 +465,7 @@ betals <- function(link = list("logit", "log")) {
   w <- object$prior.weights
   mu <- object$fitted.values
   object$beta.deviance <- .betals_deviance(y, mu, w)
+  object$deviance.inputs <- .beta_deviance_inputs(object)
   object$deviance <- sum(object$beta.deviance)
   keep <- w > 0
   off <- if (length(offset) && !is.null(offset[[1]])) rep_len(offset[[1]], length(y)) else numeric(length(y))

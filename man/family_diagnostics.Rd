@@ -32,6 +32,13 @@ from a two-column response in \code{y} that gives successes and failures. For
 parts of the model. The cumulative probability just below zero is zero.
 CDF and quantile calculations can be slow for groups with many trials.
 
+For \code{\link[=betals]{betals()}}, \code{\link[=betabinomial]{betabinomial()}} and \code{\link[=zibeta_binomial]{zibeta_binomial()}}, simulated QQ
+and worm plots compute deviance residuals from each simulated response.
+They keep the fitted precision, case weights, trial totals and any
+zero-inflation probabilities fixed. For grouped observations the
+\code{diagnostic_residuals(y, type)} callback accepts success counts or
+two columns of successes and failures with the same trial totals.
+
 For \code{\link[=beta_nb]{beta_nb()}}, a response residual is the observed count minus the
 expected count. A Pearson check in gratia requires finite variance for every
 fitted observation (\code{shape > 1}). Use
