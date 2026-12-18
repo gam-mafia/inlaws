@@ -39,8 +39,9 @@ more than two categories, separate predictors for threshold contrasts.
 Encode the response as integers from 1 (lowest) to \code{R} (highest). For an
 ordered factor, check the order of the levels and use \code{as.integer()}.
 Give \code{gam()} a list of \code{R - 1} formulas. The first formula has the
-response on the left and describes location. The following one-sided
-formulas describe thresholds 2 through \code{R - 1}, in that order. For a
+response on the left and describes location. The first threshold is
+fixed at zero, so it needs no formula. The remaining one-sided formulas
+describe thresholds 2 through \code{R - 1}, in that order. For a
 common location effect across all adjacent comparisons, use \code{~ 1} for
 each free threshold. For a covariate effect specific to a comparison,
 include the covariate in that threshold's formula. For \code{R = 2}, use an
@@ -65,11 +66,16 @@ exponentiated scores gives all \code{R} probabilities. With fixed thresholds,
 increasing location shifts probability toward higher grades. A threshold
 effect enters its comparison with a minus sign.
 
-The first threshold \eqn{\tau_1} is fixed at zero and the location formula
-can keep its intercept. The free thresholds are unconstrained real-valued
-contrasts and need not be ordered. Smooth terms use mgcv's usual
-identifiability constraints. Location terms are shared across all comparisons;
-terms in any free threshold describe departures from the first comparison.
+Fixing \eqn{\tau_1 = 0} allows the location formula to keep its intercept
+and gives \eqn{\eta = \log(p_2/p_1)}, the log odds of category 2 versus
+category 1. With two categories this gives ordinary logistic regression.
+\code{\link[mgcv:ocat]{mgcv::ocat()}}, \code{\link[=cumulative_link]{cumulative_link()}}, \code{\link[=continuation_ratio]{continuation_ratio()}} and
+\code{\link[=stopping_ratio]{stopping_ratio()}} fix their first threshold at -1.
+
+The free thresholds are unconstrained real-valued contrasts and need
+not be ordered. Smooth terms use mgcv's usual identifiability constraints.
+Location terms are shared across all comparisons. Terms in any free
+threshold describe departures from the first comparison.
 A category absent among positive-weight observations can give a boundary
 estimate when all intercepts are free.
 
