@@ -301,7 +301,7 @@ NULL
         out$cdf_left <- function(q, log_p = FALSE, lower_tail = TRUE)
           matrix(margins$cdf_left(q, log_p, lower_tail), NROW(mu))
         out$rd <- function() {
-          probabilities <- .inlaws_dirichlet_draw(a)
+          probabilities <- .inlaws_dirichlet_draw(a, pr$logmu)
           dimnames(probabilities) <- dimnames(y)
           .inlaws_multinomial_draw(probabilities, total)
         }
@@ -350,9 +350,20 @@ NULL
   d[c("mean", "variance", "cdf", "cdf_left", "qf", "rd")]
 }
 
-.inlaws_dirichlet_draw <- function(a) {
+.inlaws_dirichlet_draw <- function(a, log_mu) {
   # Gamma(a + 1) * U^(1/a) on the log scale avoids underflow at small shapes.
-  z <- matrix(log(stats::rgamma(length(a), a + 1)) + log(stats::runif(length(a))) / a, NROW(a))
+  g <- log(stats::rgamma(length(a), a + 1))
+  log_u <- matrix(log(stats::runif(length(a))), NROW(a))
+  z <- g + log_u / a
+  # At subnormal concentration all log draws can overflow to -Inf.
+  # The largest component then rounds to one. Compare -log(U) / mu
+  # in log space, cancelling the common concentration before division.
+  lost <- which(rowSums(z == -Inf) == ncol(z))
+  if (length(lost)) {
+    winner <- max.col(log_mu[lost, , drop = FALSE] -
+                        log(-log_u[lost, , drop = FALSE]), ties.method = "first")
+    z[cbind(lost, winner)] <- 0
+  }
   z <- exp(z - apply(z, 1L, max))
   z / rowSums(z)
 }
