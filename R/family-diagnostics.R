@@ -76,6 +76,15 @@
 #' @name family_diagnostics
 NULL
 
+# gratia can supply one column per draw even for a single predictor.
+# Only location-scale families model the second parameter by row.
+.inlaws_diagnostic_nuisance <- function(family, mu) {
+  if (!inherits(family, "general.family")) return(family$getTheta(TRUE))
+  if (!is.matrix(mu) || ncol(mu) != 2L)
+    stop(family$family, " diagnostics require two parameter columns.", call. = FALSE)
+  mu[, 2L]
+}
+
 # These factories capture the constructor's distribution functions, whose
 # parameter environments are shared with getTheta()/putTheta(). Rebuilding or
 # serializing the family therefore keeps diagnostics and fitting in agreement.
@@ -152,8 +161,11 @@ NULL
       out$reference_available <- is.function(observe)
       out$reference_reason <- "Supply the censoring observation process to generate reference residuals."
       if (is.function(observe)) out$observe <- observe
-      nuisance <- if (is.matrix(mu)) mu[, 2L] else family$getTheta(TRUE)
-      if (kind != "cgen_gammalss") out$variance <- if (kind %in% c("cgamma", "cgammals")) m^2 * nuisance else m^2 * expm1(nuisance^2)
+      if (kind != "cgen_gammalss") {
+        nuisance <- .inlaws_diagnostic_nuisance(family, mu)
+        out$variance <- if (kind %in% c("cgamma", "cgammals"))
+          m^2 * nuisance else m^2 * expm1(nuisance^2)
+      }
     }
     if (kind %in% c("gen_gammalss", "cgen_gammalss")) {
       out$continuous <- TRUE
@@ -186,14 +198,14 @@ NULL
       out$moment_reason <- "GPD means require shape < 1 and variances require shape < 0.5."
     }
     if (kind %in% c("log_logistic", "log_logisticls")) {
-      s <- if (is.matrix(mu)) mu[, 2L] else family$getTheta(TRUE)
+      s <- .inlaws_diagnostic_nuisance(family, mu)
       out$continuous <- TRUE
       out$variance <- .llog_variance(m, s)
       out$variance_available <- all(s < .5)
       out$moment_reason <- "Log-logistic variance requires log-response scale < 0.5."
     }
     if (kind %in% c("weibull", "weibulls")) {
-      k <- if (is.matrix(mu)) mu[, 2L] else family$getTheta(TRUE)
+      k <- .inlaws_diagnostic_nuisance(family, mu)
       out$continuous <- TRUE
       out$mean <- m
       out$variance <- exp(.weibull_log_variance(m, k))
