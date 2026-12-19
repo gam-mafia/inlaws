@@ -241,6 +241,10 @@
 
 ## Bug fixes
 
+* Guard against a silent change of jackknife covariance when NCV or QNCV
+  deletion or prediction indices carry names. Use `unname()` on `nei$a`
+  and `nei$d` or explicitly disable the jackknife.
+
 * Stop before the mgcv ML penalty calculation can terminate R when
   `gam()` fits `gpoisson()` or `weibull()` with zero case weights.
   Omit zero-weight rows before using ML or use REML.

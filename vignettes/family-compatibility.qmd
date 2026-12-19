@@ -465,6 +465,13 @@ leave-one-out changes by the ratio of held-out to full-data residuals.
 This second calculation takes place after smoothing parameter selection.
 An accurate NCV score can therefore accompany incorrect standard errors.
 
+Use unnamed row indices in `nei$a` and `nei$d`. The comparisons in
+mgcv can treat named deletion indices as a different neighbourhood
+structure or skip the default jackknife for named prediction indices.
+With jackknife covariance enabled, inlaws stops when it detects these
+names. Use `nei$a <- unname(nei$a)` and `nei$d <- unname(nei$d)`
+before fitting. These operations preserve order and repeated rows.
+
 For example, to delete each observation and its next neighbour but score
 only the first observation of each pair, use the following neighbourhoods
 for `n` complete observations in data order.
