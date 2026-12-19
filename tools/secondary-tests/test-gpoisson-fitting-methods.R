@@ -132,6 +132,9 @@ for (fam in list(gpoisson(4), template)) {
 }
 
 # Cloning must preserve mgcv's selector flags for both NCV objectives.
+# Exercise free dispersion once mgcv handles negative curvature in LOO.
+if (packageVersion("mgcv") < "1.9.6") template <- gpoisson(1)
+initial <- template$getTheta(TRUE)
 set.seed(1)
 dat <- data.frame(x = runif(125))
 dat$y <- gpoisson(1.5)$rd(exp(1.6 + sin(6 * dat$x)))
@@ -140,5 +143,5 @@ for (method in c("NCV", "QNCV")) {
   expect_identical(b$method, method, info = method)
   expect_true(b$outer.info$conv == "full convergence", info = method)
   expect_true(b$family$qapprox == (method == "QNCV"), info = method)
-  expect_true(template$getTheta(TRUE) == 2, info = method)
+  expect_identical(template$getTheta(TRUE), initial, info = method)
 }
