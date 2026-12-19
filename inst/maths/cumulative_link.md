@@ -313,7 +313,8 @@ The family owns the threshold state through mgcv's `getTheta`/`putTheta`
 closures, so these helpers use the thresholds fitted by gam or bam, including
 after serialization. Response residuals are the observed category minus the
 conditional median category. Deviance residuals use the sign of the latent
-interval midpoint minus the location, as in `ocat()`.
+interval midpoint minus the location. At an exact midpoint tie the sign
+is positive so the squared residual retains its deviance contribution.
 
 ## 8. Fitting methods and scope
 

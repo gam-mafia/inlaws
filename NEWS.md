@@ -221,6 +221,10 @@
 
 ## Bug fixes
 
+* Retain the deviance contribution of a tied category midpoint in
+  `cumulative_link()` residuals. Reject negative, nonfinite or all-zero
+  case weights in both `gam()` and `bam()`.
+
 * Keep the saturated mean calculation for `zanb()` on the log scale so
   large positive counts can no longer break deviance calculation when the
   probability of a positive count rounds to one.
