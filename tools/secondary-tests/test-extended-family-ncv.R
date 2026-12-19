@@ -35,6 +35,19 @@ for (name in names(extended_families)) {
     explicit <- fit_ncv(singletons)
     check_extended_fit(implicit, dat, "NCV", theta, paste(label, "default"))
     check_extended_fit(explicit, dat, "NCV", theta, paste(label, "explicit"))
+    expect_true(!implicit$family$qapprox, info = label)
+
+    # The gpoisson fitting-methods test has a dedicated, stable QNCV sample.
+    if (name != "gpoisson") {
+      quadratic <- gam(
+        y ~ s(x, k = 5) + offset(mean_offset),
+        data = dat, weights = case_weight,
+        family = spec$family(theta), method = "QNCV"
+      )
+      qlabel <- paste(name, "GAM QNCV", dispersion, "dispersion")
+      check_extended_fit(quadratic, dat, "QNCV", theta, qlabel)
+      expect_true(quadratic$family$qapprox, info = qlabel)
+    }
 
     # Both fits should select the same penalised smooth and dispersion.
     expect_numeric_equal(

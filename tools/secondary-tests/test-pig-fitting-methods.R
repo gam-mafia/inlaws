@@ -40,12 +40,16 @@ check_default <- function(default, explicit) {
 # discrete BAM. Compare default scale with an explicit unit scale.
 for (fixed in c(FALSE, TRUE)) {
   theta <- if (fixed) 0.6 else NULL
-  for (method in c("REML", "ML", "NCV")) {
+  for (method in c("REML", "ML", "NCV", "QNCV")) {
     if (method == "REML" && !fixed) {
       next
     }
     f <- gam(form, data = d, family = pig(theta), method = method)
     check(f, method, fixed)
+    if (method %in% c("NCV", "QNCV")) {
+      expect_identical(f$family$qapprox, method == "QNCV", info = method)
+      expect_true(is.finite(f$gcv.ubre), info = method)
+    }
     if (method == "NCV" && !fixed) loo <- f
   }
   for (method in c("REML", "ML", "fREML")) {
