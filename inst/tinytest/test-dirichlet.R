@@ -5,6 +5,21 @@ derivatives <- get_internal(".dirichlet_derivatives")
 jet_indices <- get_internal(".dirichlet_jets")
 parameters <- get_internal(".dirichlet_parameters")
 
+# Check packed products against the definition, including the constant,
+# repeated indices and four distinct first derivatives.
+for (q in c(1L, 3L, 6L)) {
+  z <- jet_indices(q)
+  expect_length(z$pairs, choose(q + 4, 4))
+  for (j in seq_along(z$pairs)) {
+    pair <- z$pairs[[j]]
+    goal <- z$powers[j, ]
+    left <- which(colSums(t(z$powers) > goal) == 0L)
+    expect_identical(pair$left, left)
+    sums <- z$powers[left, , drop = FALSE] + z$powers[pair$right, , drop = FALSE]
+    expect_true(all(t(sums) == goal))
+  }
+}
+
 # Independently differentiate each preceding order. This covers every mixed
 # partial, repeated index, concentration cross-derivative and packing position.
 set.seed(305)

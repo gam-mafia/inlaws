@@ -218,13 +218,19 @@ dirichlet <- function(K = 1) {
   powers <- matrix(vapply(tuples, tabulate, integer(q), nbins = q),
                    nrow = length(tuples), ncol = q, byrow = TRUE)
   degree <- rowSums(powers)
-  key <- function(x) paste(x, collapse = ",")
-  keys <- apply(powers, 1L, key)
-  pairs <- lapply(seq_along(tuples), function(i) {
-    left <- which(apply(powers, 1L, function(a) all(a <= powers[i, ])))
-    right <- vapply(left, function(j) match(key(powers[i, ] - powers[j, ]), keys), integer(1))
-    list(left = left, right = right)
-  })
+  # For a left term of degree d, only the packed prefix through degree
+  # 4 - d can contribute. Enumerating these products visits each valid
+  # decomposition once (at most 2^4 per output), in left-index order.
+  counts <- cumsum(tabulate(degree + 1L, nbins = 5L))[5L - degree]
+  left <- rep.int(seq_along(tuples), counts)
+  right <- sequence(counts)
+  # Every exponent is one digit, so concatenation gives an exact key
+  # even when q is too large to pack the powers in an integer.
+  key <- function(x) do.call(paste0, as.data.frame(x))
+  target <- powers[left, , drop = FALSE] + powers[right, , drop = FALSE]
+  column <- match(key(target), key(powers))
+  groups <- split(seq_along(left), column)
+  pairs <- unname(lapply(groups, function(j) list(left = left[j], right = right[j])))
   list(powers = powers, degree = degree, pairs = pairs,
        factorial = apply(powers, 1L, function(a) prod(factorial(a))))
 }
