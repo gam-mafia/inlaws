@@ -343,8 +343,9 @@ and worm references.
   because the null-model objective scale is unset.
   `weibull()` uses a single log-mean predictor and a fixed or estimated global
   shape. In `gam()`, REML uses Newton, BFGS, `nlm`, `optim` or EFS, and ML
-  uses Newton with positive weights. Omit zero-weight rows before `gam()` ML on mgcv through
-  1.9-5 because of its extended-family ML penalty path. GAM NCV/QNCV use BFGS
+  uses Newton with positive weights. Omit zero-weight rows before `gam()` ML
+  for both `weibull()` and `gpoisson()`. The extended-family ML penalty
+  calculation can fail in native code. GAM NCV/QNCV use BFGS
   even when mgcv retains the requested optimizer in the result. Ordinary `bam()` uses outer Newton for
   REML/ML and performance iteration with Newton for fREML. Discrete fREML/NCV
   use Cholesky-based performance iteration. Discrete NCV uses the working-model

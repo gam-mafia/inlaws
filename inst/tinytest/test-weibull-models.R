@@ -77,12 +77,10 @@ if ("scasm" %in% getNamespaceExports("mgcv")) {
 
 # Return to the single-predictor data to check input errors and shape one.
 d <- single
-if (packageVersion("mgcv") <= "1.9.5") {
-  expect_error(
-    gam(form, data = d, weights = w, family = weibull(), method = "ML"),
-    "zero weights"
-  )
-}
+expect_error(
+  gam(form, data = d, weights = w, family = weibull(), method = "ML"),
+  "zero weights"
+)
 expect_error(bam(form, data = d, family = weibull(), scale = 2), "fixed at one")
 expect_error(gam(form, data = d, family = weibull(), scale = 2), "fixed at one")
 expect_error(

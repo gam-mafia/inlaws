@@ -241,6 +241,10 @@
 
 ## Bug fixes
 
+* Stop before the mgcv ML penalty calculation can terminate R when
+  `gam()` fits `gpoisson()` or `weibull()` with zero case weights.
+  Omit zero-weight rows before using ML or use REML.
+
 * With identity and square-root links, `nbls()` now returns `NA` for the
   predicted mean and its standard error outside the positive predictor
   domain. Size and link predictions remain available.

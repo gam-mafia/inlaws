@@ -20,6 +20,8 @@
 #' Underdispersion and a dispersion linear predictor are not supported.
 #'
 #' `gam()` supports `method = "REML"`, `"ML"`, `"NCV"` and `"QNCV"`.
+#' With ML, omit zero-weight rows before fitting. The mgcv extended-family
+#' ML penalty calculation can terminate R when a weight is zero.
 #' `bam()` supports its extended-family selectors, including `"fREML"` and,
 #' with `discrete = TRUE`, `"fREML"` and `"NCV"`. Supply `scale = 1` to
 #' `bam()` so that `logLik()` treats the likelihood scale as fixed.
@@ -191,5 +193,5 @@ gpoisson <- function(theta = NULL, link = "log") {
     variance = variance, n.theta = as.integer(!fixed), ini.theta = if (poisson) numeric(0) else initial,
     getTheta = getTheta, putTheta = putTheta, scale = 1, rd = rd, cdf = cdf, qf = qf),
     class = c("extended.family", "family"))
-  .inlaws_diagnostic_family(.inlaws_extended_family(family), "gpoisson")
+  .inlaws_diagnostic_family(.inlaws_extended_family(family, positive_ml = TRUE), "gpoisson")
 }

@@ -31,6 +31,8 @@ estimated: phi > 1. Fixed \code{theta = 1} gives the exact Poisson family.
 Underdispersion and a dispersion linear predictor are not supported.
 
 \code{gam()} supports \code{method = "REML"}, \code{"ML"}, \code{"NCV"} and \code{"QNCV"}.
+With ML, omit zero-weight rows before fitting. The mgcv extended-family
+ML penalty calculation can terminate R when a weight is zero.
 \code{bam()} supports its extended-family selectors, including \code{"fREML"} and,
 with \code{discrete = TRUE}, \code{"fREML"} and \code{"NCV"}. Supply \code{scale = 1} to
 \code{bam()} so that \code{logLik()} treats the likelihood scale as fixed.

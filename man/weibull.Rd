@@ -33,7 +33,7 @@ in mgcv is one. \code{getTheta()} returns log shape and \code{getTheta(TRUE)} re
 shape on its original scale.
 
 In \code{gam()}, REML supports outer Newton, BFGS, \code{nlm}, \code{optim} and EFS.
-ML with positive weights supports outer Newton. On mgcv through 1.9-5, omit
+ML with positive weights supports outer Newton. Omit
 zero-weight rows before using \code{gam()} ML because of an upstream
 extended-family ML penalty issue. NCV and QNCV use outer BFGS,
 including leave-one-out and grouped neighbourhoods. mgcv can retain

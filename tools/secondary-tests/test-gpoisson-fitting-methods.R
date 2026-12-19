@@ -27,9 +27,11 @@ X <- simulation$X
 # With integer weights, expanding the sample should reproduce the
 # likelihood fit. Check fractional weights by direct optimisation.
 dat$w <- rep(0:3, length.out = nrow(dat))
+# Keep zero-weight rows in both references. The ML fitter must receive
+# only positive-weight rows because of the native mgcv penalty calculation.
 weighted <- gam(
   y ~ x,
-  data = dat,
+  data = dat[dat$w > 0, ],
   weights = w,
   family = gpoisson(),
   method = "ML"
@@ -49,7 +51,7 @@ expect_gp_equal(
 dat$w <- dat$w / 2
 fractional <- gam(
   y ~ x,
-  data = dat,
+  data = dat[dat$w > 0, ],
   weights = w,
   family = gpoisson(),
   method = "ML"
