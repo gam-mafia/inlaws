@@ -272,8 +272,8 @@ NULL
           matrix(margins$cdf_left(q, log_p, lower_tail), NROW(mu))
         out$rd <- function() {
           probabilities <- .inlaws_dirichlet_draw(a)
-          t(vapply(seq_along(total), function(i)
-            as.numeric(stats::rmultinom(1L, total[i], probabilities[i, ])), numeric(NCOL(pr$mu))))
+          dimnames(probabilities) <- dimnames(y)
+          .inlaws_multinomial_draw(probabilities, total)
         }
       }
       out$diagnostic_residuals <- function(y, type) {

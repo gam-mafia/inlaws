@@ -1,5 +1,16 @@
 # Each category has a binomial marginal, with a left limit one count
 # below the observed count. The joint draws retain the fixed totals.
+large <- rbind(big = c(a = 2e9, b = 2e9, c = 1), small = c(0, 7, 0))
+eta <- rbind(c(0, 0, log(5)), c(-1, 0, log(4)))
+draw <- dirmult(2)$gratia_diagnostics(eta, 1, 1, large, eta)$rd
+set.seed(113)
+counts <- draw()
+expect_identical(dimnames(counts), dimnames(large))
+expect_equal(rowSums(counts), rowSums(large))
+expect_true(all(is.finite(counts) & counts >= 0 & counts == floor(counts)))
+set.seed(113)
+expect_identical(draw(), counts)
+
 family <- multinomial(2)
 y <- rbind(c(0, 2, 3), c(4, 0, 5), c(0, 1, 0))
 colnames(y) <- c("a", "b", "c")

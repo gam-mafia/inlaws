@@ -157,8 +157,9 @@
   beta-binomial count functions. Beta-binomial quantiles retain extreme log
   probabilities. Tail sums use bounded memory and report an error above one
   million terms, including for `dirmult()` margins.
-  Multivariate families provide component moments
-  and marginal CDFs with joint simulation. For `dirichlet()` and
+  Multivariate families provide component moments and marginal CDFs with
+  joint simulation. `dirmult()` simulations preserve group totals above
+  the 32-bit integer limit. For `dirichlet()` and
   `logistic_normal()`, `gratia::posterior_samples()` uses the full set of
   distribution parameters from each coefficient draw. Heavy-tail families
   report undefined moments explicitly. For `betals()` and `betabinomial()`,
