@@ -80,7 +80,23 @@ of the expected and observed information on the predictor scale. Discrete
 NCV uses the working linear model. Use \code{scale = 1} in \code{bam()} so mgcv records
 the scale as fixed in the fitted model. Fixed nuisance parameters and separate
 predictors for precision or cutpoints are unavailable.
+The BFGS restriction below applies even without observations at zero
+or one because \code{ordbeta()} always estimates precision.
 }
+\section{BFGS with fixed smoothness}{
+
+If the model has exactly one penalty and you fix its smoothing
+parameter (for example, \code{sp = 0.25}), use \code{gam()} with REML or ML, the
+default Newton optimizer and no \code{nei} to estimate family parameters.
+A dimension error in mgcv prevents BFGS from fitting this model.
+inlaws checks for this combination and stops with an explanation.
+
+\code{gam()} selects BFGS for NCV, QNCV and any non-\code{NULL} \code{nei}, even if
+you request Newton. The restriction does not apply when the smoothing
+parameter is estimated, all family parameters are fixed, or the model
+has multiple penalties. It does not affect \code{bam()}.
+}
+
 \section{NCV jackknife covariance}{
 
 In \code{gam()} with NCV or QNCV, predicting each row once in a separate

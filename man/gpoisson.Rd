@@ -78,15 +78,26 @@ on their order, so inlaws rejects these neighbourhoods.
 These restrictions also apply to supplementary scores requested via
 \code{nei}, even with \code{jackknife = FALSE}. Use REML or ML without \code{nei} if
 the required deletion scheme is unavailable.
-In the 1.9-6 development build, estimating dispersion with a fixed
-smoothing parameter can also cause a dimension error in mgcv's BFGS
-optimizer, even for leave-one-out. This is separate from the sign error.
 
 With \code{theta = 1} the model is exactly Poisson and the curvature is
 nonnegative, so both single and multiple deletions are allowed.
 The separate mgcv 1.9-4 restriction on \code{gam()} NCV and QNCV applies
 at every dispersion. Discrete \code{bam()} NCV uses a separate working-model
 criterion and remains available.
+}
+
+\section{BFGS with fixed smoothness}{
+
+If the model has exactly one penalty and you fix its smoothing
+parameter (for example, \code{sp = 0.25}), use \code{gam()} with REML or ML, the
+default Newton optimizer and no \code{nei} to estimate family parameters.
+A dimension error in mgcv prevents BFGS from fitting this model.
+inlaws checks for this combination and stops with an explanation.
+
+\code{gam()} selects BFGS for NCV, QNCV and any non-\code{NULL} \code{nei}, even if
+you request Newton. The restriction does not apply when the smoothing
+parameter is estimated, all family parameters are fixed, or the model
+has multiple penalties. It does not affect \code{bam()}.
 }
 
 \section{NCV neighbourhood preprocessing}{

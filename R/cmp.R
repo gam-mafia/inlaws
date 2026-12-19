@@ -57,6 +57,7 @@
 #' NCV requested via `nei` and remains after complete-case filtering.
 #' Discrete `bam()` NCV uses a separate working-model criterion.
 #'
+#' @template extended-bfgs
 #' @template ncv-neighbourhoods-extended
 #' @template ncv-jackknife
 #' @export

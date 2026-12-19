@@ -58,6 +58,20 @@ They use the current family scale and the supplied response-scale mean.
 CDF and quantile support upper tails and log probabilities; \code{logp} in the
 CDF follows mgcv's spelling. They do not draw uncertain model parameters.
 }
+\section{BFGS with fixed smoothness}{
+
+If the model has exactly one penalty and you fix its smoothing
+parameter (for example, \code{sp = 0.25}), use \code{gam()} with REML or ML, the
+default Newton optimizer and no \code{nei} to estimate family parameters.
+A dimension error in mgcv prevents BFGS from fitting this model.
+inlaws checks for this combination and stops with an explanation.
+
+\code{gam()} selects BFGS for NCV, QNCV and any non-\code{NULL} \code{nei}, even if
+you request Newton. The restriction does not apply when the smoothing
+parameter is estimated, all family parameters are fixed, or the model
+has multiple penalties. It does not affect \code{bam()}.
+}
+
 \section{NCV neighbourhood preprocessing}{
 
 In mgcv 1.9-4, both \code{gam()} and \code{bam()} can corrupt explicit \code{nei}

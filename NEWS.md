@@ -241,6 +241,11 @@
 
 ## Bug fixes
 
+* In extended families, `gam()` now explains how to avoid an mgcv BFGS
+  dimension error when estimating family parameters with exactly one
+  penalty and its smoothing parameter fixed. Use REML or ML with the
+  default Newton optimizer and omit `nei`. NCV and QNCV require BFGS.
+
 * Guard against a silent change of jackknife covariance when NCV or QNCV
   deletion or prediction indices carry names. Use `unname()` on `nei$a`
   and `nei$d` or explicitly disable the jackknife.

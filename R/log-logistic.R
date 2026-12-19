@@ -47,6 +47,7 @@
 #' CDF follows mgcv's spelling. They do not draw uncertain model parameters.
 #' @return An `extended.family` object for [mgcv::gam()] or [mgcv::bam()].
 #' @seealso [log_logisticls()], [stats::Logistic]
+#' @template extended-bfgs
 #' @template ncv-neighbourhoods-extended
 #' @template ncv-jackknife
 #' @export
@@ -183,7 +184,7 @@ log_logistic <- function(theta = NULL, link = "log") {
 #' @export
 #' @importFrom mgcv fix.family.link
 fix.family.link.log_logistic.family <- function(fam) {
-  fam <- unserialize(serialize(fam, NULL))
+  fam <- .inlaws_clone_extended(fam)
   fam$.llog_isolated <- TRUE
   NextMethod()
 }

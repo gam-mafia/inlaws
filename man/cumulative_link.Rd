@@ -39,7 +39,10 @@ predictor, and the first finite threshold is fixed at -1. Keep the formula
 intercept. The latent scale is fixed at one. Responses must be integers
 from 1 to \code{R}; convert ordered factors explicitly with \code{as.integer()}.
 
-\code{gam()} supports REML, ML and NCV; \code{bam()} supports REML, ML and fREML,
+\code{gam()} supports REML, ML, NCV and QNCV. The BFGS restriction below
+applies only when estimating threshold increments. Binary responses
+and fixed thresholds are unaffected.
+\code{bam()} supports REML, ML and fREML,
 and (with a sufficiently recent mgcv) NCV with \code{discrete = TRUE}.
 Discrete fitting supports fREML and NCV. As for \code{ocat()}, bam estimates
 thresholds conditionally within its fitting iteration, rather than by
@@ -77,6 +80,20 @@ details are in \code{system.file("maths", "cumulative_link.md", package="inlaws"
 This implementation is intended for modest numbers of categories:
 threshold derivative storage grows quadratically in \code{R}.
 }
+\section{BFGS with fixed smoothness}{
+
+If the model has exactly one penalty and you fix its smoothing
+parameter (for example, \code{sp = 0.25}), use \code{gam()} with REML or ML, the
+default Newton optimizer and no \code{nei} to estimate family parameters.
+A dimension error in mgcv prevents BFGS from fitting this model.
+inlaws checks for this combination and stops with an explanation.
+
+\code{gam()} selects BFGS for NCV, QNCV and any non-\code{NULL} \code{nei}, even if
+you request Newton. The restriction does not apply when the smoothing
+parameter is estimated, all family parameters are fixed, or the model
+has multiple penalties. It does not affect \code{bam()}.
+}
+
 \section{NCV neighbourhood preprocessing}{
 
 In mgcv 1.9-4, both \code{gam()} and \code{bam()} can corrupt explicit \code{nei}
