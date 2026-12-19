@@ -220,7 +220,7 @@ zibeta_binomial <- function(link = list("logit", "log", "logit")) {
   family <- G$family
   family$trials <- trials
   family$gratia_diagnostics <- .zibb_diagnostic_factory(trials)
-  list(y = y, w = wt, family = family, offxset = G$offset)
+  list(y = y, w = wt, family = family)
 }
 
 .zibb_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

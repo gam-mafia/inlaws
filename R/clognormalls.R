@@ -103,7 +103,7 @@ clognormalls <- function(link = list("log", "log"), observe = NULL) {
     ncv = .inlaws_gamlss_ncv, initialize = initialize, init = .clnormalls_init,
     prepare.response = .clnormal_response,
     # General-family fitters count length(y) before initialize is evaluated.
-    preinitialize = function(G) list(y = .clnormal_response(G$y), offxset = G$offset),
+    preinitialize = function(G) list(y = .clnormal_response(G$y)),
     postproc = postproc, residuals = .clnormalls_residuals,
     null.deviance = .clnormalls_null_deviance,
     sandwich = function(y, X, coef, wt, family, offset = NULL)

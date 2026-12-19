@@ -216,7 +216,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
   if (length(opt) >= 2L && identical(opt[1L], "outer") && length(G$sp) &&
       opt[2L] %in% c("nlm", "optim"))
     stop("mgcv does not supply the required objective scale to nlm or optim for general families; use Newton, BFGS or EFS")
-  list(y = .bgev_response(G$y), offxset = G$offset)
+  list(y = .bgev_response(G$y))
 }
 
 .bgev_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

@@ -148,7 +148,7 @@ betabinomial <- function(link = list("logit", "log")) {
   family <- .inlaws_diagnostic_family(family, "betabinomial")
   # A scalar success-count response avoids mgcv's length(matrix) assumptions.
   # Keep totals in a per-fit family copy, never in shared mutable state.
-  list(y = y, w = wt, family = family, offxset = G$offset)
+  list(y = y, w = wt, family = family)
 }
 
 .bb_softplus <- function(x) pmax(x, 0) + log1p(exp(-abs(x)))

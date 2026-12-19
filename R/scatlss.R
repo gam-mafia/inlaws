@@ -129,7 +129,7 @@ scatlss <- function(min.df = 3) {
       if (method %in% c("NCV", "QNCV") || !is.null(nei))
         optimizer <- c("outer", "bfgs")
     }),
-    preinitialize = function(G) list(y = .scatlss_response(G$y), offxset = G$offset),
+    preinitialize = function(G) list(y = .scatlss_response(G$y)),
     postproc = expression({
       colnames(object$fitted.values) <- c("mu", "sigma", "nu")
       object$deviance <- sum(object$family$dev.resids(object$y, object$fitted.values, object$prior.weights))

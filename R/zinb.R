@@ -92,7 +92,6 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
     list(
       family = name, link = unlist(link), nlp = 3L, hurdle = hurdle,
       linfo = linfo, tri = mgcv::trind.generator(3), ll = .zinb_ll,
-      preinitialize = function(G) list(offxset = G$offset),
       initialize = expression({
         n <- rep.int(1, nobs)
         start <- family$init(y, x, E, weights, offset, start, family)

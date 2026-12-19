@@ -81,7 +81,6 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
     family = "egpdlss", link = unlist(link), nlp = 3L,
     linfo = list(loglink, .gpd_shape_link(link[[2L]]), loglink),
     tri = mgcv::trind.generator(3), ll = .egpd_ll, ncv = .inlaws_gamlss_ncv,
-    preinitialize = .egpd_preinitialize,
     initialize.coef = .gpd_start, no.deviance.residuals = TRUE,
     initialize = expression({
       n <- rep(1, nobs)
@@ -105,11 +104,6 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
     available.derivs = 2, discrete.ok = FALSE
   ), class = c("general.family", "extended.family", "family"))
   .inlaws_general_family(.inlaws_diagnostic_family(family, "egpdlss"))
-}
-
-.egpd_preinitialize <- function(G) {
-  # The general-family EFS dispatch uses this spelling in mgcv 1.9-3.
-  list(offxset = G$offset)
 }
 
 .egpd_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

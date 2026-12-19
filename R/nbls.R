@@ -112,10 +112,6 @@ nbls <- function(link = list("log", "log")) {
   family <- structure(list(family = "nbls", link = unlist(link), nlp = 2L,
     linfo = linfo, tri = mgcv::trind.generator(2), ll = .nbls_ll,
     ncv = .inlaws_gamlss_ncv,
-    # mgcv 1.9-3 passes G$offxset (a typo) to its general-family EFS fitter.
-    # Its supported preinitialize hook can supply this alias without changing
-    # mgcv or capturing training offsets in the likelihood closure.
-    preinitialize = function(G) list(offxset = G$offset),
     initialize = initialize, init = .nbls_initialize, postproc = postproc,
     null.deviance = .nbls_null_deviance, residuals = .nbls_residuals,
     sandwich = function(y, X, coef, wt, family, offset = NULL) {

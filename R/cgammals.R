@@ -96,7 +96,7 @@ cgammals <- function(link = list("log", "log"), observe = NULL) {
     ncv = .inlaws_gamlss_ncv, initialize = initialize, init = .cgammals_init,
     prepare.response = .cgammals_response,
     # General-family fitters count length(y) before initialize is evaluated.
-    preinitialize = function(G) list(y = .cgammals_response(G$y), offxset = G$offset),
+    preinitialize = function(G) list(y = .cgammals_response(G$y)),
     postproc = postproc, residuals = .cgammals_residuals,
     null.deviance = .cgammals_null_deviance,
     sandwich = function(y, X, coef, wt, family, offset = NULL)

@@ -226,7 +226,7 @@ hurdle_cumulative <- function(R = NULL,
                                        which = "intercept"))
   if (!is.null(family$drop.intercept))
     family$intercept <- family$intercept & !family$drop.intercept[1:2]
-  list(family = family, offxset = G$offset)
+  list(family = family)
 }
 
 .hurdle_cumulative_gaps <- function(eta, family) {

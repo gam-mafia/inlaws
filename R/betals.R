@@ -103,7 +103,7 @@ betals <- function(link = list("logit", "log")) {
       ncv = .inlaws_gamlss_ncv, initialize = initialize, init = .betals_init,
       prepare.response = .betals_response,
       preinitialize = function(G) {
-        list(y = .betals_response(G$y), offxset = G$offset)
+        list(y = .betals_response(G$y))
       },
       postproc = postproc, residuals = .betals_residuals,
       finish = .betals_finish,

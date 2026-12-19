@@ -83,7 +83,7 @@ cgen_gammalss <- function(link = list("log", "log", "log"), observe = NULL) {
   family$family <- "cgen_gammalss"
   family$prepare.response <- .cgen_gamma_response
   family$preinitialize <- function(G)
-    list(y = .cgen_gamma_response(G$y), offxset = G$offset)
+    list(y = .cgen_gamma_response(G$y))
   family$evaluate <- .cgen_gamma_eval
   family$ll <- .cgen_gamma_ll
   family$init <- .cgen_gamma_init

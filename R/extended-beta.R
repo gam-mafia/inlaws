@@ -195,8 +195,7 @@ extended_beta <- function() {
   if (length(jj) != 3L) stop("extended_beta requires three formulae")
   if (anyDuplicated(unlist(jj)))
     stop("extended_beta does not support shared predictor coefficients")
-  # The general-family EFS caller in mgcv 1.9-3 uses this spelling.
-  list(offxset = G$offset)
+  list()
 }
 
 .xb_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

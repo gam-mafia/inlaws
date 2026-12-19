@@ -144,8 +144,7 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
   method <- G$method
   if (length(method) && !method %in% c("GCV.Cp", "REML", "NCV", "QNCV"))
     stop("hyper_poissonls supports REML, NCV and QNCV")
-  # mgcv 1.9-3's general-family EFS dispatch misspells this field.
-  list(offxset = G$offset)
+  list()
 }
 
 .hp_eta <- function(X, beta, offset) {

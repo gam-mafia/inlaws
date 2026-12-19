@@ -93,8 +93,7 @@ zoibetals <- function(inflation = c("both", "zero", "one")) {
     .bi_validate(G$y, G$w, endpoints)
     if (length(attr(G$X, "lpi")) != q)
       stop("zoibetals requires ", q, " formulas: mu, phi, then active endpoint logits")
-    # mgcv 1.9-3/1.9-4's EFS caller uses the misspelled G$offxset.
-    list(offxset = G$offset)
+    list()
   }
   ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,
                  d1b = 0, d2b = 0, Hp = NULL, rank = 0, fh = NULL,

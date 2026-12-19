@@ -104,7 +104,7 @@ gen_gammalss <- function(link = list("log", "log", "log")) {
       start <- family$init(y, x, E, weights, offset, start)
     }),
     prepare.response = .gen_gamma_response,
-    preinitialize = function(G) list(y = .gen_gamma_response(G$y), offxset = G$offset),
+    preinitialize = function(G) list(y = .gen_gamma_response(G$y)),
     postproc = expression({
       colnames(object$fitted.values) <- c("mu", "sigma", "r")
       object$deviance <- sum(object$family$dev.resids(object$y, object$fitted.values, object$prior.weights))
