@@ -86,6 +86,34 @@ comparisons. Check `fit$method` and `fit$dinfo` to see which criterion
 and fitter ran. Ordinary BAM requests for NCV enable discretization.
 Discrete fitting is available for fREML and NCV, including NCV on mgcv 1.9-3.
 
+## Fixed smoothness in extended families
+
+When a model has exactly one penalty and you fix its smoothing parameter,
+`gam()` can still estimate family parameters with REML or ML. Use the
+default Newton optimizer and omit `nei`. For example, this estimates the
+Weibull shape while keeping the smoothing parameter at 0.25.
+
+```r
+gam(y ~ s(x), family = weibull(), data = dat, sp = 0.25, method = "REML")
+```
+
+In mgcv 1.9-5 and the development snapshot labelled 1.9-6, BFGS loses
+the dimensions of the smoothing parameter matrix in this configuration.
+inlaws stops with an explanation if you request `optimizer = c("outer", "bfgs")`.
+This also applies to NCV, QNCV and supplementary scores requested via
+`nei`, which select BFGS even if you request Newton.
+
+The restriction covers all nine extended families in the table when they
+estimate a family parameter. For `cumulative_link()` this requires at least
+three categories and estimated threshold increments. `ordbeta()` always
+estimates precision, including when neither endpoint is observed.
+
+Estimating the smoothing parameter or fixing all family parameters avoids
+this error but changes what is estimated. Models with multiple penalties
+are unaffected, even if they share one fixed smoothing parameter. The
+restriction does not apply to general families or to `bam()`. The separate
+restrictions on `gpoisson()` deletion scores still apply.
+
 ## REML optimizers in general families
 
 | Families | Default optimizer for free smoothing parameters | Weekly coverage of EFS in `gam()` |

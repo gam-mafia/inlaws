@@ -69,6 +69,9 @@
 #' NCV uses the working linear model. Use `scale = 1` in `bam()` so mgcv records
 #' the scale as fixed in the fitted model. Fixed nuisance parameters and separate
 #' predictors for precision or cutpoints are unavailable.
+#' The BFGS restriction below applies even without observations at zero
+#' or one because `ordbeta()` always estimates precision.
+#' @template extended-bfgs
 #' @template ncv-jackknife
 #' @references
 #' Kubinec, R. (2023). Ordered Beta Regression: A Parsimonious, Well-Fitting
@@ -326,7 +329,7 @@ ordbeta <- function(link = "logit", start = NULL) {
 #' @export
 #' @importFrom mgcv fix.family.link
 fix.family.link.ordbeta.family <- function(fam) {
-  fam <- unserialize(serialize(fam, NULL))
+  fam <- .inlaws_clone_extended(fam)
   NextMethod()
 }
 

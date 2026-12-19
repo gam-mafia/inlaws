@@ -284,6 +284,7 @@
 #' reassessed on later mgcv versions. Discrete `bam()` NCV uses
 #' a separate fitting route and remains available.
 #'
+#' @template extended-bfgs
 #' @template ncv-neighbourhoods-extended
 #' @template ncv-jackknife
 #' @export

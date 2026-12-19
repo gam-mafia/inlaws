@@ -47,6 +47,7 @@
 #' Likelihood and analytic derivatives use a half-integer Bessel recurrence.
 #' Computation grows with the largest observed count; very large counts may
 #' be expensive. Mathematical details are in `inst/maths/pig.md` in the source.
+#' @template extended-bfgs
 #' @template ncv-neighbourhoods-extended
 #' @template ncv-jackknife
 #' @export
@@ -196,7 +197,7 @@ pig <- function(theta = NULL, link = "log") {
 #' @export
 #' @importFrom mgcv fix.family.link
 fix.family.link.pig.family <- function(fam) {
-  fam <- unserialize(serialize(fam, NULL))
+  fam <- .inlaws_clone_extended(fam)
   fam$.pig_isolated <- TRUE
   NextMethod()
 }

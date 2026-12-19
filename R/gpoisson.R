@@ -68,9 +68,6 @@
 #' These restrictions also apply to supplementary scores requested via
 #' `nei`, even with `jackknife = FALSE`. Use REML or ML without `nei` if
 #' the required deletion scheme is unavailable.
-#' In the 1.9-6 development build, estimating dispersion with a fixed
-#' smoothing parameter can also cause a dimension error in mgcv's BFGS
-#' optimizer, even for leave-one-out. This is separate from the sign error.
 #'
 #' With `theta = 1` the model is exactly Poisson and the curvature is
 #' nonnegative, so both single and multiple deletions are allowed.
@@ -78,6 +75,7 @@
 #' at every dispersion. Discrete `bam()` NCV uses a separate working-model
 #' criterion and remains available.
 #'
+#' @template extended-bfgs
 #' @template ncv-neighbourhoods-extended
 #' @template ncv-jackknife
 #' @export

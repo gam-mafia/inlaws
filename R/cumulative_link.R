@@ -22,7 +22,10 @@
 #' intercept. The latent scale is fixed at one. Responses must be integers
 #' from 1 to `R`; convert ordered factors explicitly with `as.integer()`.
 #'
-#' `gam()` supports REML, ML and NCV; `bam()` supports REML, ML and fREML,
+#' `gam()` supports REML, ML, NCV and QNCV. The BFGS restriction below
+#' applies only when estimating threshold increments. Binary responses
+#' and fixed thresholds are unaffected.
+#' `bam()` supports REML, ML and fREML,
 #' and (with a sufficiently recent mgcv) NCV with `discrete = TRUE`.
 #' Discrete fitting supports fREML and NCV. As for `ocat()`, bam estimates
 #' thresholds conditionally within its fitting iteration, rather than by
@@ -63,6 +66,7 @@
 #' threshold derivative storage grows quadratically in `R`.
 #' @return An `extended.family` object for [mgcv::gam()] and [mgcv::bam()].
 #' @seealso [mgcv::ocat()], [MASS::polr()]
+#' @template extended-bfgs
 #' @template ncv-neighbourhoods-extended
 #' @template ncv-jackknife
 #' @export
@@ -235,7 +239,7 @@ cumulative_link <- function(R = NULL,
 #' @export
 #' @importFrom mgcv fix.family.link
 fix.family.link.cumulative_link.family <- function(fam) {
-  fam <- unserialize(serialize(fam, NULL))
+  fam <- .inlaws_clone_extended(fam)
   NextMethod()
 }
 

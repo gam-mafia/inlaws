@@ -10,10 +10,40 @@
   list(family = family)
 }
 
+# gam.outer() fixes links after resolving the optimizer and any fixed sp,
+# including for gam(G = ...). The same methods also run during bam() setup
+# and can be called directly. Only inspect the caller of fix.family.link()
+# when it is gam.outer().
+.inlaws_clone_extended <- function(fam) {
+  fam <- unserialize(serialize(fam, NULL))
+  caller <- sys.parent(2L)
+  if (fam$n.theta == 0L || !identical(sys.function(caller), mgcv::gam.outer))
+    return(fam)
+
+  outer <- sys.frame(caller)
+  optimizer <- outer$optimizer
+  G <- outer$G
+  # With one penalty and no free sp, bfgs() drops the dimensions of
+  # its 1 x 0 smoothing parameter map. Recheck with the weekly nb() fit
+  # before lifting this guard. The 1.9-6 development build is affected.
+  if (optimizer[1L] == "outer" && optimizer[2L] == "bfgs" &&
+      length(G$S) == 1L && length(G$sp) == 0L) {
+    # Keep the more specific initialization errors (including gpoisson()
+    # deletion checks) ahead of this one, before the first BFGS step.
+    fam$initialize <- as.expression(c(fam$initialize, expression(
+      stop(family$family, " cannot use BFGS with a single fixed smoothing parameter ",
+           "while estimating family parameters because of a bug in mgcv. ",
+           "Use REML or ML with the default Newton optimizer and omit nei. ",
+           "NCV, QNCV and supplementary scores via nei require BFGS.",
+           call. = FALSE))))
+  }
+  fam
+}
+
 #' @export
 #' @importFrom mgcv fix.family.link
 fix.family.link.inlaws_extended <- function(fam) {
-  fam <- unserialize(serialize(fam, NULL))
+  fam <- .inlaws_clone_extended(fam)
   fam$.inlaws_isolated <- TRUE
   NextMethod()
 }
