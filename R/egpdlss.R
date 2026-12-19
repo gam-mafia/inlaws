@@ -79,7 +79,7 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
   family <- structure(list(
     family = "egpdlss", link = unlist(link), nlp = 3L,
     linfo = list(loglink, .gpd_shape_link(link[[2L]]), loglink),
-    tri = mgcv::trind.generator(3), ll = .egpd_ll, ncv = .inlaws_ncv3,
+    tri = mgcv::trind.generator(3), ll = .egpd_ll, ncv = .inlaws_gamlss_ncv,
     preinitialize = .egpd_preinitialize,
     initialize.coef = .gpd_start, no.deviance.residuals = TRUE,
     initialize = expression({

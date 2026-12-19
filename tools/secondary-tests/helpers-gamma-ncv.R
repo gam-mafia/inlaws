@@ -165,6 +165,14 @@ check_gamma_ncv <- function(dat, family) {
   # jackknife uncertainty. Check them against the same direct solves.
   likelihood$gamma <- 1
   family$qapprox <- FALSE
+  # The full-data derivatives are already in likelihood. Exact NCV only
+  # evaluates the held-out rows and QNCV needs no new likelihood calls.
+  original <- family$ll
+  calls <- integer()
+  family$ll <- function(y, ...) {
+    calls <<- c(calls, NROW(y))
+    original(y, ...)
+  }
   jackknife <- family$ncv(
     design, setup$y, setup$w, neighbours, start, family, likelihood,
     R = chol(hessian), offset = setup$offset, deriv = -1
@@ -175,4 +183,12 @@ check_gamma_ncv <- function(dat, family) {
   changes <- attr(jackknife$NCV, "deta.cv")
   expect_identical(dim(changes), dim(reference$changes))
   expect_numeric_equal(changes, reference$changes, tolerance = 1e-8)
+  expect_identical(calls, length(neighbours$d))
+  family$qapprox <- TRUE
+  quadratic <- family$ncv(
+    design, setup$y, setup$w, neighbours, start, family, likelihood,
+    R = chol(hessian), offset = setup$offset, deriv = -1
+  )
+  expect_identical(calls, length(neighbours$d))
+  expect_numeric_equal(attr(quadratic$NCV, "deta.cv"), changes, tolerance = 1e-8)
 }

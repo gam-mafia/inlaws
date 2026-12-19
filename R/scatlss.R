@@ -113,7 +113,7 @@ scatlss <- function(min.df = 3) {
   family <- structure(list(family = "scatlss", min.df = min.df,
     link = c("identity", "log", "logshift"), nlp = 3L,
     linfo = list(stats::make.link("identity"), scale_link, df_link),
-    tri = mgcv::trind.generator(3), ll = .scatlss_ll, ncv = .scatlss_ncv,
+    tri = mgcv::trind.generator(3), ll = .scatlss_ll, ncv = .inlaws_gamlss_ncv,
     init = .scatlss_init, evaluate = .scatlss_eval,
     initialize = expression({
       y <- family$prepare.response(y)
@@ -278,7 +278,3 @@ scatlss <- function(min.df = 3) {
 }
 
 .scatlss_eta <- function(X, beta, offset) .inlaws_gamlss3_eta(X, beta, offset, "scatlss")
-
-# Three-predictor NCV/QNCV: compiled deletion updates, local score assembly
-# for correct offsets, prediction subsets/reordering and gamma adjustment.
-.scatlss_ncv <- function(...) .inlaws_ncv3(...)

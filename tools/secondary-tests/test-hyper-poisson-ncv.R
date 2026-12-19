@@ -129,10 +129,17 @@ check_jackknife <- function(setup, X, penalty, rho, baseline, ref, design) {
     setup$y, X, beta, setup$w, family, setup$offset, deriv = 1, ncv = TRUE
   )
   ll$gamma <- 1
+  # Reject redundant full-sample evaluations in the two-predictor case.
+  original <- family$ll
+  family$ll <- function(y, ...) {
+    stopifnot(NROW(y) == length(nei$d))
+    original(y, ...)
+  }
   jackknife <- family$ncv(
     X, setup$y, setup$w, nei, beta, family, ll,
     R = chol(baseline$St - baseline$lbb), offset = setup$offset, deriv = -1
   )
+  family$ll <- original
   expect_numeric_equal(
     attr(jackknife$NCV, "eta.cv"), ref$eta, tolerance = 1e-8,
     info = paste(design, "jackknife predictors")

@@ -132,7 +132,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
   family <- structure(list(family = "bgevlss", link = c("identity", "log", "log"),
     nlp = 3L, linfo = list(stats::make.link("identity"), log_link, log_link),
     tri = mgcv::trind.generator(3), spec = spec,
-    ll = .bgev_ll, ncv = .inlaws_ncv3,
+    ll = .bgev_ll, ncv = .inlaws_gamlss_ncv,
     no.deviance.residuals = TRUE,
     prepare.response = .bgev_response, init = .bgev_init,
     presetup = expression({

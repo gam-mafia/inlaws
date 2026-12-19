@@ -71,7 +71,7 @@ weibulls <- function(link = list("log", "log")) {
   log_link <- .weibull_log_link()
   family <- structure(list(family = "weibulls", link = c("log", "log"),
     nlp = 2L, linfo = list(log_link, log_link), tri = mgcv::trind.generator(2),
-    ll = .weibulls_ll, ncv = .inlaws_two_predictor_ncv,
+    ll = .weibulls_ll, ncv = .inlaws_gamlss_ncv,
     loglik = .weibull_eval,
     presetup = expression({
       # scasm has no method, optimizer or nei formals.

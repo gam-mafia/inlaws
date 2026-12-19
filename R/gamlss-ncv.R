@@ -12,6 +12,9 @@
     if (length(offset) < j || is.null(offset[[j]])) return(numeric(n))
     rep_len(offset[[j]], n)
   })
+  # mgcv supplies the weighted row likelihood and packed predictor
+  # derivatives at the full fit in llf. Reuse these for both criteria.
+  # Only exact NCV needs a second likelihood evaluation on held-out rows.
   # Use mgcv's compiled deletion updates. Compute the score and gradient
   # locally so the full and held-out predictors use the same offsets and rows.
   native_family <- family
@@ -23,7 +26,7 @@
   # native conjugate-gradient solver for predictions and smoothing derivatives.
   if (!is.null(R)) {
     H <- crossprod(R)
-    Hi <- chol2inv(R)
+    if (deriv >= 0) Hi <- chol2inv(R)
   }
   updates <- if (deriv < 0) {
     .inlaws_gamlss_jackknife(X, nei, beta, llf, H, off)

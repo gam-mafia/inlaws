@@ -84,7 +84,7 @@ cgen_gammalss <- function(link = list("log", "log", "log"), observe = NULL) {
   family$evaluate <- .cgen_gamma_eval
   family$ll <- .cgen_gamma_ll
   family$init <- .cgen_gamma_init
-  family$ncv <- .cgen_gamma_ncv
+  # The inherited NCV helper subsets the censor bounds with the response.
   family$dev.resids <- .cgen_gamma_deviance
   family$residuals <- .cgen_gamma_residuals
   family$null.deviance <- .cgen_gamma_null_deviance
@@ -116,20 +116,6 @@ cgen_gammalss <- function(link = list("log", "log", "log"), observe = NULL) {
   pseudo[interval] <- r$lo[interval]+(r$hi[interval]-r$lo[interval])/2
   pseudo[pseudo == 0] <- 1
   .gen_gamma_init(pseudo, x, E, wt, offset, start)
-}
-
-.cgen_gamma_ncv <- function(X, y, wt, nei, beta, family, llf, H = NULL,
-  Hi = NULL, R = NULL, offset = NULL, dH = NULL, db = NULL, deriv = FALSE, nt = 1) {
-  # mgcv subsets y without preserving attributes. Encode row indices and
-  # restore both values and bounds in every held-out likelihood evaluation.
-  response <- .cgen_gamma_response(y); bounds <- attr(response, "censor")
-  likelihood <- family$ll
-  family$ll <- function(y, X, coef, wt, family, ..., eta = NULL) {
-    yy <- response[y]; attr(yy, "censor") <- bounds[y]
-    likelihood(yy, X, coef, wt, family, ..., eta = eta)
-  }
-  .gen_gamma_ncv(X, seq_along(response), wt, nei, beta, family, llf,
-    H, Hi, R, offset, dH, db, deriv, nt)
 }
 
 .cgen_gamma_deviance <- function(y, mu, wt) {
