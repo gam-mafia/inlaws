@@ -74,6 +74,7 @@
 #' Simulate counts by drawing gamma variates with shapes `phi * p`, normalizing
 #' them to probabilities, then calling `rmultinom()` with the desired total.
 #' The example illustrates this at moderate concentration.
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -257,6 +258,7 @@ dirmult <- function(K=1) {
     r
   }
   postproc <- expression({
+    attr(object, "gratia.default_residual_type") <- "quantile"
     object$deviance <- -2*object$l
     object$null.deviance <- object$family$null.deviance(
       object$y, object$prior.weights, object$family$training.offset)

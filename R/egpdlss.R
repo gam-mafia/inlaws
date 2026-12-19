@@ -52,6 +52,7 @@
 #' threshold selection. *Water Resources Research*, 52, 2753–2769.
 #' \doi{10.1002/2015WR018552}
 #' @return An mgcv `general.family` object.
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -87,6 +88,7 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
       start <- family$initialize.coef(y, x, weights, offset, start, family)
     }),
     postproc = expression({
+      attr(object, "gratia.default_residual_type") <- "quantile"
       object$deviance <- object$null.deviance <- NA_real_
       colnames(object$fitted.values) <- c("scale", "shape", "kappa")
       if (isTRUE(object$scale.known)) {

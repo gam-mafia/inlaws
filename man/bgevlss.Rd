@@ -93,6 +93,11 @@ reported as \code{Inf} otherwise. Response and Pearson residuals require
 their corresponding moments. Deviance and null deviance are undefined.
 Use PIT or quantile residuals when moments are unavailable.
 }
+\section{Model checking}{
+
+\code{gratia::appraise(fit)} uses quantile residuals by default. See \link{family_diagnostics} for the available checks.
+}
+
 \section{Likelihood scale}{
 
 The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}

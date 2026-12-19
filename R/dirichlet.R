@@ -59,6 +59,7 @@
 #' reference. The fitting criteria and uncertainty calculations differ:
 #' this family uses penalized likelihood with smoothing parameter selection.
 #' Use explicit namespaces when both packages are attached.
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -176,6 +177,7 @@ dirichlet <- function(K = 1) {
                  ncv = .inlaws_gamlss_ncv, no.deviance.residuals = TRUE,
                  preinitialize = preinitialize,
                  postproc = expression({
+                   attr(object, "gratia.default_residual_type") <- "quantile"
                    object$deviance <- object$null.deviance <- NA_real_
                  }),
                  predict = predict, residuals = residuals, rd = rd,

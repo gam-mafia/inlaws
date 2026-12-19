@@ -57,6 +57,11 @@ Response residuals require \eqn{\xi<1} and Pearson residuals require
 a warning. Use PIT or quantile diagnostics when moments are unavailable.
 Deviance and deviance residuals are unavailable.
 }
+\section{Model checking}{
+
+\code{gratia::appraise(fit)} uses quantile residuals by default. See \link{family_diagnostics} for the available checks.
+}
+
 \section{Likelihood scale}{
 
 The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}

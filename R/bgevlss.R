@@ -86,6 +86,7 @@
 #'   *Environmetrics*, 33(6), e2742.
 #'   [DOI 10.1002/env.2742](https://doi.org/10.1002/env.2742)
 #' @seealso [family_diagnostics], [gpdlss()], [mgcv::gam()]
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -161,6 +162,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
     }),
     postproc = expression({
       colnames(object$fitted.values) <- c("location", "spread", "shape")
+      attr(object, "gratia.default_residual_type") <- "quantile"
       object$deviance <- object$null.deviance <- NA_real_
       if (!is.null(G$Ain)) {
         # scasm can retain the trial-step AIC when returning the preceding fit.

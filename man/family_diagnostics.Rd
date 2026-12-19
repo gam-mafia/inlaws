@@ -49,6 +49,11 @@ fitted observation (\code{shape > 1}). Use
 variance is infinite. Probability and simulation checks also work
 in that case.
 
+For \code{\link[=bgevlss]{bgevlss()}}, \code{\link[=egpdlss]{egpdlss()}}, \code{\link[=dirichlet]{dirichlet()}}, \code{\link[=dirmult]{dirmult()}}, \code{\link[=logistic_normal]{logistic_normal()}}
+and \code{\link[=zoibetals]{zoibetals()}}, \code{gratia::appraise(fit)} uses quantile residuals by default.
+A deviance contribution for a whole row cannot provide a separate
+residual for each component.
+
 Dirichlet and Dirichlet-multinomial diagnostics provide a matrix of marginal
 response moments and CDFs, and simulate response columns jointly. They do
 not supply a joint inverse CDF. Componentwise Pearson residuals use marginal

@@ -86,6 +86,7 @@
 #' quantile diagnostics. It computes the moments and higher-dimensional CDFs
 #' by deterministic numerical integration. Two-part marginal CDFs use the
 #' normal distribution on the logit scale. See [family_diagnostics].
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -230,6 +231,7 @@ logistic_normal <- function(D = 2, refcat = 1, lkj = 1) {
   }
 
   postproc <- expression({
+    attr(object, "gratia.default_residual_type") <- "quantile"
     object$deviance <- object$null.deviance <- NA_real_
     object$family$data <- local({
       data <- object$family$data

@@ -84,6 +84,11 @@ floating-point arithmetic. Mathematical notes and a reproducible comparison
 with \code{\link[=ordbeta]{ordbeta()}} are in \code{inst/maths/zoibetals.md} and
 \code{inst/examples/zoibetals.R} in the source package.
 }
+\section{Model checking}{
+
+\code{gratia::appraise(fit)} uses quantile residuals by default. See \link{family_diagnostics} for the available checks.
+}
+
 \section{Likelihood scale}{
 
 The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}

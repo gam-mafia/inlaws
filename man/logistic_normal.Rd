@@ -105,6 +105,11 @@ quantile diagnostics. It computes the moments and higher-dimensional CDFs
 by deterministic numerical integration. Two-part marginal CDFs use the
 normal distribution on the logit scale. See \link{family_diagnostics}.
 }
+\section{Model checking}{
+
+\code{gratia::appraise(fit)} uses quantile residuals by default. See \link{family_diagnostics} for the available checks.
+}
+
 \section{Likelihood scale}{
 
 The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}

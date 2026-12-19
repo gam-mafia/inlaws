@@ -193,6 +193,10 @@
 
 ## User visible changes
 
+* `gratia::appraise()` now defaults to quantile residuals for `bgevlss()`,
+  `egpdlss()`, `dirichlet()`, `dirmult()`, `logistic_normal()` and `zoibetals()`.
+  Native `residuals()` defaults are unchanged.
+
 * With a list of formulas, inlaws now rejects a non-`NULL` `offset` argument
   to `gam()` or `scasm()`, even for a list of one formula. Put `offset()` in
   the formula for the intended predictor. Previously, the argument could
