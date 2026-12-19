@@ -133,6 +133,9 @@ pigls <- function(link = list("log", "log")) {
     l0 <- wt * .pig_logpmf(y, mu, t)
     return(list(l = sum(l0), l0 = l0))
   }
+  # mgcv requests the Hessian for deriv = 1, then third derivatives
+  # for 2/3 and fourth for 4. The recurrence takes mu and log(theta)
+  # and returns Taylor coefficients on both log-predictor scales.
   order <- if (deriv == 1) 2L else if (deriv < 4) 3L else 4L
   ell <- tryCatch(.pig_lljet(y, mu, t, predictor = TRUE, order = order), error = function(e) {
     if (identical(conditionMessage(e), "PIG likelihood derivatives exceed numerical range"))
@@ -141,6 +144,9 @@ pigls <- function(link = list("log", "log")) {
   })
   if (is.null(ell)) return(bad())
   ell <- ell * wt
+  # Degree k follows 1 + 2 + ... + k columns. Within it the powers run
+  # (k, 0), (k-1, 1), ..., (0, k). Undo the two factorial divisors to
+  # recover the partials in mgcv's triangular order (inst/maths/pigls.md).
   packed <- lapply(seq_len(order), function(k) {
     cols <- k * (k + 1) / 2 + seq_len(k + 1L)
     sweep(ell[, cols, drop = FALSE], 2, factorial(k:0) * factorial(0:k), `*`)
@@ -148,6 +154,8 @@ pigls <- function(link = list("log", "log")) {
   l3 <- if (order >= 3) packed[[3]] else 0
   l4 <- if (order >= 4) packed[[4]] else 0
   ret <- list()
+  # Held-out eta already includes offsets. NCV only needs derivatives
+  # by observation there, and the subsetted design may have lost lpi.
   if (!supplied && !is.null(jj)) ret <- .inlaws_gamlss_gh(
     X, jj, packed[[1]], packed[[2]], family$tri$i2,
     l3 = l3, i3 = family$tri$i3, l4 = l4, i4 = family$tri$i4,

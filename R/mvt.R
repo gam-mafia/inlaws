@@ -161,6 +161,9 @@ mvt <- function(D = 2, min.df = 3) {
       !is.finite(min.df) || min.df < 0)
     stop("min.df must be a finite nonnegative scalar", call. = FALSE)
 
+  # D row-specific locations, D log scales and one log(nu - min.df)
+  # precede the intercepts defining a single correlation factor for all
+  # rows. Its free lower triangle is read in row order.
   locations <- seq_len(D)
   df <- 2L * D + 1L
   correlations <- df + seq_len(choose(D, 2L))
@@ -219,6 +222,9 @@ mvt <- function(D = 2, min.df = 3) {
     colnames(fit) <- family$data$component.names
     if (!se) return(list(fit = fit))
 
+    # These are standard errors of the estimated centres. The gradient
+    # is zero outside location block j, so only its coefficient covariance
+    # enters. The Student-t scale matrix describes response variation.
     se.fit <- fit
     jj <- attr(X, "lpi")
     for (j in locations) {
