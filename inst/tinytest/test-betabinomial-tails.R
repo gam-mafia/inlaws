@@ -72,6 +72,39 @@ expect_numeric_equal(dm$cdf(cbind(0, 0), TRUE)[1, 2], expected, 1e-12)
 expect_numeric_equal(log(dm$variance), rep(expected, 2), 1e-12)
 expect_numeric_equal(log(dir$variance), rep(expected - log(6), 2), 1e-12)
 
+# With shapes (1, b) the zero mass telescopes to b / (b + m).
+# Compare both the fitting kernel and the diagnostic factory. Along
+# logit(mu) = -log(b), log(phi) = log(1+b), the derivative with respect
+# to log(b) is m/(m+b).
+kernel <- getFromNamespace(".bb_derivatives", "inlaws")
+m <- c(1e15, 2^53)
+b <- c(1999, 999999)
+eta <- cbind(-log(b), log1p(b))
+ll <- kernel(c(0, 0), m, eta)
+expected <- log(b / (b + m))
+expect_numeric_equal(ll$l0, expected, 1e-9)
+expect_numeric_equal(-ll$l1[, 1] + b / (1 + b) * ll$l1[, 2], m / (m + b), 1e-6)
+expect_numeric_equal(bb(m, 1 / (1 + b), 1 + b)$cdf(0, TRUE), expected, 1e-9)
+uniform <- kernel(m / 2, m, cbind(c(0, 0), log(2)))
+expect_numeric_equal(uniform$l0, -log(m + 1), 1e-9)
+
+# The uncentred shape scores must also propagate to every mixed partial.
+m <- rep(c(1025, 1e4, 1e9), each = 5)
+y <- round(m * rep(c(0, 0.01, 0.5, 0.75, 1), 3))
+eta <- cbind(rep(c(-3, -0.25, 0, 0.5, 2), 3), log(rep(c(3, 10, 2, 1.1, 8), 3)))
+ll <- kernel(y, m, eta)
+for (i in 1:2) {
+  h <- matrix(0, length(y), 2)
+  h[, i] <- 1e-4
+  upper <- kernel(y, m, eta + h)
+  lower <- kernel(y, m, eta - h)
+  for (j in 1:4) {
+    approx <- (upper[[j]] - lower[[j]]) / 2e-4
+    exact <- ll[[j + 1L]][, i + seq_len(j) - 1L]
+    expect_true(max(abs(approx - exact) / (1 + abs(exact))) < 1e-5)
+  }
+}
+
 # A few endpoint terms suffice even when the total exceeds integer range.
 m <- 4e9
 d <- bb(m, 0.5, 2)

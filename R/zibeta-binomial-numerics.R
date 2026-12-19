@@ -121,19 +121,9 @@
   ans
 }
 
-# Near the ends of very large supports, subtracting two log rising
-# factorials of order m log(m) loses precision. For modest shapes the
-# log-beta form only subtracts terms on the scale of the shorter tail.
+# Use the same log mass as fitting, including the extreme-logit correction.
 .bb_tail_log_mass <- function(k, m, eta) {
-  ans <- .zibb_beta_derivatives(k, m, eta, 0L)$l0
-  use <- which(m > 1024 & eta[, 2L] < log(1024) & abs(eta[, 1L]) <= 18)
-  if (length(use)) {
-    a <- exp(eta[use, 2L] - .bb_softplus(-eta[use, 1L]))
-    b <- exp(eta[use, 2L] - .bb_softplus(eta[use, 1L]))
-    ans[use] <- lchoose(m[use], k[use]) +
-      lbeta(k[use] + a, (m[use] - k[use]) + b) - lbeta(a, b)
-  }
-  ans
+  .zibb_beta_derivatives(k, m, eta, 0L)$l0
 }
 
 # Enumerate blocks so allocating the support is never required. Re-anchor
