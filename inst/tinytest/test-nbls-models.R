@@ -214,3 +214,29 @@ for (link in c("log", "identity", "sqrt")) {
   bad <- fam$ll(d$y, X, provided, rep(1, n), fam, eta = eta, deriv = 1)
   expect_identical(bad$l, -Inf, info = paste("link", link))
 }
+
+# An extrapolated mean must stay on the positive branch used during fitting.
+set.seed(419)
+ex <- data.frame(x = runif(200))
+ex$y <- rnbinom(nrow(ex), mu = 2 + 5 * ex$x, size = 3)
+nd <- data.frame(x = c(0.5, -10))
+for (lnk in c("identity", "sqrt")) {
+  f <- nbls(list(lnk, "log"))
+  model <- gam(list(y ~ x, ~ 1), family = f, method = "REML", data = ex)
+  lp <- predict(model, nd, type = "link", se.fit = TRUE)
+  pr <- predict(model, nd, type = "response", se.fit = TRUE)
+  expect_true(lp$fit[1, 1] > 0 && lp$fit[2, 1] < 0)
+  expect_true(is.na(pr$fit[2, 1]) && is.na(pr$se.fit[2, 1]))
+  expect_true(all(is.finite(pr$fit[, 2])) && all(is.finite(pr$se.fit[, 2])))
+  expect_equal(predict(model, nd, type = "response"), pr$fit)
+  power <- if (lnk == "sqrt") 2 else 1
+  expect_numeric_equal(pr$fit[1, 1], lp$fit[1, 1]^power, 1e-10)
+  expect_numeric_equal(pr$se.fit[1, 1],
+    lp$se.fit[1, 1] * power * lp$fit[1, 1]^(power - 1), 1e-10)
+  expect_true(is.na(f$linfo[[1]]$linkinv(0)) && is.na(f$linfo[[1]]$mu.eta(0)))
+  expanded <- rbind(ex, data.frame(y = 0, x = -10))
+  expanded$w <- c(rep(1, nrow(ex)), 0)
+  refit <- gam(list(y ~ x, ~ 1), family = f, method = "REML",
+               data = expanded, weights = w)
+  expect_numeric_equal(deviance(refit), deviance(model), 1e-7)
+}

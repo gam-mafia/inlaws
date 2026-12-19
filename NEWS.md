@@ -227,6 +227,10 @@
 
 ## Bug fixes
 
+* With identity and square-root links, `nbls()` now returns `NA` for the
+  predicted mean and its standard error outside the positive predictor
+  domain. Size and link predictions remain available.
+
 * Retain the deviance contribution of a tied category midpoint in
   `cumulative_link()` residuals. Reject negative, nonfinite or all-zero
   case weights in both `gam()` and `bam()`.
