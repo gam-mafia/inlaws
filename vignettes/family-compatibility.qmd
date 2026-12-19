@@ -196,6 +196,54 @@ mgcv 1.9-5. All fits used at least one free smoothing parameter.
 The weekly tests in `tools/secondary-tests/test-egpdlss-selection.R`
 record the optimizer calls and criterion, including the QNCV flag.
 
+## Distribution callbacks
+
+Use the fitted family so that estimated nuisance parameters and component
+names are available. For example, `fit$family$rd(fit$fitted.values)`
+draws once per retained observation when a raw generator exists. These
+callbacks condition on the supplied parameters. Case weights multiply
+likelihood contributions and do not supply group sizes. The external
+`scale` argument does not change the distribution.
+
+For scalar responses `rd` draws a vector, `cdf(q, mu, ...)` returns
+probabilities and `qf(p, mu, ...)` returns quantiles in response units.
+Use the column order in the fitted values for matrix inputs. **Both**
+means that CDF and quantile accept `lower.tail` and the quantile also
+accepts `log.p`. **Lower** means lower-tail probabilities only, with
+ordinary probabilities for the quantile. The last column names the CDF
+argument for log output. Use named arguments as the order varies.
+
+| Constructors | Raw input `mu` or required data | Response | Tails | Log CDF |
+|:--|:--|:--|:--|:--|
+| `cgamma()`, `clognormal()`, `log_logistic()`, `weibull()` | Positive mean | Latent positive value | Both | `logp` |
+| `cgammals()`, `clognormalls()`, `log_logisticls()`, `weibulls()` | Mean and dispersion, scale or shape | Latent positive value | Both | `logp` |
+| `gen_gammalss()`, `cgen_gammalss()` | Mean, scale, transformed shape | Latent positive value | Both | `logp` |
+| `hurdle_gamma()`, `hurdle_lognormal()` | Positive mean, dispersion or scale, zero probability | Zero or positive value | Both | `logp` |
+| `scatlss()` | Location, scale, degrees of freedom | Real value | Both | `logp` |
+| `von_mises()` | Direction in radians and concentration | Angle in radians | Both | `logp` |
+| `bgevlss()`, `egpdlss()` | Three natural parameters | Block maximum or excess | Both | `log_p` |
+| `gpdlss()` | Scale and shape | Excess | Lower | `logp` |
+| `betals()`, `extended_beta()` | Mean and precision parameters, plus extension if present | Proportion | Both | `logp` |
+| `ordbeta()` | Interior mean | Proportion | Lower | `logp` |
+| `zoibetals()` | All link predictors | Proportion | Lower | `logp` |
+| `cmp()`, `gpoisson()`, `pig()` | Mean | Count | Lower | `logp` |
+| `cmpls()`, `nbls()`, `pigls()` | Mean and dispersion or size | Count | Lower | `logp` |
+| `zinb()`, `zanb()` | Component mean, mixture probability, size | Count | Lower | `logp` |
+| `beta_nb()`, `hyper_poissonls()`, `zipoisson()` | Fitted component parameters | Count | Both | `logp` |
+| `cumulative_link()`, `adjacent_category()`, `continuation_ratio()`, `stopping_ratio()` | Latent predictors | Category starting at 1 | Both | `log.p` or `logp` |
+| `hurdle_cumulative()` | Category probabilities | Grade starting at 0 | Both | `log.p` or `logp` |
+| `dirichlet()`, `logistic_normal()`, `mvt()` | All link predictors | Joint response matrix | Marginal via factory | — |
+| `betabinomial()`, `zibeta_binomial()` | Factory with trial totals | Success counts | Both via factory | — |
+| `dirmult()`, `multinomial()` | Factory with row totals | Joint count matrix | Marginal via factory | — |
+
+For the last three rows use the fitted diagnostic factory described in
+`?family_diagnostics` for marginal probabilities. Its probability
+callbacks use `log_p` and `lower_tail`. For grouped data use
+`grouped_response_draws()` to supply totals in prediction order. For
+censored data the raw callbacks describe the underlying measurement.
+Use `censoring_process()` to reproduce fixed detection limits for QQ
+and worm references.
+
 ## Qualifications
 
 - **Hyper-Poisson predictors:** `hyper_poissonls()` models the exact mean and

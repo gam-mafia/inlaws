@@ -32,8 +32,8 @@
 #'   See the family compatibility vignette for details.
 #'
 #'   The family supplies `rd(mu, wt = NULL, scale = NULL)`,
-#'   `qf(p, mu, wt = NULL, scale = NULL)` and
-#'   `cdf(q, mu, wt = NULL, scale = NULL, log_p = FALSE)`.
+#'   `qf(p, mu, wt = NULL, scale = NULL, log.p = FALSE, lower.tail = TRUE)` and
+#'   `cdf(q, mu, wt = NULL, scale = NULL, log_p = FALSE, lower.tail = TRUE)`.
 #'   Supply `mu` as a numeric three-column matrix of natural parameters.
 #'   `p` and `q` can be scalars or have one value per row. Simulation returns
 #'   one draw per row. The compatibility arguments `wt` and `scale` do not
