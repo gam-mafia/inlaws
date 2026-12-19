@@ -274,9 +274,5 @@ filtered <- gam(
 )
 check_neighbourhood_fit(filtered, "NCV", "filtered subset")
 
-# The neighbourhood guard must preserve the beta family's QNCV error.
-expect_error(
-  gam(beta_model, data = dat, family = betals(), method = "QNCV"),
-  "supports NCV but not QNCV",
-  fixed = TRUE
-)
+# Preprocessing uses the same prediction indices for the quadratic score.
+check_beta_omissions(dat, "QNCV")

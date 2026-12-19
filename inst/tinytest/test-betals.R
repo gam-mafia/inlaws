@@ -248,7 +248,7 @@ for (bad in list(
     info = paste("invalid", paste(bad, collapse = ", "))
   )
 }
-expect_error(gam(forms, data = dat, family = betals(), method = "QNCV"))
+expect_true(gam(forms, data = dat, family = betals(), method = "QNCV")$family$qapprox)
 expect_error(gam(y ~ x, data = dat, family = betals()))
 
 # Distribution functions agree with base R, including log upper tails.

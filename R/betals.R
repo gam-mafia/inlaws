@@ -22,9 +22,10 @@
 #' contribute nothing; at least one weight must be positive. Missing rows
 #' follow `gam()`'s `na.action`.
 #'
-#' Supports `gam()` REML with outer Newton or BFGS optimization, and NCV
-#' including grouped neighbourhoods and offsets. Analytic likelihood
-#' derivatives through fourth order are supplied. ML, QNCV, `bam()` and
+#' Supports `gam()` REML with outer Newton or BFGS optimization and both NCV
+#' and QNCV with BFGS, including grouped neighbourhoods and offsets. QNCV
+#' uses a quadratic expansion of the held-out log density around the full
+#' fit. Analytic derivatives through fourth order are supplied. ML, `bam()` and
 #' `gamm()` are not supported. mgcv can change an ML request to REML for a
 #' general family. Separate coefficients are required for the two predictors;
 #' additional formulae sharing coefficients are not supported. Precision is
@@ -102,7 +103,6 @@ betals <- function(link = list("logit", "log")) {
       ncv = .inlaws_gamlss_ncv, initialize = initialize, init = .betals_init,
       prepare.response = .betals_response,
       preinitialize = function(G) {
-        if (isTRUE(G$family$qapprox)) stop("betals supports NCV but not QNCV")
         list(y = .betals_response(G$y), offxset = G$offset)
       },
       postproc = postproc, residuals = .betals_residuals,

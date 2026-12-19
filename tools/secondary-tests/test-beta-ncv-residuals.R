@@ -43,7 +43,7 @@ for (family in list(betals(), betabinomial(), zibeta_binomial())) {
     betabinomial = list(cbind(k, 10 - k) ~ s(x, k = 5), ~ 1),
     zibeta_binomial = list(cbind(zi, 10 - zi) ~ s(x, k = 5), ~ 1, ~ 1)
   )
-  methods <- if (name == "betals") "NCV" else c("NCV", "QNCV")
+  methods <- c("NCV", "QNCV")
   ref <- family
   ref$residuals <- reference
   for (method in methods) {

@@ -78,6 +78,12 @@ contribution is `-L - gamma * (C - L)`. Both terms and their derivatives
 follow the prediction indices, including repeated rows. With one smoothing
 parameter the gradient contributions still form a one-column matrix.
 
+For QNCV replace C by the second-order expansion at the full predictors.
+If d is the change in both predictors after a deletion, write
+`f(t) = loglik(eta + t * d)` with the row weight included. The approximation
+is `f(0) + f'(0) + f''(0) / 2`. Differencing the beta log density along
+this line provides an independent check of the mixed derivative terms.
+
 ## Conditional deviance
 
 At fixed phi the saturated mean solves
@@ -118,7 +124,7 @@ predictions and standard errors, missing observations, serialization,
 distribution callbacks, and invalid input.
 `inst/tinytest/test-betals-smoothing.R` checks REML scores and gradients
 with either predictor held constant apart from its offset and with two
-smooths. It checks NCV predictions and scores against direct deletion
+smooths. It checks NCV and QNCV predictions and scores against direct deletion
 solves and differences those scores to verify the smoothing gradients.
 `tools/secondary-tests/test-betals-selection.R` compares Newton and BFGS
-fits and checks ordinary and grouped NCV with one and two smooths.
+fits and checks ordinary and grouped NCV and QNCV with one and two smooths.

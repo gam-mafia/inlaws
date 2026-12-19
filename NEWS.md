@@ -114,8 +114,8 @@
 * Added `betals()` for beta responses with separate logit-mean and
   log-precision smooth predictors, simulation, CDF, quantile, and diagnostic
   callbacks. In `gam()`, REML with Newton or BFGS allows an intercept-only
-  formula for either predictor. Grouped NCV handles offsets and non-unit `gamma` even
-  with a single smoothing parameter.
+  formula for either predictor. Grouped NCV and QNCV handle offsets and
+  non-unit `gamma` even with a single smoothing parameter.
 
 - Add `log_logistic()` and `log_logisticls()` for arithmetic mean and
   log-response logistic scale, using log/logit links. Includes distribution

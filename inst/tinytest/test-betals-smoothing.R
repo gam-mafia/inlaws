@@ -10,6 +10,8 @@ models <- list(
 )
 dat$w <- rep(c(0.5, 1.5, 1, 1), length.out = n)
 dat$w[4] <- 0
+# A larger contribution separates the exact and quadratic scores visibly.
+dat$w[5] <- 6
 
 # Predict row 5 after two different deletions. Include a zero-weight row
 # and reverse prediction order within the first two neighbourhoods.
@@ -36,7 +38,20 @@ deletion_reference <- function(fit, G, X, gamma) {
   i <- groups$d
   original <- loglik(G$y[i], fit$linear.predictors[i, ], G$w[i])
   cv <- loglik(G$y[i], eta, G$w[i])
-  list(eta = eta, score = -sum(original + gamma * (cv - original)))
+  # Approximate the directional derivatives of the independent dbeta
+  # density along the actual deletion step. This avoids reusing the
+  # packed predictor derivatives or the QNCV callback in the reference.
+  base <- fit$linear.predictors[i, ]
+  along <- function(t) loglik(G$y[i], base + t * (eta - base), G$w[i])
+  h <- 0.02
+  a <- along(-2 * h)
+  b <- along(-h)
+  c1 <- along(h)
+  d <- along(2 * h)
+  first <- (a - 8 * b + 8 * c1 - d) / (12 * h)
+  second <- (-a + 16 * b - 30 * original + 16 * c1 - d) / (12 * h^2)
+  list(eta = eta, score = -sum(original + gamma * (cv - original)),
+       quadratic = -sum(original + gamma * (first + second / 2)))
 }
 
 setup_penalty <- getFromNamespace("Sl.setup", "mgcv")
@@ -49,11 +64,14 @@ for (model in names(models)) {
   Sl <- setup_penalty(G)
   X <- reparameterise(Sl, G$X, both.sides = FALSE)
   fit_at <- function(rho, deriv = 0L, method = "REML") {
+    family <- fam
+    family$qapprox <- method == "QNCV"
+    cv <- method %in% c("NCV", "QNCV")
     fit_gam(
-      X, G$y, rho, Sl, weights = G$w, offset = G$offset, family = fam,
-      scoreType = method, deriv = deriv, control = gam.control(epsilon = 1e-12),
-      gamma = if (method == "NCV") gamma else 1,
-      nei = if (method == "NCV") groups
+      X, G$y, rho, Sl, weights = G$w, offset = G$offset, family = family,
+      scoreType = if (cv) "NCV" else "REML", deriv = deriv,
+      control = gam.control(epsilon = 1e-12),
+      gamma = if (cv) gamma else 1, nei = if (cv) groups
     )
   }
 
@@ -69,6 +87,10 @@ for (model in names(models)) {
   ref <- deletion_reference(newton, G, X, gamma)
   expect_scaled_equal(attr(cv$NCV, "eta.cv"), ref$eta, 1e-8, info = model)
   expect_scaled_equal(cv$NCV, ref$score, 1e-8, info = model)
+  qcv <- fit_at(rho, 1L, "QNCV")
+  expect_scaled_equal(attr(qcv$NCV, "eta.cv"), ref$eta, 1e-8, info = model)
+  expect_scaled_equal(qcv$NCV, ref$quadratic, 1e-8, info = model)
+  expect_true(abs(ref$score - ref$quadratic) > 1e-6, info = model)
 
   # Difference the direct solves independently of the NCV callback.
   h <- 0.005
@@ -83,6 +105,8 @@ for (model in names(models)) {
     lower <- deletion_reference(lo, G, X, gamma)
     upper <- deletion_reference(hi, G, X, gamma)
     expect_scaled_equal(cv$NCV1[j], (upper$score - lower$score) / (2 * h),
+                        1e-5, info = label)
+    expect_scaled_equal(qcv$NCV1[j], (upper$quadratic - lower$quadratic) / (2 * h),
                         1e-5, info = label)
   }
 }

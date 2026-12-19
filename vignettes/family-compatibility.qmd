@@ -22,7 +22,7 @@ distinguish the criterion used from the request and assess convergence.
 | `adjacent_category()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `beta_nb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `betabinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `betals()` | General | Tested / — | Tested / — | — / — / — | — / — |
+| `betals()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `bgevlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `cgamma()` | Extended | Tested / Tested | Tested³ / Tested³ | Tested / Tested / Tested | Tested / Tested |
 | `cgammals()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
@@ -211,9 +211,9 @@ record the optimizer calls and criterion, including the QNCV flag.
 - **Beta mean and precision:** `betals()` uses two formulae for logit mean
   and log precision, with smooths and offsets in both. Responses must be
   strictly inside `(0, 1)`. REML with Newton or BFGS allows either predictor
-  to have just an intercept. NCV supports grouped neighbourhoods and
-  non-unit `gamma` even with a single smoothing parameter. QNCV and
-  shared coefficients are unsupported.
+  to have just an intercept. NCV and QNCV support grouped neighbourhoods
+  and non-unit `gamma` even with a single smoothing parameter. Use separate
+  coefficients for the two predictors.
   Response columns are `mu`, `phi`, with variance `mu * (1 - mu) / (1 + phi)`.
   See `inst/tinytest/test-betals*.R` for the numerical checks and
   `tools/secondary-tests/test-betals-selection.R` for smoothing selection.
