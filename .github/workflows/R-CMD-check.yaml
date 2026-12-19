@@ -21,7 +21,10 @@ jobs:
           - {os: macos-latest, r: 'release'}
           - {os: windows-latest, r: 'release'}
           - {os: ubuntu-latest, r: 'devel', http-user-agent: 'release'}
-          - {os: ubuntu-latest, r: 'release'}
+          # Pin one integration job to gratia v0.12.1. Other jobs follow CRAN.
+          - os: ubuntu-latest
+            r: 'release'
+            gratia: gavinsimpson/gratia@3728082a2eb6e9fc69c70f6782d29eb34800fba4
           - {os: ubuntu-latest, r: 'oldrel-1'}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -36,9 +39,21 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: cran::mgcv, any::rcmdcheck
+          extra-packages: |
+            cran::mgcv
+            any::rcmdcheck
+            ${{ matrix.config.gratia }}
           needs: check
           install-quarto: true
+      - name: Require the diagnostic interfaces exercised by the primary suite
+        if: matrix.config.gratia != ''
+        shell: Rscript {0}
+        run: |
+          required <- c("appraise", "quantile_residuals", "log_lik",
+                        "posterior_samples", "dharma_residuals", "qq_plot", "worm_plot")
+          stopifnot(packageVersion("gratia") == "0.12.1",
+                    all(required %in% getNamespaceExports("gratia")),
+                    exists("extend_family_distribution", asNamespace("gratia"), inherits = FALSE))
       - name: Check family inventory and documentation
         if: matrix.config.os == 'ubuntu-latest' && matrix.config.r == 'release'
         run: Rscript --vanilla tools/check-family-coverage.R
