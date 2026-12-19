@@ -179,6 +179,8 @@
   `gratia::log_lik()` includes case weights in each observation's contribution.
   Single-predictor Weibull, log-logistic and censored families use the fitted
   global nuisance parameter even when predictions have one matrix column.
+  For `cgamma()` and `clognormal()`, pointwise likelihoods retain the
+  censoring bounds and case weights.
 * Censored constructors accept a known `observe` function for simulated
   diagnostic references. `censoring_process()` implements shared scalar limits;
   interval PIT and quantile checks remain available when the rule is unknown.
@@ -239,9 +241,21 @@
 
 ## Bug fixes
 
+* Guard against a silent change of jackknife covariance when NCV or QNCV
+  deletion or prediction indices carry names. Use `unname()` on `nei$a`
+  and `nei$d` or explicitly disable the jackknife.
+
+* Stop before the mgcv ML penalty calculation can terminate R when
+  `gam()` fits `gpoisson()` or `weibull()` with zero case weights.
+  Omit zero-weight rows before using ML or use REML.
+
 * With identity and square-root links, `nbls()` now returns `NA` for the
   predicted mean and its standard error outside the positive predictor
   domain. Size and link predictions remain available.
+
+* Preserve positive deviance contributions when the observed count equals
+  the fitted mean in `zinb()`, `zanb()` and `pigls()`. This prevents spurious
+  explained deviance in intercept-only mixture models.
 
 * Retain the deviance contribution of a tied category midpoint in
   `cumulative_link()` residuals. Reject negative, nonfinite or all-zero

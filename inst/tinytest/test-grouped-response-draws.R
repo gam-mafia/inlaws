@@ -86,3 +86,13 @@ expect_equal(sum(draw), 11)
 expect_error(grouped_response_draws(bin, one * Inf), "finite matrix")
 colnames(one)[1] <- "other"
 expect_error(grouped_response_draws(bin, one), "names")
+
+# A thin-plate basis cannot be evaluated once every prediction row is
+# omitted. Keep output dimensions and validate the supplied totals first.
+sm <- gam(list(cbind(hits, m - hits) ~ s(x, k = 4), ~ 1), data = dat,
+          family = betabinomial(), method = "REML")
+empty <- data.frame(x = c(NA_real_, NA_real_))
+draw <- rbind(coef(sm))
+expect_identical(grouped_response_draws(sm, draw, empty, c(1, 2)),
+                 matrix(NA_real_, 2L, 1L))
+expect_error(grouped_response_draws(sm, draw, empty, 1), "per row")

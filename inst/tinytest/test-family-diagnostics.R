@@ -2,6 +2,19 @@ diagnostic <- function(f, mu, y = NULL, eta = NULL) {
   f$gratia_diagnostics(mu, rep(1, NROW(mu)), 1, y, eta)
 }
 
+# Size one with mean one is geometric. Its survival at k is 2^(-k-1),
+# doubled when the positive component excludes zero.
+for (f in list(zinb(), zanb())) {
+  pars <- cbind(1, 0.7, 1)
+  dist <- diagnostic(f, pars, 1)
+  for (k in c(60, 1100)) {
+    expected <- log(0.7) - (k + 1 - f$hurdle) * log(2)
+    expect_equal(dist$cdf(k, TRUE, FALSE), expected, tolerance = 1e-10)
+    expect_equal(dist$cdf_left(k + 1, TRUE, FALSE), expected, tolerance = 1e-10)
+  }
+  expect_true(f$cdf(60, pars, logp = TRUE) < 0)
+}
+
 # Constructor factories use the same mutable parameter state as native hooks.
 cases <- list(
   nbls = list(nbls(), cbind(c(0.5, 2, 4), 2)),

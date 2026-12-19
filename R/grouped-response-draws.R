@@ -47,30 +47,40 @@ grouped_response_draws <- function(object, draws, newdata = NULL, totals = NULL)
   }
 
   binary <- f$family %in% c("betabinomial", "zibeta_binomial")
-  if (is.null(newdata)) {
+  training <- is.null(newdata)
+  if (training) {
     if (is.null(totals)) totals <- if (binary) f$trials else rowSums(object$y)
-    object$na.action <- NULL
-    X <- stats::predict(object, type = "lpmatrix")
-    base <- as.matrix(object$linear.predictors)
+    n <- NROW(object$linear.predictors)
   } else {
     if (!is.data.frame(newdata) || !nrow(newdata))
       stop("Supply a nonempty newdata data frame", call. = FALSE)
     if (is.null(totals)) stop("Supply totals in newdata row order", call. = FALSE)
-    X <- stats::predict(object, newdata, type = "lpmatrix", na.action = stats::na.pass)
-    base <- as.matrix(stats::predict(object, newdata, type = "link", na.action = stats::na.pass))
+    n <- nrow(newdata)
   }
-  n <- nrow(base)
   if (!is.numeric(totals) || !is.null(dim(totals)) || length(totals) != n ||
       any(!is.finite(totals) | totals < 0 | totals > 2^53 | totals != floor(totals)))
     stop("Supply one nonnegative integer per row in totals, at most 2^53", call. = FALSE)
-  jj <- attr(X, "lpi")
-  if (is.null(jj) && f$nlp == 1L) jj <- list(seq_along(b))
-  if (nrow(X) != n || length(jj) != f$nlp || ncol(base) != f$nlp)
-    stop("Prediction rows or linear predictors do not match the model", call. = FALSE)
-  keep <- which(stats::complete.cases(base, X))
   nc <- if (binary) 2L else ncol(object$y)
   result <- if (binary) matrix(NA_real_, n, nrow(draws)) else
     array(NA_real_, c(n, nc, nrow(draws)), dimnames = list(NULL, colnames(object$y), NULL))
+  if (training) {
+    object$na.action <- NULL
+    X <- stats::predict(object, type = "lpmatrix")
+    base <- as.matrix(object$linear.predictors)
+  } else {
+    # predict.gam omits missing rows before evaluating smooths. Some
+    # smooths cannot construct a matrix with zero prediction rows.
+    vars <- all.vars(object$pred.formula)
+    if (length(vars) && all(vars %in% names(newdata)) &&
+        !any(stats::complete.cases(newdata[vars]))) return(result)
+    X <- stats::predict(object, newdata, type = "lpmatrix", na.action = stats::na.pass)
+    base <- as.matrix(stats::predict(object, newdata, type = "link", na.action = stats::na.pass))
+  }
+  jj <- attr(X, "lpi")
+  if (is.null(jj) && f$nlp == 1L) jj <- list(seq_along(b))
+  if (nrow(X) != n || nrow(base) != n || length(jj) != f$nlp || ncol(base) != f$nlp)
+    stop("Prediction rows or linear predictors do not match the model", call. = FALSE)
+  keep <- which(stats::complete.cases(base, X))
   if (!length(keep)) return(result)
   # The diagnostic factory takes totals from row sums and ignores the
   # allocation across categories when generating new observations.

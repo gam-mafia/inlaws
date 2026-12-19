@@ -125,6 +125,10 @@ NULL
         gpoisson = family$variance(m), pig = family$variance(m),
         pigls = m + mu[, 2L] * m^2,
         mixture = {
+          out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
+            .zinb_cdf(q, mu, family$hurdle, log_p, lower_tail)
+          out$cdf_left <- function(q, log_p = FALSE, lower_tail = TRUE)
+            out$cdf(ceiling(q) - 1, log_p, lower_tail)
           moments <- .zinb_moments(mu, family$hurdle, if (!missing(eta)) eta)
           out$mean <- moments$mean
           moments$variance
@@ -167,6 +171,20 @@ NULL
     }
     if (censored) {
       out$bounds <- .inlaws_censor_bounds
+      # The generic extended-family likelihood evaluates ls(y[i]), losing
+      # the censor attribute. Use the same row kernels as aic() on intact
+      # intervals, with the nuisance estimate from this fit.
+      if (kind %in% c("cgamma", "clognormal")) {
+        theta <- family$getTheta()
+        out$log_lik <- function(y) {
+          ll <- if (kind == "cgamma") {
+            .cg_loglik(y, m, theta, deriv = FALSE)[, 1L]
+          } else {
+            .clnormal_eval(y, m, theta)$ell[, 1L]
+          }
+          .inlaws_weighted_log_lik(ll, wt)
+        }
+      }
       out$reference_available <- is.function(observe)
       out$reference_reason <- "Supply the censoring observation process to generate reference residuals."
       if (is.function(observe)) out$observe <- observe
@@ -237,7 +255,6 @@ NULL
       trials <- if (is.matrix(y) && NCOL(y) == 2L) rowSums(y) else family$trials
       if (is.null(trials) || length(trials) != NROW(mu))
         stop("Beta-binomial diagnostics require trial totals in fitting order", call. = FALSE)
-      out <- .inlaws_bb_distribution(mu[, 1L], mu[, 2L], trials)
       # Preserve matching finite logits when probabilities round to 0 or 1.
       # Precision is independent and can have its own rounding error.
       logit <- stats::qlogis(m)
@@ -245,6 +262,7 @@ NULL
         same <- which(stats::plogis(eta[, 1L]) == m)
         logit[same] <- eta[same, 1L]
       }
+      out <- .inlaws_bb_distribution(m, mu[, 2L], trials, logit)
       predictors <- cbind(logit, log(mu[, 2L]))
       out$diagnostic_residuals <- function(y, type)
         .beta_residual_values(y, mu, wt, type, trials, predictors)
@@ -253,13 +271,22 @@ NULL
       pars <- if (is.null(eta)) mu else eta
       pr <- .dirichlet_parameters(pars)
       a <- pr$mu * pr$phi
-      b <- (1 - pr$mu) * pr$phi
+      # A dominant component can round to one. Sum the remaining
+      # components directly for those rows to preserve the complement.
+      rest <- 1 - pr$mu
+      dominant <- which(pr$mu > 0.5, arr.ind = TRUE)
+      if (nrow(dominant)) {
+        others <- pr$mu
+        others[dominant] <- 0
+        rest[dominant] <- rowSums(others)[dominant[, 1L]]
+      }
+      b <- rest * pr$phi
       out$independent <- FALSE
       out$joint_available <- TRUE
       out$dependence_reason <- "Response columns share a fixed row sum."
       out$qf <- NULL # A multivariate distribution has no joint inverse CDF.
       out$mean <- pr$mu
-      out$variance <- pr$mu * (1 - pr$mu) / (1 + pr$phi)
+      out$variance <- pr$mu * rest / (1 + pr$phi)
       if (kind == "dirichlet") {
         out$continuous <- TRUE
         out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
@@ -270,14 +297,15 @@ NULL
           stop("Dirichlet-multinomial diagnostics require the response count matrix", call. = FALSE)
         total <- rowSums(y)
         out$mean <- pr$mu * total
-        out$variance <- pr$mu * (1 - pr$mu) * total * (1 + (total - 1) / (1 + pr$phi))
-        margins <- .inlaws_bb_distribution(as.vector(pr$mu), rep(pr$phi, NCOL(pr$mu)), rep(total, NCOL(pr$mu)))
+        out$variance <- pr$mu * rest * total * (1 + (total - 1) / (1 + pr$phi))
+        margins <- .inlaws_bb_distribution(as.vector(pr$mu), rep(pr$phi, NCOL(pr$mu)),
+          rep(total, NCOL(pr$mu)), as.vector(pr$logmu - log(rest)))
         out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
           matrix(margins$cdf(q, log_p, lower_tail), NROW(mu))
         out$cdf_left <- function(q, log_p = FALSE, lower_tail = TRUE)
           matrix(margins$cdf_left(q, log_p, lower_tail), NROW(mu))
         out$rd <- function() {
-          probabilities <- .inlaws_dirichlet_draw(a)
+          probabilities <- .inlaws_dirichlet_draw(a, pr$logmu)
           dimnames(probabilities) <- dimnames(y)
           .inlaws_multinomial_draw(probabilities, total)
         }
@@ -319,16 +347,27 @@ NULL
 
 # Use the log-tail recurrence and inverse with no structural zeros. Keep
 # the unweighted log mass private to the zero-inflated family.
-.inlaws_bb_distribution <- function(p, phi, trials) {
+.inlaws_bb_distribution <- function(p, phi, trials, logit = stats::qlogis(p)) {
   if (length(trials) != length(p))
     stop("Beta-binomial diagnostics require one trial total per observation", call. = FALSE)
-  d <- .zibb_distribution(p, phi, 0, trials)
+  d <- .zibb_distribution(p, phi, 0, trials, cbind(logit, log(phi), -Inf))
   d[c("mean", "variance", "cdf", "cdf_left", "qf", "rd")]
 }
 
-.inlaws_dirichlet_draw <- function(a) {
+.inlaws_dirichlet_draw <- function(a, log_mu) {
   # Gamma(a + 1) * U^(1/a) on the log scale avoids underflow at small shapes.
-  z <- matrix(log(stats::rgamma(length(a), a + 1)) + log(stats::runif(length(a))) / a, NROW(a))
+  g <- log(stats::rgamma(length(a), a + 1))
+  log_u <- matrix(log(stats::runif(length(a))), NROW(a))
+  z <- g + log_u / a
+  # At subnormal concentration all log draws can overflow to -Inf.
+  # The largest component then rounds to one. Compare -log(U) / mu
+  # in log space, cancelling the common concentration before division.
+  lost <- which(rowSums(z == -Inf) == ncol(z))
+  if (length(lost)) {
+    winner <- max.col(log_mu[lost, , drop = FALSE] -
+                        log(-log_u[lost, , drop = FALSE]), ties.method = "first")
+    z[cbind(lost, winner)] <- 0
+  }
   z <- exp(z - apply(z, 1L, max))
   z / rowSums(z)
 }

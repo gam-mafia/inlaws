@@ -38,6 +38,8 @@
 #'   Very large counts can be computationally expensive.
 #'
 #'   Deviance compares with the saturated mean at each fitted dispersion.
+#'   A tie with the fitted mean takes the positive sign and retains its
+#'   deviance contribution.
 #'   Null deviance fits a constant mean predictor with fitted dispersions and
 #'   mean offsets retained. These are conditional mean-fit diagnostics.
 #'   Mathematical details are in `inst/maths/pigls.md` in the package source.
@@ -246,7 +248,8 @@ pigls <- function(link = list("log", "log")) {
   type <- match.arg(type)
   mu <- object$fitted.values[, 1]; theta <- object$fitted.values[, 2]
   r <- object$y - mu
-  if (type == "deviance") return(sign(r) * sqrt(.pigls_deviance(
+  # The saturating mean can differ from y, even when y == mu.
+  if (type == "deviance") return(ifelse(r < 0, -1, 1) * sqrt(.pigls_deviance(
     object$y, object$fitted.values, object$prior.weights)))
   if (type != "response") r <- r * sqrt(object$prior.weights/(mu + theta * mu^2))
   r

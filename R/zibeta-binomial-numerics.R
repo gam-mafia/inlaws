@@ -121,19 +121,9 @@
   ans
 }
 
-# Near the ends of very large supports, subtracting two log rising
-# factorials of order m log(m) loses precision. For modest shapes the
-# log-beta form only subtracts terms on the scale of the shorter tail.
+# Use the same log mass as fitting, including the extreme-logit correction.
 .bb_tail_log_mass <- function(k, m, eta) {
-  ans <- .zibb_beta_derivatives(k, m, eta, 0L)$l0
-  use <- which(m > 1024 & eta[, 2L] < log(1024) & abs(eta[, 1L]) <= 18)
-  if (length(use)) {
-    a <- exp(eta[use, 2L] - .bb_softplus(-eta[use, 1L]))
-    b <- exp(eta[use, 2L] - .bb_softplus(eta[use, 1L]))
-    ans[use] <- lchoose(m[use], k[use]) +
-      lbeta(k[use] + a, (m[use] - k[use]) + b) - lbeta(a, b)
-  }
-  ans
+  .zibb_beta_derivatives(k, m, eta, 0L)$l0
 }
 
 # Enumerate blocks so allocating the support is never required. Re-anchor
@@ -195,6 +185,14 @@
     if (at < 0) return(if (lower_tail) -Inf else 0)
     m <- trials[i]
     if (at >= m || all_zero[i]) return(if (lower_tail) 0 else -Inf)
+    # Beta(1, 1) gives equal mass to all counts, including the two
+    # endpoints. Compute the smaller ratio before taking a complement.
+    if (component_eta[i, 1L] == 0 && phi[i] == 2 && log_zi[i] == -Inf) {
+      count <- if (lower_tail) at + 1 else m - at
+      other <- if (lower_tail) m - at else at + 1
+      if (count <= other) return(log(count / (m + 1)))
+      return(log1p(-other / (m + 1)))
+    }
     if (at == 0 || component_max[i]) {
       if (lower_tail) return(log_p0[i])
       return(zero_complement[i])
@@ -258,6 +256,10 @@
       tol <- 8 * .Machine$double.eps * max(1, abs(pr))
       reached <- function(k) {
         z <- log_cdf_one(i, k, lower)
+        # A rounded ordinary probability near one can lose many digits
+        # on conversion to the other tail. Recognize equality on the input
+        # scale without weakening comparisons for tiny log probabilities.
+        if (!log_p && lower != lower_tail && -expm1(z) == p[i]) return(TRUE)
         if (lower) z >= pr - tol else z <= pr + tol
       }
       if (reached(0)) return(0)

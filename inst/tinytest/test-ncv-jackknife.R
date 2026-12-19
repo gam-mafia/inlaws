@@ -37,6 +37,19 @@ check <- function(nei, offset = list(NULL, dat$off), family = nb_family) {
 }
 nei$jackknife <- -1
 expect_null(check(nei, list(numeric(n), NULL)))
+
+# Names alone can change the covariance without changing the deletion
+# score. Exercise both the grouped and ordinary leave-one-out branches.
+for (field in c("a", "d")) {
+  named <- if (field == "a") list(a = i, ma = i, d = i, md = i) else nei
+  names(named[[field]]) <- paste0("row", i)
+  named$jackknife <- NULL
+  expect_error(gam(G = setup, method = "NCV", nei = named), "unname", info = field)
+  expect_error(gam(list(y ~ s(x, k = 5), ~ 1), family = nbls(), data = dat,
+                   method = "QNCV", nei = named), "unname", info = field)
+  named$jackknife <- FALSE
+  expect_null(check(named))
+}
 permuted <- nei
 permuted$d <- rev(i)
 expect_error(check(permuted, NULL), "in data order")

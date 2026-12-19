@@ -343,8 +343,9 @@ and worm references.
   because the null-model objective scale is unset.
   `weibull()` uses a single log-mean predictor and a fixed or estimated global
   shape. In `gam()`, REML uses Newton, BFGS, `nlm`, `optim` or EFS, and ML
-  uses Newton with positive weights. Omit zero-weight rows before `gam()` ML on mgcv through
-  1.9-5 because of its extended-family ML penalty path. GAM NCV/QNCV use BFGS
+  uses Newton with positive weights. Omit zero-weight rows before `gam()` ML
+  for both `weibull()` and `gpoisson()`. The extended-family ML penalty
+  calculation can fail in native code. GAM NCV/QNCV use BFGS
   even when mgcv retains the requested optimizer in the result. Ordinary `bam()` uses outer Newton for
   REML/ML and performance iteration with Newton for fREML. Discrete fREML/NCV
   use Cholesky-based performance iteration. Discrete NCV uses the working-model
@@ -463,6 +464,13 @@ directly. With larger deletion sets, mgcv can instead rescale the
 leave-one-out changes by the ratio of held-out to full-data residuals.
 This second calculation takes place after smoothing parameter selection.
 An accurate NCV score can therefore accompany incorrect standard errors.
+
+Use unnamed row indices in `nei$a` and `nei$d`. The comparisons in
+mgcv can treat named deletion indices as a different neighbourhood
+structure or skip the default jackknife for named prediction indices.
+With jackknife covariance enabled, inlaws stops when it detects these
+names. Use `nei$a <- unname(nei$a)` and `nei$d <- unname(nei$d)`
+before fitting. These operations preserve order and repeated rows.
 
 For example, to delete each observation and its next neighbour but score
 only the first observation of each pair, use the following neighbourhoods

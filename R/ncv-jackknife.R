@@ -25,6 +25,14 @@
   # that returns coefficient changes rather than an NCV criterion.
   jk <- nei$jackknife
   if (is.null(jk) || jk == 0 || jk > 2) return(invisible(NULL))
+  # gam.outer uses attribute-sensitive comparisons to choose a covariance
+  # estimator. Names on d can disable it and names on a can turn ordinary
+  # leave-one-out into grouped deletion. At this stage the outer caller's
+  # indices cannot be changed locally, including when fitting a precomputed G.
+  if (!is.null(names(nei$a)) || !is.null(names(nei$d)))
+    stop("Named NCV/QNCV indices can change the jackknife covariance. ",
+         "Use unname() on nei$a and nei$d or set nei$jackknife = FALSE.",
+         call. = FALSE)
   loo <- !.inlaws_grouped_nei(nei)
   if (loo && jk < 0) return(invisible(NULL))
 
@@ -33,7 +41,7 @@
   # Avoid sorting the usual ordered predictions on every optimizer step.
   complete <- length(nei$md) == n && length(nei$d) == n
   ordered <- complete && all(nei$d == seq_len(n))
-  if (complete && (!ordered || !is.null(names(nei$d))))
+  if (complete && !ordered)
     complete <- isTRUE(all.equal(sort(nei$d), seq_len(n)))
   if (!complete) {
     if (jk < 0) return(invisible(NULL))

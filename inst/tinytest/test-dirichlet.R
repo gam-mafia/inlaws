@@ -1,5 +1,17 @@
 source("helpers-compositions.R", local = TRUE)
 
+# Even the log of a gamma draw can overflow at very small concentration.
+# In this limit the selected vertex has the fitted component probabilities.
+set.seed(4721)
+tiny <- cbind(rep(log(3), 3000), rep(c(-720, -800), 1500))
+draws <- dirichlet()$rd(tiny)
+expect_true(all(is.finite(draws)))
+expect_true(all(rowSums(draws) == 1))
+expect_true(abs(mean(draws[, 2L]) - 0.75) < 0.04)
+eta_small <- cbind(0, -720)
+counts <- dirmult()$gratia_diagnostics(eta_small, 1, 1, cbind(3, 5), eta_small)$rd()
+expect_true(sum(counts) == 8)
+
 get_internal <- function(x) getFromNamespace(x, "inlaws")
 derivatives <- get_internal(".dirichlet_derivatives")
 jet_indices <- get_internal(".dirichlet_jets")

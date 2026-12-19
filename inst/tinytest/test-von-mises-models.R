@@ -5,6 +5,11 @@ source("helpers-von-mises.R", local = TRUE)
 reml <- fit_angles("REML")
 check_degrees("REML", reml)
 
+# A precomputed setup must enforce the same optimizer policy.
+G <- gam(form, data = d, family = von_mises(), fit = FALSE)
+expect_error(gam(G = G, method = "REML", optimizer = "efs"), "Newton or BFGS")
+expect_close(coef(gam(G = G, method = "REML")), coef(reml), 1e-6)
+
 explicit_radians <- gam(
   form,
   data = d,

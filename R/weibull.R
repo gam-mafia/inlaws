@@ -20,7 +20,7 @@
 #' shape on its original scale.
 #'
 #' In `gam()`, REML supports outer Newton, BFGS, `nlm`, `optim` and EFS.
-#' ML with positive weights supports outer Newton. On mgcv through 1.9-5, omit
+#' ML with positive weights supports outer Newton. Omit
 #' zero-weight rows before using `gam()` ML because of an upstream
 #' extended-family ML penalty issue. NCV and QNCV use outer BFGS,
 #' including leave-one-out and grouped neighbourhoods. mgcv can retain
@@ -134,7 +134,8 @@ weibull <- function(shape = NULL, link = "log") {
         .weibull_probability(p, mu, getTheta(TRUE), quantile = TRUE,
                              lower.tail = lower.tail, log.p = log.p))),
     class = c("extended.family", "family"))
-  family <- .inlaws_extended_family(.inlaws_diagnostic_family(family, "weibull"))
+  family <- .inlaws_extended_family(.inlaws_diagnostic_family(family, "weibull"),
+                                    positive_ml = TRUE)
   family$preinitialize <- .weibull_preinitialize
   family
 }
@@ -144,18 +145,8 @@ weibull <- function(shape = NULL, link = "log") {
   scale <- get0("scale", envir = caller, inherits = FALSE)
   if (length(scale) && scale > 0 && scale != 1)
     stop("Weibull likelihood scale is fixed at one", call. = FALSE)
-  criterion <- get0("criterion", envir = caller, inherits = FALSE)
-  weights <- attr(family, "G")$w
-  attr(family, "G") <- NULL
-  # The extended-family ML penalty takes a faulty zero-curvature path in
-  # mgcv through 1.9-5. Ordinary bam applies ML to a working Gaussian fit.
-  if (identical(criterion, "ML") && any(weights == 0) &&
-      utils::packageVersion("mgcv") <= "1.9.5")
-    stop("weibull gam() ML with zero weights requires omitting zero-weight rows (mgcv ML penalty limitation)",
-         call. = FALSE)
   .inlaws_extended_preinitialize(y, family, guard_ncv = FALSE)
 }
-attr(.weibull_preinitialize, "needG") <- TRUE
 
 # The same analytic partials, with d/dmu = (1/mu) d/dlog(mu).
 .weibull_Dd <- function(y, mu, theta, wt, level) {

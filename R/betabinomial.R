@@ -233,6 +233,40 @@ betabinomial <- function(link = list("logit", "log")) {
   fb <- .bb_rising(lv + eta[, 2L], m - y, order)
   fc <- .bb_rising(eta[, 2L], m, order)
   out <- list(l0 = lchoose(m, y) + y * lu + (m - y) * lv + fa[, 1L] + fb[, 1L] - fc[, 1L])
+
+  # With many more trials than units of precision, the three centred
+  # log factorials above can be of order m log(m) for a log mass of
+  # order log(m). Use log beta at the edges. In the interior, combine
+  # the binomial coefficient with the factorials before subtraction.
+  large <- which(m > 1024 & eta[, 2L] < log(pmax(1024, m / 8)) &
+                 pmin(lu, lv) + eta[, 2L] > log(.Machine$double.xmin))
+  if (length(large)) {
+    a <- exp(lu[large] + eta[large, 2L])
+    b <- exp(lv[large] + eta[large, 2L])
+    n <- m[large]
+    k <- y[large]
+    edge <- pmin(k, n - k) <= 1024
+    if (any(edge)) {
+      i <- which(edge)
+      out$l0[large[i]] <- lchoose(n[i], k[i]) +
+        lbeta(k[i] + a[i], (n[i] - k[i]) + b[i]) - lbeta(a[i], b[i])
+    }
+    if (any(!edge)) {
+      i <- which(!edge)
+      # log Gamma(x+s) - log Gamma(x+1) - log Gamma(s)
+      ratio <- function(x, s) -lbeta(x + 1, s) - log(x + s)
+      out$l0[large[i]] <- ratio(k[i], a[i]) + ratio(n[i] - k[i], b[i]) -
+        ratio(n[i], exp(eta[large[i], 2L]))
+    }
+    if (order) {
+      # Use the uncentred log-shape slopes directly. Adding the counts
+      # back after rounding F' to -m would erase the score.
+      fa[large, 2L] <- .dirmult_rising(log(a), k, 1L)$A
+      fb[large, 2L] <- .dirmult_rising(log(b), n - k, 1L)$A
+      fc[large, 2L] <- .dirmult_rising(eta[large, 2L], n, 1L)$A
+      y[large] <- m[large] <- 0
+    }
+  }
   if (!order) return(out)
   u <- stats::plogis(eta[, 1L])
   v <- stats::plogis(-eta[, 1L])

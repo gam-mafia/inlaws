@@ -196,7 +196,7 @@ dirichlet <- function(K = 1) {
   force(component_names)
   function(mu, wt, scale) {
     p <- .dirichlet_parameters(mu)
-    draw <- .inlaws_dirichlet_draw(p$mu * p$phi)
+    draw <- .inlaws_dirichlet_draw(p$mu * p$phi, p$logmu)
     colnames(draw) <- component_names
     draw
   }

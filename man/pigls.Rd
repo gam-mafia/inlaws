@@ -49,6 +49,8 @@ bounded; near-Poisson data can give weakly identified dispersion fits.
 Very large counts can be computationally expensive.
 
 Deviance compares with the saturated mean at each fitted dispersion.
+A tie with the fitted mean takes the positive sign and retains its
+deviance contribution.
 Null deviance fits a constant mean predictor with fitted dispersions and
 mean offsets retained. These are conditional mean-fit diagnostics.
 Mathematical details are in \code{inst/maths/pigls.md} in the package source.
