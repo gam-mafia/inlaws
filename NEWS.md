@@ -2,6 +2,11 @@
 
 ## New features
 
+* Added `grouped_response_draws()` for predictive simulation from
+  beta-binomial, zero-inflated beta-binomial, multinomial and
+  Dirichlet-multinomial models at supplied coefficient draws. New data
+  require their own group totals, independent of the case weights.
+
 * Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
   models with an additive location predictor and optional log-discrimination
   predictor. Both support REML, NCV and QNCV in `gam()`, category probability

@@ -69,6 +69,7 @@ reference:
   - title: Model diagnostics
     contents:
       - family_diagnostics
+      - grouped_response_draws
       - censoring_process
   - title: Package overview
     contents:

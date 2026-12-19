@@ -80,7 +80,8 @@
 #'   functions must apply a row-independent rule; stored vectors of row-specific
 #'   thresholds are not aligned by this interface. Public response samplers and
 #'   posterior draws continue to describe the underlying uncensored response.
-#' @seealso [censoring_process()]
+#' @seealso [censoring_process()], [grouped_response_draws()] for simulation
+#'   with fitted or new group totals at each coefficient draw.
 #' @name family_diagnostics
 NULL
 
