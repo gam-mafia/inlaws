@@ -3,6 +3,13 @@ source("helpers-mvt.R", local = TRUE)
 # The six predictors describe a bivariate response, so response
 # predictions return only the two locations and their standard errors.
 fit <- fit_mvt("REML")
+
+# Supplying the neighbourhood only when reusing the setup bypasses presetup.
+G <- gam(form, data = dat, weights = w, family = mvt(), fit = FALSE)
+i <- seq_len(n)
+paired <- list(a = as.vector(rbind(i, c(i[-1L], 1L))), ma = 2L * i,
+               d = i, md = i, jackknife = TRUE)
+expect_error(gam(G = G, method = "NCV", nei = paired), "jackknife = FALSE")
 lp <- predict(fit, type = "link")
 prediction <- predict(fit, type = "response", se.fit = TRUE)
 expect_identical(dim(lp), c(n, 6L))

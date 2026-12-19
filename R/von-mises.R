@@ -232,6 +232,13 @@ von_mises <- function(link = list("tan_half", "log"), period = NULL) {
 }
 
 .von_mises_preinitialize <- function(G) {
+  # gam(G = ...) skips presetup. Check the resolved fitting controls here.
+  if (length(G$method) && !G$method %in% c("REML", "NCV", "QNCV", "GCV.Cp"))
+    stop("von_mises supports REML, NCV and QNCV", call. = FALSE)
+  opt <- G$optimizer
+  if (length(opt) && (!identical(opt[1L], "outer") ||
+                      !opt[2L] %in% c("newton", "bfgs")))
+    stop("von_mises requires the outer Newton or BFGS optimizer", call. = FALSE)
   y <- G$y
   if (!is.numeric(y) || is.complex(y) || !is.null(dim(y)) || any(!is.finite(y)))
     stop("von_mises requires a finite numeric response vector", call. = FALSE)

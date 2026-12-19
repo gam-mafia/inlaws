@@ -250,6 +250,10 @@ mvt <- function(D = 2, min.df = 3) {
     preinitialize = preinitialize, initial = .mvt_initial,
     initialize = expression({
       n <- rep.int(1, nrow(y))
+      # A reused setup bypasses presetup, including its grouped restriction.
+      if (identical(get0("scoreType", inherits = FALSE), "NCV") &&
+          !is.null(nei) && family$grouped(nei) && isTRUE(nei$jackknife != 0))
+        stop("mvt grouped NCV neighbourhoods require jackknife = FALSE", call. = FALSE)
       if (exists("scoreType", inherits = FALSE) && identical(scoreType, "NCV") &&
           !is.null(nei) && nei$jackknife > 2 &&
           !length(Sl) && utils::packageVersion("mgcv") < "1.9.5")
