@@ -121,15 +121,33 @@
   ans
 }
 
+# Near the ends of very large supports, subtracting two log rising
+# factorials of order m log(m) loses precision. For modest shapes the
+# log-beta form only subtracts terms on the scale of the shorter tail.
+.bb_tail_log_mass <- function(k, m, eta) {
+  ans <- .zibb_beta_derivatives(k, m, eta, 0L)$l0
+  use <- which(m > 1024 & eta[, 2L] < log(1024) & abs(eta[, 1L]) <= 18)
+  if (length(use)) {
+    a <- exp(eta[use, 2L] - .bb_softplus(-eta[use, 1L]))
+    b <- exp(eta[use, 2L] - .bb_softplus(eta[use, 1L]))
+    ans[use] <- lchoose(m[use], k[use]) +
+      lbeta(k[use] + a, (m[use] - k[use]) + b) - lbeta(a, b)
+  }
+  ans
+}
+
 # Enumerate blocks so allocating the support is never required. Re-anchor
 # each block with the beta-binomial kernel to limit error from accumulation.
 .zibb_beta_logsum <- function(first, last, m, eta) {
+  if (last - first >= 1e6)
+    stop("Beta-binomial diagnostic tail requires more than one million terms",
+         call. = FALSE)
   total <- -Inf
   log_a <- -.bb_softplus(-eta[1L]) + eta[2L]
   log_b <- -.bb_softplus(eta[1L]) + eta[2L]
   repeat {
     end <- first + min(1023, last - first)
-    anchor <- .zibb_beta_derivatives(first, m, matrix(eta, 1L), 0L)$l0
+    anchor <- .bb_tail_log_mass(first, m, matrix(eta, 1L))
     lp <- anchor
     if (end > first) {
       k <- seq.int(first, end - 1)
@@ -153,7 +171,7 @@
   if (any(!is.finite(trials) | trials < 0 | trials != floor(trials) | trials > 2^53) ||
       any(!is.finite(mu) | mu < 0 | mu > 1) || any(!is.finite(phi) | phi <= 0) ||
       any(!is.finite(zi) | zi < 0 | zi > 1))
-    stop("Zero-inflated beta-binomial diagnostics require valid probabilities, positive precision and integer trial totals", call. = FALSE)
+    stop("Beta-binomial diagnostics require valid probabilities, positive precision and integer trial totals up to 2^53", call. = FALSE)
   if (is.null(eta)) eta <- cbind(stats::qlogis(mu), log(phi), stats::qlogis(zi))
   mu <- stats::plogis(eta[, 1L])
   log_weight <- -.bb_softplus(eta[, 3L])
@@ -163,8 +181,8 @@
   component_eta <- eta[, 1:2, drop = FALSE]
   lp0 <- numeric(n)
   regular <- which(!all_zero & !component_max)
-  lp0[regular] <- pmin(0, .zibb_beta_derivatives(numeric(length(regular)), trials[regular],
-    component_eta[regular, , drop = FALSE], 0L)$l0)
+  lp0[regular] <- pmin(0, .bb_tail_log_mass(numeric(length(regular)), trials[regular],
+    component_eta[regular, , drop = FALSE]))
   lp0[!all_zero & component_max] <- -Inf
   log_p0 <- .gpoisson_logadd(log_zi, log_weight + lp0)
   zero_complement <- log_weight + .zibb_log1mexp(lp0)
@@ -182,17 +200,24 @@
       return(zero_complement[i])
     }
     if (at == m - 1) {
-      lp <- log_weight[i] + pmin(0, .zibb_beta_derivatives(m, m,
-        component_eta[i, , drop = FALSE], 0L)$l0)
+      lp <- log_weight[i] + pmin(0, .bb_tail_log_mass(m, m,
+        component_eta[i, , drop = FALSE]))
       return(if (lower_tail) .zibb_log1mexp(lp) else lp)
     }
     beta_cdf <- function(at, lower) {
+      # The symmetric odd-trial midpoint is exactly a half. Even a small
+      # summation error here can move a median by an entire count.
+      if (component_eta[i, 1L] == 0 && at == (m - 1) / 2) return(-log(2))
+      if (component_eta[i, 1L] == 0 && phi[i] == 2)
+        return(log(if (lower) at + 1 else m - at) - log(m + 1))
       if (lower) .zibb_beta_logsum(0, at, m, component_eta[i, ]) else
         .zibb_beta_logsum(at + 1, m, m, component_eta[i, ])
     }
     beta_lower <- at < (m - 1) / 2
     lp <- beta_cdf(at, beta_lower)
-    if (lp > -log(2)) {
+    # Avoid an enormous second sum when the short tail gives a reliable
+    # complement. A probability near one still needs the opposite tail.
+    if (lp > -log(2) && (m <= 1e6 || lp > -1e-5)) {
       beta_lower <- !beta_lower
       lp <- beta_cdf(at, beta_lower)
     }
@@ -214,7 +239,7 @@
     p <- rep_len(p, n)
     if (any(p > (if (log_p) 0 else 1), na.rm = TRUE) ||
         (!log_p && any(p < 0, na.rm = TRUE)))
-      stop("Zero-inflated beta-binomial probabilities must lie in [0, 1]", call. = FALSE)
+      stop("Beta-binomial probabilities must lie in [0, 1]", call. = FALSE)
     target <- if (log_p) p else log(p)
     left_end <- if (lower_tail) -Inf else 0
     right_end <- if (lower_tail) 0 else -Inf

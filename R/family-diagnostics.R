@@ -25,7 +25,10 @@
 #'   from a two-column response in `y` that gives successes and failures. For
 #'   `zibeta_binomial()`, the chance of observing zero includes zeros from both
 #'   parts of the model. The cumulative probability just below zero is zero.
-#'   CDF and quantile calculations can be slow for groups with many trials.
+#'   CDFs and quantiles use bounded blocks of beta-binomial probabilities,
+#'   including for [dirmult()] margins. A tail sum requiring more than
+#'   one million terms raises an error. Short tails remain available for
+#'   larger groups with integer totals up to `2^53`.
 #'
 #'   For [betals()], [betabinomial()] and [zibeta_binomial()], simulated QQ
 #'   and worm plots compute deviance residuals from each simulated response.
@@ -308,52 +311,13 @@ NULL
   list(lower = pmin(value, limit), upper = pmax(value, limit))
 }
 
-# Sum the beta-binomial PMF directly, evaluating the requested tail rather than
-# subtracting a lower-tail probability from one. Totals are observation-specific.
+# Use the log-tail recurrence and inverse with no structural zeros. Keep
+# the unweighted log mass private to the zero-inflated family.
 .inlaws_bb_distribution <- function(p, phi, trials) {
-  force(p); force(phi); force(trials)
-  n <- length(p)
-  log_mass <- function(k, i) {
-    if (p[i] == 0 || p[i] == 1) return(ifelse(k == trials[i] * p[i], 0, -Inf))
-    eta <- cbind(rep.int(stats::qlogis(p[i]), length(k)), rep.int(log(phi[i]), length(k)))
-    .bb_derivatives(k, rep.int(trials[i], length(k)), eta, order = 0L)$l0
-  }
-  phi <- rep_len(phi, n)
-  if (length(trials) != n || anyNA(p) || anyNA(phi) || anyNA(trials) ||
-      any(!is.finite(p) | p < 0 | p > 1) || any(!is.finite(phi) | phi <= 0) ||
-      any(!is.finite(trials) | trials < 0 | trials != floor(trials)))
-    stop("Beta-binomial diagnostics require valid probabilities, positive precision and integer trial totals", call. = FALSE)
-  cdf <- function(q, log_p = FALSE, lower_tail = TRUE) {
-    q <- rep_len(q, n)
-    lp <- vapply(seq_len(n), function(i) {
-      at <- floor(q[i]); size <- trials[i]
-      if (is.na(at)) return(NA_real_)
-      if (at < 0) return(if (lower_tail) -Inf else 0)
-      if (at >= size) return(if (lower_tail) 0 else -Inf)
-      k <- if (lower_tail) seq.int(0, at) else seq.int(at + 1, size)
-      z <- log_mass(k, i); top <- max(z)
-      if (top == -Inf) -Inf else min(0, top + log(sum(exp(z - top))))
-    }, numeric(1))
-    if (log_p) lp else exp(lp)
-  }
-  qf <- function(p, log_p = FALSE, lower_tail = TRUE) {
-    p <- rep_len(p, n)
-    if (anyNA(p) || any(if (log_p) p > 0 else p < 0 | p > 1))
-      stop("Beta-binomial probabilities must lie in [0, 1]", call. = FALSE)
-    vapply(seq_len(n), function(i) {
-      prob <- if (log_p) exp(p[i]) else p[i]
-      if (!lower_tail) prob <- if (log_p) -expm1(p[i]) else 1 - prob
-      if (prob == 0) return(0)
-      if (prob == 1) return(trials[i])
-      k <- seq.int(0, trials[i]); cs <- cumsum(exp(log_mass(k, i)))
-      cs[length(cs)] <- 1
-      k[which(cs >= prob)[1L]]
-    }, numeric(1))
-  }
-  list(mean = trials * p, variance = trials * p * (1 - p) * (1 + (trials - 1) / (1 + phi)),
-    cdf = cdf, cdf_left = function(q, log_p = FALSE, lower_tail = TRUE)
-      cdf(ceiling(q) - 1, log_p, lower_tail), qf = qf,
-    rd = function() stats::rbinom(n, trials, stats::rbeta(n, p * phi, (1 - p) * phi)))
+  if (length(trials) != length(p))
+    stop("Beta-binomial diagnostics require one trial total per observation", call. = FALSE)
+  d <- .zibb_distribution(p, phi, 0, trials)
+  d[c("mean", "variance", "cdf", "cdf_left", "qf", "rd")]
 }
 
 .inlaws_dirichlet_draw <- function(a) {

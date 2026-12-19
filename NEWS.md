@@ -154,7 +154,10 @@
 * All family constructors now supply native `gratia_diagnostics()` factories
   without requiring gratia. They bind fitted parameters to response moments,
   count left limits, ordinal and ordered-beta masses, censoring intervals, and
-  beta-binomial count functions. Multivariate families provide component moments
+  beta-binomial count functions. Beta-binomial quantiles retain extreme log
+  probabilities. Tail sums use bounded memory and report an error above one
+  million terms, including for `dirmult()` margins.
+  Multivariate families provide component moments
   and marginal CDFs with joint simulation. For `dirichlet()` and
   `logistic_normal()`, `gratia::posterior_samples()` uses the full set of
   distribution parameters from each coefficient draw. Heavy-tail families

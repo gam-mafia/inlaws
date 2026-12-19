@@ -30,7 +30,10 @@ of successes. The trial totals come from the rows used to fit the model or
 from a two-column response in \code{y} that gives successes and failures. For
 \code{zibeta_binomial()}, the chance of observing zero includes zeros from both
 parts of the model. The cumulative probability just below zero is zero.
-CDF and quantile calculations can be slow for groups with many trials.
+CDFs and quantiles use bounded blocks of beta-binomial probabilities,
+including for \code{\link[=dirmult]{dirmult()}} margins. A tail sum requiring more than
+one million terms raises an error. Short tails remain available for
+larger groups with integer totals up to \code{2^53}.
 
 For \code{\link[=betals]{betals()}}, \code{\link[=betabinomial]{betabinomial()}} and \code{\link[=zibeta_binomial]{zibeta_binomial()}}, simulated QQ
 and worm plots compute deviance residuals from each simulated response.
