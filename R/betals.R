@@ -58,6 +58,7 @@
 #' each simulated response in QQ and worm plots. Mathematical details are in
 #' `inst/maths/betals.md` in the package source.
 #' @seealso [mgcv::betar()], [ordbeta()], [betabinomial()]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

@@ -35,7 +35,7 @@
 #'   Responses must be finite nonnegative integers. Weights must be finite
 #'   and nonnegative, with at least one positive count having positive weight.
 #'   Weights multiply likelihood contributions. Missing rows follow `gam()`'s
-#'   `na.action`. The additional likelihood scale is fixed at one.
+#'   `na.action`.
 #'
 #'   Use `~ 1` to estimate constant dispersion. Its REML estimate need not
 #'   match [cmp()], because dispersion is a regression coefficient here
@@ -50,6 +50,7 @@
 #'   Null deviance fits a constant mean predictor with fitted dispersions
 #'   and mean offsets retained. These are conditional mean-fit diagnostics.
 #' @seealso [cmp()]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

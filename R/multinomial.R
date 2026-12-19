@@ -106,6 +106,7 @@
 #' default leave-one-out NCV or QNCV, `gam()` uses the remaining rows directly.
 #' See `vignette("family-compatibility", package = "inlaws")` for details.
 #' @seealso [dirmult()], [mgcv::multinom()], [family_diagnostics]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-jackknife
 #' @export
@@ -155,11 +156,6 @@ multinomial <- function(K = 1) {
     if (length(attr(X, "lpi")) != K)
       stop("multinomial requires one formula per non-reference category", call. = FALSE)
 
-    optimizer <- get0("optimizer", envir = parent.frame(), inherits = FALSE)
-    if (length(optimizer) && optimizer[1L] == "efs" && length(G$sp) &&
-        ((!is.null(G$L) && !isTRUE(all.equal(unname(G$L), diag(length(G$sp)),
-                                            check.attributes = FALSE))) || any(G$lsp0 != 0)))
-      stop("multinomial EFS requires all smoothing parameters free and unlinked, or all fixed; use an outer optimizer", call. = FALSE)
     family <- G$family
     family$training.offset <- off
     family$category.names <- colnames(y)

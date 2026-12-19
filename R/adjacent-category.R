@@ -98,6 +98,7 @@
 #' `bam()` and `gamm()` are unavailable. Analytic likelihood derivatives are
 #' provided through fourth order. The number of distinct fourth derivatives
 #' per observation grows as `choose(R + 2, 4)`, so use modest category counts.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

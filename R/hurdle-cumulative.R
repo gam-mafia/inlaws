@@ -93,6 +93,7 @@
 #' Fits support REML, NCV, and QNCV in `gam()`. NCV and QNCV use outer BFGS.
 #' The family is intended for modest numbers of categories. When estimating
 #' gaps, the number of higher-order likelihood derivatives grows rapidly.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

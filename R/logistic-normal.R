@@ -86,6 +86,7 @@
 #' quantile diagnostics. It computes the moments and higher-dimensional CDFs
 #' by deterministic numerical integration. Two-part marginal CDFs use the
 #' normal distribution on the logit scale. See [family_diagnostics].
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @seealso [dirichlet()], [mgcv::mvn()]

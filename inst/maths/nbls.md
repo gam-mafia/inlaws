@@ -142,3 +142,10 @@ For compatibility with mgcv 1.9-3, the family's `preinitialize` hook also
 supplies `G$offxset` as an alias of `G$offset`: that version's EFS dispatch
 uses the misspelled name. This preserves offsets in fitting and fitted values
 without changing mgcv or persisting training offsets in family callbacks.
+
+With free smoothing parameters, the EFS update in `gam()` assumes that
+each penalty has its own free parameter. In mgcv's log parameterisation
+`L %*% rho + lsp0`, this requires an identity map and a zero offset.
+Fixing a smoothing parameter at one still removes a column from `L` even
+though its log offset is zero. When all parameters are fixed there is
+no update to check.

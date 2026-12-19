@@ -103,10 +103,15 @@ dimensions in the trace-only third-order route.
 ## REML and cross-validation
 
 REML supports outer Newton (fourth derivatives), outer BFGS (third derivatives),
-and EFS (second derivatives). EFS uses gamma one and requires all smoothing
-parameters free and unlinked, or all fixed, because its mgcv driver does not
-apply reduced smoothing-parameter maps. A preinitialization hook supplies
+and EFS (second derivatives). EFS requires all smoothing parameters free and
+unlinked, or all fixed, because its mgcv driver does not apply reduced
+smoothing-parameter maps. A preinitialization hook supplies
 `offxset` for mgcv 1.9-3's misspelled EFS offset argument. NCV/QNCV use BFGS.
+
+With free smoothing parameters, mgcv's `efsud()` evaluates the inner fits
+and their REML scores with `gamma = 1`. In mgcv 1.9-3 and 1.9-4 the EFS
+updates also ignore the supplied `gamma`. In 1.9-5 it multiplies the proposed
+ratio of new to old smoothing parameters before step length adjustment.
 
 The NCV callback follows the existing signed-Hessian machinery in scatlss.
 It uses mgcv's conjugate-gradient deletion solve with all curvature signs

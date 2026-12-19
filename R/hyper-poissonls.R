@@ -33,8 +33,10 @@
 #'   REML supports outer Newton, outer BFGS, and extended Fellner--Schall
 #'   (`optimizer = "efs"`). NCV and QNCV use BFGS, including default leave-one-out
 #'   or explicit `nei` neighbourhoods. EFS selects REML and requires all smoothing
-#'   parameters free and unlinked, or all fixed; use an outer optimizer for
-#'   partly fixed or linked smoothing parameters. EFS uses gamma = 1 as in mgcv.
+#'   parameters free and unlinked, or all fixed. Use an outer optimizer for
+#'   partly fixed or linked smoothing parameters. EFS evaluates each inner
+#'   fit with `gamma = 1`. From mgcv 1.9-5, the supplied `gamma` scales the
+#'   smoothing parameter updates and can change the selected smoothness.
 #'   ML, `bam()` and `gamm()` are unsupported. On mgcv 1.9-3, fixed smoothing
 #'   parameters with a later intercept-only predictor may require
 #'   `G <- gam(..., fit = FALSE)` followed by `gam(G = G, sp = ...)`.
@@ -42,8 +44,8 @@
 #'   Responses must be finite nonnegative integers. Weights must be finite and
 #'   nonnegative, with positive total and at least one positive count among
 #'   positive-weight observations. Weights multiply the likelihood and all its
-#'   derivatives. Missing rows follow `gam()`'s `na.action`. Additional likelihood
-#'   scale is fixed at one. On mgcv 1.9-4, fully unpenalized NCV/QNCV models
+#'   derivatives. Missing rows follow `gam()`'s `na.action`.
+#'   On mgcv 1.9-4, fully unpenalized NCV/QNCV models
 #'   require explicit `nei` with `jackknife = FALSE` to avoid an upstream
 #'   empty-penalty covariance error.
 #'
@@ -73,6 +75,7 @@
 #'   Modeling via GAMLSS. The R Journal.
 #'   <https://journal.r-project.org/articles/RJ-2026-004/>.
 #' @seealso [cmpls()], [family_diagnostics]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife
@@ -138,16 +141,9 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
 }
 
 .hp_preinitialize <- function(G) {
-  # This hook runs in estimate.gam(), including for supplied G objects.
-  # Read the actual requested optimizer there, rather than capturing one at setup.
-  opt <- get0("optimizer", envir = parent.frame(), inherits = FALSE)
-  method <- get0("method", envir = parent.frame(), inherits = FALSE)
+  method <- G$method
   if (length(method) && !method %in% c("GCV.Cp", "REML", "NCV", "QNCV"))
     stop("hyper_poissonls supports REML, NCV and QNCV")
-  if (length(opt) && opt[1] == "efs" && length(G$sp) &&
-      ((!is.null(G$L) && !isTRUE(all.equal(unname(G$L),
-        diag(length(G$sp)), check.attributes = FALSE))) || any(G$lsp0 != 0)))
-    stop("hyper_poissonls EFS requires all smoothing parameters free and unlinked, or all fixed; use an outer optimizer")
   # mgcv 1.9-3's general-family EFS dispatch misspells this field.
   list(offxset = G$offset)
 }

@@ -41,6 +41,7 @@
 #'   Null deviance fits a constant mean predictor with fitted dispersions and
 #'   mean offsets retained. These are conditional mean-fit diagnostics.
 #'   Mathematical details are in `inst/maths/pigls.md` in the package source.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

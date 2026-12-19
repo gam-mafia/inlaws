@@ -40,6 +40,7 @@
 #' and AIC include the original-response Jacobian and density constants.
 #' @return A `general.family` object for [mgcv::gam()].
 #' @seealso [log_logistic()]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

@@ -60,6 +60,7 @@
 #'   count. The family has no standalone `rd`, `cdf` or `qf` callbacks.
 #'   Mathematical details are in the source file
 #'   `inst/maths/betabinomial.md`.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

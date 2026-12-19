@@ -30,9 +30,12 @@ method. Identity and square-root mean links require positive predictors.
 
 REML fitting supports outer Newton, outer BFGS, and extended Fellner--Schall
 (\code{optimizer = "efs"}), using analytic derivatives through fourth order.
-NCV and QNCV are also supported in \code{gam()}. Use \code{gam()} for both predictors.
-Observations must be
-nonnegative integer counts, with finite nonnegative prior weights.
+EFS requires all smoothing parameters to be free and unlinked or all
+fixed. For linked or partly fixed smoothing parameters, use outer Newton
+or BFGS with REML. NCV and QNCV use BFGS.
+
+Observations must be nonnegative integer counts, with finite nonnegative
+prior weights.
 An all-zero response among positive-weight observations is not identifiable
 and is rejected. Size can tend to infinity for Poisson or underdispersed
 data; it is not artificially bounded, and finite size estimates and their
@@ -52,6 +55,14 @@ weight the likelihood; they do not change the distribution simulated for
 an individual observation. Mathematical details are in
 \code{inst/maths/nbls.md} in the package source.
 }
+\section{Likelihood scale}{
+
+The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}
+or use \code{scale = 1}. Nonpositive values select the family default. Other
+positive values cause an error. This setting is separate from any scale
+or dispersion modelled by a linear predictor.
+}
+
 \section{Offsets with a list of formulas}{
 
 Put each \code{offset()} term in the formula for the predictor it affects.

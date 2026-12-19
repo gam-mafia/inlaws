@@ -51,6 +51,14 @@ Null deviance fits a constant mean predictor retaining mean offsets and
 fitted scales, providing a conditional mean-fit diagnostic. Log likelihood
 and AIC include the original-response Jacobian and density constants.
 }
+\section{Likelihood scale}{
+
+The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}
+or use \code{scale = 1}. Nonpositive values select the family default. Other
+positive values cause an error. This setting is separate from any scale
+or dispersion modelled by a linear predictor.
+}
+
 \section{Offsets with a list of formulas}{
 
 Put each \code{offset()} term in the formula for the predictor it affects.

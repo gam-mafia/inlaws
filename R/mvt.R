@@ -136,6 +136,7 @@
 #' [brms multivariate model formulas](
 #' https://paulbuerkner.com/brms/reference/mvbrmsformula.html).
 #' @seealso [scatlss()], [mgcv::mvn()], [family_diagnostics]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @export
 #' @examples

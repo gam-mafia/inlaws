@@ -20,9 +20,12 @@
 #'
 #'   REML fitting supports outer Newton, outer BFGS, and extended Fellner--Schall
 #'   (`optimizer = "efs"`), using analytic derivatives through fourth order.
-#'   NCV and QNCV are also supported in `gam()`. Use `gam()` for both predictors.
-#'   Observations must be
-#'   nonnegative integer counts, with finite nonnegative prior weights.
+#'   EFS requires all smoothing parameters to be free and unlinked or all
+#'   fixed. For linked or partly fixed smoothing parameters, use outer Newton
+#'   or BFGS with REML. NCV and QNCV use BFGS.
+#'
+#'   Observations must be nonnegative integer counts, with finite nonnegative
+#'   prior weights.
 #'   An all-zero response among positive-weight observations is not identifiable
 #'   and is rejected. Size can tend to infinity for Poisson or underdispersed
 #'   data; it is not artificially bounded, and finite size estimates and their
@@ -41,6 +44,7 @@
 #'   weight the likelihood; they do not change the distribution simulated for
 #'   an individual observation. Mathematical details are in
 #'   `inst/maths/nbls.md` in the package source.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

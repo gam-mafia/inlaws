@@ -35,8 +35,10 @@
 #'   failure. The shape has no upper bound.
 #'
 #'   In [mgcv::gam()], REML uses outer Newton, outer BFGS or extended
-#'   Fellner--Schall (`optimizer = "efs"`). EFS uses `gamma = 1` internally
-#'   and requires all smoothing parameters free and unlinked, or all fixed.
+#'   Fellner--Schall (`optimizer = "efs"`). EFS requires all smoothing
+#'   parameters free and unlinked, or all fixed. EFS evaluates each inner
+#'   fit with `gamma = 1`. From mgcv 1.9-5, the supplied `gamma` scales the
+#'   smoothing parameter updates and can change the selected smoothness.
 #'   mgcv passes an unset objective scale to the outer `nlm` and `optim`
 #'   optimizers for general families, so those optimizers are unavailable.
 #'   Use outer Newton or BFGS when EFS is unsuitable.
@@ -84,6 +86,7 @@
 #'   *Environmetrics*, 33(6), e2742.
 #'   [DOI 10.1002/env.2742](https://doi.org/10.1002/env.2742)
 #' @seealso [family_diagnostics], [gpdlss()], [mgcv::gam()]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife-without-deviance
@@ -204,17 +207,13 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
 }
 
 .bgev_preinitialize <- function(G) {
-  opt <- get0("optimizer", envir = parent.frame(), inherits = FALSE)
-  method <- get0("method", envir = parent.frame(), inherits = FALSE)
+  opt <- G$optimizer
+  method <- G$method
   if (length(method) && !method %in% c("REML", "NCV", "QNCV"))
     stop("bgevlss supports REML, NCV and QNCV in gam()")
   if (length(opt) >= 2L && identical(opt[1L], "outer") && length(G$sp) &&
       opt[2L] %in% c("nlm", "optim"))
     stop("mgcv does not supply the required objective scale to nlm or optim for general families; use Newton, BFGS or EFS")
-  if (identical(opt[1L], "efs") && length(G$sp) &&
-      ((!is.null(G$L) && !isTRUE(all.equal(unname(G$L),
-          diag(length(G$sp)), check.attributes = FALSE))) || any(G$lsp0 != 0)))
-    stop("bgevlss EFS in gam() requires all smoothing parameters free and unlinked, or all fixed")
   list(y = .bgev_response(G$y), offxset = G$offset)
 }
 

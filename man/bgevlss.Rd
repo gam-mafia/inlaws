@@ -47,8 +47,10 @@ blend width below the resolution of the response can cause numerical
 failure. The shape has no upper bound.
 
 In \code{\link[mgcv:gam]{mgcv::gam()}}, REML uses outer Newton, outer BFGS or extended
-Fellner--Schall (\code{optimizer = "efs"}). EFS uses \code{gamma = 1} internally
-and requires all smoothing parameters free and unlinked, or all fixed.
+Fellner--Schall (\code{optimizer = "efs"}). EFS requires all smoothing
+parameters free and unlinked, or all fixed. EFS evaluates each inner
+fit with \code{gamma = 1}. From mgcv 1.9-5, the supplied \code{gamma} scales the
+smoothing parameter updates and can change the selected smoothness.
 mgcv passes an unset objective scale to the outer \code{nlm} and \code{optim}
 optimizers for general families, so those optimizers are unavailable.
 Use outer Newton or BFGS when EFS is unsuitable.
@@ -91,6 +93,14 @@ reported as \code{Inf} otherwise. Response and Pearson residuals require
 their corresponding moments. Deviance and null deviance are undefined.
 Use PIT or quantile residuals when moments are unavailable.
 }
+\section{Likelihood scale}{
+
+The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}
+or use \code{scale = 1}. Nonpositive values select the family default. Other
+positive values cause an error. This setting is separate from any scale
+or dispersion modelled by a linear predictor.
+}
+
 \section{Offsets with a list of formulas}{
 
 Put each \code{offset()} term in the formula for the predictor it affects.

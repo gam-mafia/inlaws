@@ -46,8 +46,10 @@ not artificially bounded.
 REML supports outer Newton, outer BFGS, and extended Fellner--Schall
 (\code{optimizer = "efs"}). NCV and QNCV use BFGS, including default leave-one-out
 or explicit \code{nei} neighbourhoods. EFS selects REML and requires all smoothing
-parameters free and unlinked, or all fixed; use an outer optimizer for
-partly fixed or linked smoothing parameters. EFS uses gamma = 1 as in mgcv.
+parameters free and unlinked, or all fixed. Use an outer optimizer for
+partly fixed or linked smoothing parameters. EFS evaluates each inner
+fit with \code{gamma = 1}. From mgcv 1.9-5, the supplied \code{gamma} scales the
+smoothing parameter updates and can change the selected smoothness.
 ML, \code{bam()} and \code{gamm()} are unsupported. On mgcv 1.9-3, fixed smoothing
 parameters with a later intercept-only predictor may require
 \code{G <- gam(..., fit = FALSE)} followed by \code{gam(G = G, sp = ...)}.
@@ -55,8 +57,8 @@ parameters with a later intercept-only predictor may require
 Responses must be finite nonnegative integers. Weights must be finite and
 nonnegative, with positive total and at least one positive count among
 positive-weight observations. Weights multiply the likelihood and all its
-derivatives. Missing rows follow \code{gam()}'s \code{na.action}. Additional likelihood
-scale is fixed at one. On mgcv 1.9-4, fully unpenalized NCV/QNCV models
+derivatives. Missing rows follow \code{gam()}'s \code{na.action}.
+On mgcv 1.9-4, fully unpenalized NCV/QNCV models
 require explicit \code{nei} with \code{jackknife = FALSE} to avoid an upstream
 empty-penalty covariance error.
 
@@ -83,6 +85,14 @@ tails extend beyond the normalization support when necessary. Extreme
 parameters can exhaust the numerical controls and cause an explicit error.
 Mathematical details are in \code{inst/maths/hyper-poissonls.md}.
 }
+\section{Likelihood scale}{
+
+The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}
+or use \code{scale = 1}. Nonpositive values select the family default. Other
+positive values cause an error. This setting is separate from any scale
+or dispersion modelled by a linear predictor.
+}
+
 \section{Offsets with a list of formulas}{
 
 Put each \code{offset()} term in the formula for the predictor it affects.
