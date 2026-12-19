@@ -424,14 +424,17 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   out[invalid | is.na(p)] <- NaN
   out
 }
-.zinb_cdf <- function(q, mu, hurdle, logp = FALSE) {
+.zinb_cdf <- function(q, mu, hurdle, logp = FALSE, lower_tail = TRUE) {
   q <- rep_len(q, nrow(mu))
   ls <- log(mu[, 2]) + stats::pnbinom(q, mu = mu[, 1], size = mu[, 3], lower.tail = FALSE, log.p = TRUE)
   if (hurdle) ls <- ls - .zinb_logpositive(mu[, 1], mu[, 3])
   ls <- pmin(ls, 0)
-  ans <- -expm1(ls)
-  ans[q < 0] <- 0
-  if (logp) log(ans) else ans
+  ls[q < 0] <- 0
+  # The survival probability remains informative after the CDF rounds
+  # to one. Convert to the requested tail only once.
+  if (!lower_tail) return(if (logp) ls else exp(ls))
+  if (!logp) return(-expm1(ls))
+  ifelse(ls < -log(2), log1p(-exp(ls)), log(-expm1(ls)))
 }
 .zinb_moments <- function(mu, hurdle, eta = NULL) {
   m <- mu[, 1L]

@@ -125,6 +125,10 @@ NULL
         gpoisson = family$variance(m), pig = family$variance(m),
         pigls = m + mu[, 2L] * m^2,
         mixture = {
+          out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
+            .zinb_cdf(q, mu, family$hurdle, log_p, lower_tail)
+          out$cdf_left <- function(q, log_p = FALSE, lower_tail = TRUE)
+            out$cdf(ceiling(q) - 1, log_p, lower_tail)
           moments <- .zinb_moments(mu, family$hurdle, if (!missing(eta)) eta)
           out$mean <- moments$mean
           moments$variance
