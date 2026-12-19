@@ -52,6 +52,7 @@
 #' threshold selection. *Water Resources Research*, 52, 2753–2769.
 #' \doi{10.1002/2015WR018552}
 #' @return An mgcv `general.family` object.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife-without-deviance
@@ -105,13 +106,6 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
 }
 
 .egpd_preinitialize <- function(G) {
-  # estimate.gam() resolves the actual optimizer before calling this hook.
-  # scasm.fit() has no optimizer formal and handles linked/fixed penalties.
-  opt <- get0("optimizer", envir = parent.frame(), inherits = FALSE)
-  if (length(opt) && opt[1L] == "efs" && length(G$sp) &&
-      ((!is.null(G$L) && !isTRUE(all.equal(G$L, diag(length(G$sp)),
-                                          check.attributes = FALSE))) || any(G$lsp0 != 0)))
-    stop("egpdlss EFS requires all smoothing parameters free and unlinked, or all fixed; use an outer optimizer")
   # The general-family EFS dispatch uses this spelling in mgcv 1.9-3.
   list(offxset = G$offset)
 }

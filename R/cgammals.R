@@ -51,6 +51,7 @@
 #'   null deviance fits a constant mean with fitted dispersions and mean
 #'   offsets retained. Response and Pearson residuals are `NA` for censored
 #'   observations. Mathematical details are in `inst/maths/cgammals.md`.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

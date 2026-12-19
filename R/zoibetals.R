@@ -72,6 +72,7 @@
 #' floating-point arithmetic. Mathematical notes and a reproducible comparison
 #' with [ordbeta()] are in `inst/maths/zoibetals.md` and
 #' `inst/examples/zoibetals.R` in the source package.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @export
 #' @examples
@@ -91,10 +92,6 @@ zoibetals <- function(inflation = c("both", "zero", "one")) {
     .bi_validate(G$y, G$w, endpoints)
     if (length(attr(G$X, "lpi")) != q)
       stop("zoibetals requires ", q, " formulas: mu, phi, then active endpoint logits")
-    if (length(G$sp) > 0 && ((!is.null(G$L) &&
-        !isTRUE(all.equal(unname(G$L), diag(length(G$sp)), check.attributes = FALSE))) ||
-        any(G$lsp0 != 0)))
-      stop("zoibetals EFS requires all smoothing parameters free and unlinked, or all fixed")
     # mgcv 1.9-3/1.9-4's EFS caller uses the misspelled G$offxset.
     list(offxset = G$offset)
   }

@@ -74,6 +74,7 @@
 #' Simulate counts by drawing gamma variates with shapes `phi * p`, normalizing
 #' them to probabilities, then calling `rmultinom()` with the desired total.
 #' The example illustrates this at moderate concentration.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife
@@ -121,13 +122,6 @@ dirmult <- function(K=1) {
   }
   preinitialize <- function(G) {
     validate(G$y,G$w)
-    # estimate.gam() resolves the optimizer before calling this hook, also
-    # when gam() is called with an existing setup object.
-    opt <- get0("optimizer", envir = parent.frame(), inherits = FALSE)
-    if (length(opt) && opt[1L] == "efs" && length(G$sp) &&
-        ((!is.null(G$L) && !isTRUE(all.equal(unname(G$L),
-          diag(length(G$sp)), check.attributes = FALSE))) || any(G$lsp0 != 0)))
-      stop("dirmult EFS requires all smoothing parameters free and unlinked, or all fixed; use an outer optimizer")
     if (length(attr(G$X,"lpi"))!=C)
       stop("dirmult requires K probability formulas and one concentration formula")
     fam <- G$family

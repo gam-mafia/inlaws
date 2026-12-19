@@ -57,6 +57,7 @@
 #' `gpd()` is an alias for `gpdlss()`.
 #'
 #' @aliases gpd
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

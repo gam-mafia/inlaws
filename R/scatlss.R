@@ -81,6 +81,7 @@
 #' estimates. [mgcv::shash()] is a different, four-parameter sinh-arcsinh
 #' distribution with a skewness predictor; `scatlss()` is symmetric.
 #' @seealso [mgcv::scat()], [mgcv::shash()], [family_diagnostics]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

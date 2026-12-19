@@ -63,6 +63,7 @@
 #' @return A `general.family` object for [mgcv::gam()].
 #' @seealso [cumulative_link()],
 #'   [brms ordinal parameterizations](https://paulbuerkner.com/brms/articles/brms_families.html#ordinal-and-categorical-models)
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

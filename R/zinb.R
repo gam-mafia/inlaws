@@ -34,8 +34,10 @@
 #'   three component parameters: use `fitted(fit)` or the first three response
 #'   prediction columns, not all six columns.
 #'
-#'   REML supports Newton, BFGS and EFS; NCV and QNCV use BFGS. EFS does not
-#'   optimize NCV. `bam()` and `gamm()` are unsupported. In mgcv 1.9-3,
+#'   REML supports Newton, BFGS and EFS. EFS requires all smoothing parameters
+#'   to be free and unlinked or all fixed. For linked or partly fixed smoothing
+#'   parameters, use outer Newton or BFGS with REML. NCV and QNCV use BFGS.
+#'   `bam()` and `gamm()` are unsupported. In mgcv 1.9-3,
 #'   fixed smoothing parameters with a later predictor having no smooths can
 #'   trigger an upstream setup error: use `G <- gam(..., fit=FALSE)` followed
 #'   by `gam(G=G, sp=...)`, or upgrade to mgcv 1.9-4. Weights multiply the
@@ -53,6 +55,7 @@
 #'   likelihood. Null deviance fits constant mean and probability predictors,
 #'   retaining offsets and fitted sizes; it is conditional on the size fit.
 #'   Mathematical details are in `inst/maths/zinb-zanb.md`.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

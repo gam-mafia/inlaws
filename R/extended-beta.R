@@ -121,6 +121,7 @@
 #'
 #' \url{https://github.com/paul-buerkner/brms/blob/master/inst/chunks/fun_xbeta.stan}
 #' @seealso [betals()], [ordbeta()], [zoibetals()], [family_diagnostics]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-jackknife-without-deviance
 #' @export

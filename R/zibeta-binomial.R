@@ -135,6 +135,7 @@
 #'   retained for fitting. See `vignette("family-compatibility", package =
 #'   "inlaws")` for details.
 #' @seealso [betabinomial()], [zinb()], [family_diagnostics]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-jackknife
 #' @export

@@ -58,6 +58,7 @@
 #'   deviance fits a constant mean predictor with fitted sigmas and the mean
 #'   offset retained; it is a conditional mean-fit diagnostic. Response and
 #'   Pearson residuals are `NA` for censored observations.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

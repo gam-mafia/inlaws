@@ -140,6 +140,7 @@
 #' @references
 #' [Stan Functions Reference, Von Mises distribution](https://mc-stan.org/docs/functions-reference/circular_distributions.html#von-mises-distribution)
 #' and [brms response distributions, Circular models](https://paulbuerkner.com/brms/articles/brms_families.html#circular-models).
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-jackknife
 #' @export
@@ -195,8 +196,6 @@ von_mises <- function(link = list("tan_half", "log"), period = NULL) {
       if (!identical(optimizer[1L], "outer") ||
           !optimizer[2L] %in% c("newton", "bfgs"))
         stop("von_mises requires the outer Newton or BFGS optimizer", call. = FALSE)
-      if (!scale %in% c(0, 1))
-        stop("von_mises likelihood scale is fixed at one", call. = FALSE)
     }),
     preinitialize = .von_mises_preinitialize, init = .von_mises_init,
     initialize = expression({

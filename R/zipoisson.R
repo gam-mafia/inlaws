@@ -57,6 +57,7 @@
 #' @references
 #'   [Stan User's Guide: Zero-inflated and hurdle models](https://mc-stan.org/docs/stan-users-guide/finite-mixtures.html#zero-inflated-and-hurdle-models).
 #'   [brms family reference](https://paulbuerkner.com/brms/reference/brmsfamily.html).
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

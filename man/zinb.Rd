@@ -49,8 +49,10 @@ coefficient uncertainty. Distribution callbacks still take the original
 three component parameters: use \code{fitted(fit)} or the first three response
 prediction columns, not all six columns.
 
-REML supports Newton, BFGS and EFS; NCV and QNCV use BFGS. EFS does not
-optimize NCV. \code{bam()} and \code{gamm()} are unsupported. In mgcv 1.9-3,
+REML supports Newton, BFGS and EFS. EFS requires all smoothing parameters
+to be free and unlinked or all fixed. For linked or partly fixed smoothing
+parameters, use outer Newton or BFGS with REML. NCV and QNCV use BFGS.
+\code{bam()} and \code{gamm()} are unsupported. In mgcv 1.9-3,
 fixed smoothing parameters with a later predictor having no smooths can
 trigger an upstream setup error: use \code{G <- gam(..., fit=FALSE)} followed
 by \code{gam(G=G, sp=...)}, or upgrade to mgcv 1.9-4. Weights multiply the
@@ -69,6 +71,14 @@ likelihood. Null deviance fits constant mean and probability predictors,
 retaining offsets and fitted sizes; it is conditional on the size fit.
 Mathematical details are in \code{inst/maths/zinb-zanb.md}.
 }
+\section{Likelihood scale}{
+
+The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}
+or use \code{scale = 1}. Nonpositive values select the family default. Other
+positive values cause an error. This setting is separate from any scale
+or dispersion modelled by a linear predictor.
+}
+
 \section{Offsets with a list of formulas}{
 
 Put each \code{offset()} term in the formula for the predictor it affects.

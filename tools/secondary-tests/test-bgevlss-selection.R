@@ -16,6 +16,21 @@ efs <- check_reml("efs")
 expect_close(as.numeric(newton$gcv.ubre), as.numeric(bfgs$gcv.ubre), 1e-6)
 expect_close(as.numeric(newton$gcv.ubre), as.numeric(efs$gcv.ubre), 1e-4)
 
+# From mgcv 1.9-5, gamma scales the proposed EFS update. The inner fits
+# still use gamma = 1, so reconstruct ordinary REML at the selected penalty.
+adjusted <- gam(
+  form, family = f, data = d, method = "REML", optimizer = "efs", gamma = 1.5
+)
+expect_identical(adjusted$method, "REML")
+expect_identical(adjusted$optimizer, "efs")
+expect_identical(adjusted$outer.info$conv, "full convergence")
+expect_close(as.numeric(adjusted$gcv.ubre), reml_score(adjusted))
+if (packageVersion("mgcv") >= "1.9.5") {
+  expect_true(adjusted$sp > efs$sp)
+} else {
+  expect_close(adjusted$sp, efs$sp)
+}
+
 # Let each leave-one-out criterion select its own smoothing parameter.
 # Compare the reported criterion with a reconstruction from the
 # deletion predictions. Exact and quadratic scores must differ.

@@ -59,6 +59,7 @@
 #' reference. The fitting criteria and uncertainty calculations differ:
 #' this family uses penalized likelihood with smoothing parameter selection.
 #' Use explicit namespaces when both packages are attached.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife-without-deviance

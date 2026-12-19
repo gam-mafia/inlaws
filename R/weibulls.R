@@ -47,6 +47,7 @@
 #' Null deviance fits a constant log mean, retaining mean offsets and fitted
 #' shapes. With no mean intercept it uses the offsets alone.
 #' @seealso [weibull()], [family_diagnostics]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife
@@ -127,18 +128,9 @@ weibulls <- function(link = list("log", "log")) {
   if (length(jj) != 2L) stop("weibulls requires two formulae", call. = FALSE)
   if (anyDuplicated(unlist(jj)))
     stop("weibulls requires a separate coefficient block in each predictor", call. = FALSE)
-  opt <- get0("optimizer", envir = parent.frame(), inherits = FALSE)
-  method <- get0("method", envir = parent.frame(), inherits = FALSE)
+  method <- G$method
   if (length(method) && !method %in% c("REML", "NCV", "GCV.Cp"))
     stop("weibulls supports REML, NCV and QNCV", call. = FALSE)
-  scale <- get0("scale", envir = parent.frame(), inherits = FALSE)
-  if ((!is.null(scale) && scale != 1) || G$family$scale != 1)
-    stop("Weibull likelihood scale is fixed at one", call. = FALSE)
-  if (length(opt) && opt[1L] == "efs" && length(G$sp) &&
-      ((!is.null(G$L) && !isTRUE(all.equal(unname(G$L), diag(length(G$sp))))) ||
-       any(G$lsp0 != 0)))
-    stop("weibulls EFS requires all smoothing parameters free and unlinked, or all fixed",
-         call. = FALSE)
   # mgcv 1.9-3's EFS path reads this spelling.
   list(offxset = G$offset)
 }

@@ -219,6 +219,11 @@
 
 ## Bug fixes
 
+* In `gam()`, reject partly fixed or linked smoothing parameters before
+  extended Fellner–Schall (EFS) optimisation starts. This avoids an internal
+  mgcv error in families including `nbls()`, `zinb()` and `zanb()`. EFS
+  still accepts all-free, unlinked parameters and entirely fixed models.
+
 * With `na.action = na.exclude`, `cgammals()`, `clognormalls()`, `gpdlss()`,
   `log_logisticls()`, `nbls()`, `zinb()` and `zanb()` now calculate deviance
   from the rows used to fit the model. Residuals still contain `NA` at
@@ -234,8 +239,12 @@
 
 * Isolate estimated nuisance state across direct fits, including for the
   censored, ordinal, and count families. Report likelihood and deviance
-  at the final parameters in discrete BAM. Reject nonunit likelihood scales
-  in `gam()` for fixed-scale extended families.
+  at the final parameters in discrete BAM.
+
+* Reject nonunit likelihood scales in `gam()` for fixed-scale extended
+  families and in `gam()` and `scasm()` for general families, including
+  when reusing a setup. Previously a fitted model could report a scale
+  inconsistent with the likelihood and coefficient covariance.
 
 * Stabilize generalized Poisson BAM working information and preserve the
   NCV settings when initializing its family.

@@ -56,6 +56,7 @@
 #'
 #' Fits use REML, NCV, or QNCV in `gam()`. Newton and BFGS are tested for
 #' REML, and NCV and QNCV use BFGS.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

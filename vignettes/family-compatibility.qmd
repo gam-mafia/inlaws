@@ -80,6 +80,33 @@ comparisons. Check `fit$method` and `fit$dinfo` to see which criterion
 and fitter ran. Ordinary BAM requests for NCV enable discretization.
 Discrete fitting is available for fREML and NCV, including NCV on mgcv 1.9-3.
 
+## Likelihood scale and smoothing parameters in general families
+
+The external likelihood scale is fixed at one for every inlaws general
+family. In `gam()` and `scasm()`, omit `scale` or use `scale = 1`.
+Nonpositive values select the family default. Any other positive value
+causes an error, including when reusing a setup with `G`. A predictor
+can still model a distribution parameter such as the size in `nbls()`.
+
+When `gam()` uses extended Fellner–Schall (EFS) updates, all smoothing
+parameters must be free and unlinked, or all must be fixed. For example,
+two smooths with the same `id` in one formula share a smoothing parameter.
+Reusing that `id` in different formulas can leave the parameters independent.
+For linked or partly fixed parameters, use REML with outer Newton or BFGS
+where the family supports it. The separate EFS implementation in `scasm()`
+can handle linked penalties.
+
+NCV and QNCV use BFGS even when you request EFS. In mgcv 1.9-3 and 1.9-4,
+the BFGS covariance calculation can fail for linked or partly fixed
+parameters under NCV or QNCV. Use mgcv 1.9-5 or later for these fits.
+
+When `gam()` estimates smoothing parameters with EFS, mgcv evaluates each
+inner fit and its REML score with `gamma = 1`. In mgcv 1.9-3 and 1.9-4,
+the smoothing updates also ignore the supplied `gamma`. From 1.9-5,
+`gamma` multiplies the proposed ratio of new to old smoothing parameters.
+Changing `gamma` can therefore change the selected smoothness and the
+reported score at that fit.
+
 ## Offsets with a list of formulas
 
 The separate `offset` argument does not identify which linear predictor
@@ -153,8 +180,8 @@ record the optimizer calls and criterion, including the QNCV flag.
 
 - **Hyper-Poisson predictors:** `hyper_poissonls()` models the exact mean and
   dispersion with log links, offsets and shared coefficients. REML supports
-  Newton, BFGS and EFS; NCV/QNCV use BFGS. EFS requires all smoothing parameters
-  free and unlinked, or all fixed, and uses gamma one. The native CDF, quantile,
+  Newton, BFGS and EFS. NCV/QNCV use BFGS. EFS requires all smoothing parameters
+  free and unlinked, or all fixed. The native CDF, quantile,
   simulation and gratia diagnostic callbacks describe the response distribution.
   The shared missing-row neighbourhood guard applies; on mgcv 1.9-4 fully
   unpenalized NCV/QNCV models require explicit `nei` with `jackknife = FALSE`.

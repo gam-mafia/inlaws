@@ -48,7 +48,7 @@ is zero and \code{qf(1, mu)} is infinity. Missing callback inputs return NA.
 Responses must be finite nonnegative integers. Weights must be finite
 and nonnegative, with at least one positive count having positive weight.
 Weights multiply likelihood contributions. Missing rows follow \code{gam()}'s
-\code{na.action}. The additional likelihood scale is fixed at one.
+\code{na.action}.
 
 Use \code{~ 1} to estimate constant dispersion. Its REML estimate need not
 match \code{\link[=cmp]{cmp()}}, because dispersion is a regression coefficient here
@@ -63,6 +63,14 @@ Deviance compares with the saturated mean at each fitted dispersion.
 Null deviance fits a constant mean predictor with fitted dispersions
 and mean offsets retained. These are conditional mean-fit diagnostics.
 }
+\section{Likelihood scale}{
+
+The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}
+or use \code{scale = 1}. Nonpositive values select the family default. Other
+positive values cause an error. This setting is separate from any scale
+or dispersion modelled by a linear predictor.
+}
+
 \section{Offsets with a list of formulas}{
 
 Put each \code{offset()} term in the formula for the predictor it affects.

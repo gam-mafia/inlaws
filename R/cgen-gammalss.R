@@ -59,6 +59,7 @@
 #' use the censoring bounds. Mathematical details are in
 #' `inst/maths/cgen-gammalss.md`.
 #' @seealso [gen_gammalss()], [cgamma()], [censoring_process()]
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife

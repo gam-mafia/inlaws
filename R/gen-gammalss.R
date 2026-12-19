@@ -66,6 +66,7 @@
 #' AIC include the response Jacobian and density constants.
 #' @references Prentice, R. L. (1974). A log gamma model and its maximum
 #' likelihood estimation. Biometrika 61, 539-544.
+#' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
 #' @template ncv-jackknife
