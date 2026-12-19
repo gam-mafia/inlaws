@@ -67,7 +67,9 @@ especially for ZINB. Check convergence and uncertainty; size is not capped.
 Constant size is estimated as a coefficient, unlike \code{\link[mgcv:nb]{mgcv::nb()}}.
 
 Deviance holds fitted size fixed and uses the observation-wise saturated
-likelihood. Null deviance fits constant mean and probability predictors,
+likelihood. A tie with the complete mean takes the positive sign and
+retains its deviance contribution. Null deviance fits constant mean and
+probability predictors,
 retaining offsets and fitted sizes; it is conditional on the size fit.
 Mathematical details are in \code{inst/maths/zinb-zanb.md}.
 }

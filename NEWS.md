@@ -249,6 +249,10 @@
   predicted mean and its standard error outside the positive predictor
   domain. Size and link predictions remain available.
 
+* Preserve positive deviance contributions when the observed count equals
+  the fitted mean in `zinb()`, `zanb()` and `pigls()`. This prevents spurious
+  explained deviance in intercept-only mixture models.
+
 * Retain the deviance contribution of a tied category midpoint in
   `cumulative_link()` residuals. Reject negative, nonfinite or all-zero
   case weights in both `gam()` and `bam()`.

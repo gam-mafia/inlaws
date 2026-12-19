@@ -52,7 +52,9 @@
 #'   Constant size is estimated as a coefficient, unlike [mgcv::nb()].
 #'
 #'   Deviance holds fitted size fixed and uses the observation-wise saturated
-#'   likelihood. Null deviance fits constant mean and probability predictors,
+#'   likelihood. A tie with the complete mean takes the positive sign and
+#'   retains its deviance contribution. Null deviance fits constant mean and
+#'   probability predictors,
 #'   retaining offsets and fitted sizes; it is conditional on the size fit.
 #'   Mathematical details are in `inst/maths/zinb-zanb.md`.
 #' @template likelihood-scale
@@ -503,7 +505,8 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   }
   l <- .zinb_logjet(object$y[ii], eta[ii, , drop = FALSE], object$family$hurdle)$l0
   sat <- .zinb_saturated(object$y[ii], mu[ii, 3], object$family$hurdle)
-  ans[ii] <- sign(r[ii]) * sqrt(pmax(0, 2 * w[ii] * (sat - l)))
+  # A tie with the mixture mean need not maximize the row likelihood.
+  ans[ii] <- ifelse(r[ii] < 0, -1, 1) * sqrt(pmax(0, 2 * w[ii] * (sat - l)))
   ans
 }
 .zinb_null <- function(object, offset = NULL) {
