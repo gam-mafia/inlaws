@@ -40,9 +40,13 @@ check_default <- function(default, explicit) {
 # verify the default scale and the effect of discretizing the smooth.
 for (fixed in c(FALSE, TRUE)) {
   theta <- if (fixed) 0.25 else NULL
-  for (method in c("REML", "ML", "NCV")) {
+  for (method in c("REML", "ML", "NCV", "QNCV")) {
     f <- gam(form, data = d, family = log_logistic(theta), method = method)
     check(f, method, fixed)
+    if (method %in% c("NCV", "QNCV")) {
+      expect_identical(f$family$qapprox, method == "QNCV", info = method)
+      expect_true(is.finite(f$gcv.ubre), info = method)
+    }
     if (method == "NCV" && !fixed) loo <- f
   }
   for (method in c("REML", "ML", "fREML")) {

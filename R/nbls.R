@@ -17,6 +17,10 @@
 #'   have two columns, in the order `mu`, `theta`. Link predictions contain
 #'   `g(mu)`, `log(theta)`. Response prediction standard errors use the delta
 #'   method. Identity and square-root mean links require positive predictors.
+#'   If extrapolation gives a nonpositive mean predictor, response predictions
+#'   return `NA` for the mean and its standard error. The size estimate and
+#'   link predictions remain available. Use a log link if predictions need
+#'   to stay positive over a wider range of covariates.
 #'
 #'   REML fitting supports outer Newton, outer BFGS, and extended Fellner--Schall
 #'   (`optimizer = "efs"`), using analytic derivatives through fourth order.
@@ -58,6 +62,16 @@
 #'                  family = nbls(), method = "REML", data = dat)
 #' head(predict(fit, type = "response"))
 #' head(fit$family$rd(fitted(fit)))
+#'
+#' # Check the predictor before using an extrapolated mean.
+#' set.seed(419)
+#' d <- data.frame(x = runif(200))
+#' d$y <- rnbinom(nrow(d), mu = 2 + 5 * d$x, size = 3)
+#' fit <- mgcv::gam(list(y ~ x, ~ 1), family = nbls(list("sqrt", "log")),
+#'                  method = "REML", data = d)
+#' nd <- data.frame(x = c(0.5, -10))
+#' predict(fit, nd, type = "link")
+#' predict(fit, nd, type = "response", se.fit = TRUE)
 nbls <- function(link = list("log", "log")) {
   if (length(link) != 2L ||
       !all(vapply(link, function(x) is.character(x) && length(x) == 1L &&
@@ -70,6 +84,16 @@ nbls <- function(link = list("log", "log")) {
     # Unlike make.link("log"), do not floor exp(eta): its derivatives must
     # describe exactly the same function as its inverse link.
     if (lnk == "log") z$linkinv <- z$mu.eta <- function(eta) exp(eta)
+    # predict.gam uses both functions directly, including for uncertainty.
+    # Use the same positive branch as the likelihood for constrained means.
+    if (lnk == "identity") {
+      z$linkinv <- function(eta) ifelse(eta > 0, eta, NA_real_)
+      z$mu.eta <- function(eta) ifelse(eta > 0, 1, NA_real_)
+    }
+    if (lnk == "sqrt") {
+      z$linkinv <- function(eta) ifelse(eta > 0, eta^2, NA_real_)
+      z$mu.eta <- function(eta) ifelse(eta > 0, 2 * eta, NA_real_)
+    }
     f <- mgcv::fix.family.link(structure(list(link = lnk, canonical = "none",
       linkfun = z$linkfun, mu.eta = z$mu.eta), class = "family"))
     z[c("d2link", "d3link", "d4link")] <- f[c("d2link", "d3link", "d4link")]
@@ -88,10 +112,6 @@ nbls <- function(link = list("log", "log")) {
   family <- structure(list(family = "nbls", link = unlist(link), nlp = 2L,
     linfo = linfo, tri = mgcv::trind.generator(2), ll = .nbls_ll,
     ncv = .inlaws_gamlss_ncv,
-    # mgcv 1.9-3 passes G$offxset (a typo) to its general-family EFS fitter.
-    # Its supported preinitialize hook can supply this alias without changing
-    # mgcv or capturing training offsets in the likelihood closure.
-    preinitialize = function(G) list(offxset = G$offset),
     initialize = initialize, init = .nbls_initialize, postproc = postproc,
     null.deviance = .nbls_null_deviance, residuals = .nbls_residuals,
     sandwich = function(y, X, coef, wt, family, offset = NULL) {
@@ -321,6 +341,8 @@ nbls <- function(link = list("log", "log")) {
                                                             object$prior.weights))
   if (type %in% c("pearson", "scaled.pearson"))
     r <- sqrt(object$prior.weights) * r / sqrt(mu + mu^2 / theta)
+  # Zero-weight rows can lie outside the fitted mean domain.
+  if (type != "response") r[object$prior.weights == 0] <- 0
   r
 }
 

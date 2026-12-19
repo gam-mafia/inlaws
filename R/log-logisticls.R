@@ -75,7 +75,7 @@ log_logisticls <- function(link = list("log", "logit")) {
     linfo = linfo, tri = mgcv::trind.generator(2), ll = .llogls_ll,
     ncv = .inlaws_gamlss_ncv, initialize = initialize, init = .llogls_init,
     prepare.response = .llog_response,
-    preinitialize = function(G) list(y = .llog_response(G$y), offxset = G$offset),
+    preinitialize = function(G) list(y = .llog_response(G$y)),
     postproc = postproc, residuals = .llogls_residuals,
     null.deviance = .llogls_null_deviance,
     sandwich = function(y, X, coef, wt, family, offset = NULL)

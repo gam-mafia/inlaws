@@ -92,7 +92,6 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
     list(
       family = name, link = unlist(link), nlp = 3L, hurdle = hurdle,
       linfo = linfo, tri = mgcv::trind.generator(3), ll = .zinb_ll,
-      preinitialize = function(G) list(offxset = G$offset),
       initialize = expression({
         n <- rep.int(1, nobs)
         start <- family$init(y, x, E, weights, offset, start, family)
@@ -432,13 +431,27 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   ans[q < 0] <- 0
   if (logp) log(ans) else ans
 }
-.zinb_moments <- function(mu, hurdle) {
-  m <- mu[, 1]
-  p <- mu[, 2]
-  t <- mu[, 3]
-  pos <- if (hurdle) exp(log(m) - .zinb_logpositive(m, t)) else m
-  conditional <- pmax(0, pos * (1 + m * (1 + 1 / t) - pos))
-  list(mean = p * pos, variance = p * conditional + p * (1 - p) * pos^2)
+.zinb_moments <- function(mu, hurdle, eta = NULL) {
+  m <- mu[, 1L]
+  p <- mu[, 2L]
+  r <- m / mu[, 3L]
+  absent <- 1 - p
+  # Preserve tiny zero probabilities when the matching logit is available.
+  if (is.matrix(eta) && nrow(eta) == nrow(mu) && ncol(eta) >= 2L) {
+    same <- which(stats::plogis(eta[, 2L]) == p)
+    absent[same] <- stats::plogis(-eta[same, 2L])
+  }
+  if (hurdle) {
+    a <- mu[, 3L] * log1p(r)
+    a[which(r == 0)] <- m[which(r == 0)]
+    z <- .zanb_component(m, r, a, -expm1(-a))
+    component <- z$mean
+    conditional <- z$variance
+  } else {
+    component <- m
+    conditional <- m * (1 + r)
+  }
+  list(mean = p * component, variance = p * conditional + p * absent * component^2)
 }
 .zinb_saturated <- function(y, theta, hurdle) {
   out <- numeric(length(y))
@@ -449,18 +462,24 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
       log(theta[ii]), .zinb_jet_spec(0)
     )[, 1]
   }
-  if (hurdle) {
-    for (i in which(y > 1)) {
-      # Solve on log scale: tiny sizes can require mu far below machine epsilon.
-      root <- stats::uniroot(
-        function(u) {
-          exp(u - .zinb_logpositive(exp(u), theta[i])) - y[i]
-        },
-        c(min(log(y[i]), log(theta[i])) - 40, log(y[i])),
-        tol = 1e-10
+  # For y = 1 the conditional mass tends to one as mu tends to zero.
+  ii <- which(y > 1)
+  if (hurdle && length(ii)) {
+    roots <- vapply(ii, function(i) {
+      # At mu = y the log mean difference is exactly -log Pr(Y > 0).
+      # Avoid exp(log(y)) - y, which can round below zero at this endpoint.
+      upper <- log(y[i])
+      at_upper <- -.zinb_logpositive(y[i], theta[i])
+      if (at_upper == 0) return(upper)
+      stats::uniroot(
+        function(u) (u - upper) - .zinb_logpositive(exp(u), theta[i]),
+        lower = min(0, log(theta[i])) - 2, upper = upper,
+        f.upper = at_upper, tol = 1e-10
       )$root
-      out[i] <- .zinb_logjet(y[i], matrix(c(root, 0, log(theta[i])), 1), TRUE)$l0 + log(2)
-    }
+    }, numeric(1))
+    # Evaluate all saturated masses together, cancelling log(p) at p = 1/2.
+    eta <- cbind(roots, 0, log(theta[ii]))
+    out[ii] <- .zinb_logjet(y[ii], eta, TRUE)$l0 + log(2)
   }
   out
 }
@@ -469,7 +488,8 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   type <- match.arg(type)
   mu <- object$fitted.values
   w <- object$prior.weights
-  mom <- .zinb_moments(mu, object$family$hurdle)
+  eta <- .inlaws_residual_eta(object)
+  mom <- .zinb_moments(mu, object$family$hurdle, eta)
   r <- object$y - mom$mean
   if (type == "response") {
     return(r)
@@ -481,7 +501,6 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
     ans[ii] <- sqrt(w[ii]) * r[ii] / sqrt(mom$variance[ii])
     return(ans)
   }
-  eta <- .inlaws_residual_eta(object)
   l <- .zinb_logjet(object$y[ii], eta[ii, , drop = FALSE], object$family$hurdle)$l0
   sat <- .zinb_saturated(object$y[ii], mu[ii, 3], object$family$hurdle)
   ans[ii] <- sign(r[ii]) * sqrt(pmax(0, 2 * w[ii] * (sat - l)))

@@ -21,6 +21,28 @@
   residual
 }
 
+.inlaws_multinomial_draw <- function(p, total) {
+  nx <- nrow(p)
+  nc <- ncol(p)
+  # Sequential conditional binomials sample a joint multinomial vector.
+  # rbinom() also supports totals above .Machine$integer.max.
+  draw <- p
+  remaining <- total
+  for (j in seq_len(nc - 1L)) {
+    current <- p[, j]
+    later <- rowSums(p[, seq.int(j + 1L, nc), drop = FALSE])
+    probability <- numeric(nx)
+    available <- current + later > 0
+    probability[available] <- pmin(current, later)[available] /
+      (current + later)[available]
+    count <- stats::rbinom(nx, remaining, probability)
+    draw[, j] <- ifelse(current > later, remaining - count, count)
+    remaining <- remaining - draw[, j]
+  }
+  draw[, nc] <- remaining
+  draw
+}
+
 .multinomial_diagnostics <- function(mu, wt, scale, y, eta) {
   pr <- .multinomial_prob(as.matrix(if (is.null(eta)) mu else eta))
   if (!is.matrix(y) || !identical(dim(y), dim(pr$p)))
@@ -45,25 +67,7 @@
       size[reflected], rare[reflected], log.p = log_p, lower.tail = !lower_tail)
     value
   }
-  rd <- function() {
-    # Sequential conditional binomials sample a joint multinomial vector.
-    # rbinom() also supports totals above .Machine$integer.max.
-    draw <- p
-    remaining <- total
-    for (j in seq_len(nc - 1L)) {
-      current <- p[, j]
-      later <- rowSums(p[, seq.int(j + 1L, nc), drop = FALSE])
-      probability <- numeric(nx)
-      available <- current + later > 0
-      probability[available] <- pmin(current, later)[available] /
-        (current + later)[available]
-      count <- stats::rbinom(nx, remaining, probability)
-      draw[, j] <- ifelse(current > later, remaining - count, count)
-      remaining <- remaining - draw[, j]
-    }
-    draw[, nc] <- remaining
-    draw
-  }
+  rd <- function() .inlaws_multinomial_draw(p, total)
   list(mean = total * p, variance = total * p * complement, continuous = FALSE,
     cdf = cdf, cdf_left = function(q, log_p = FALSE, lower_tail = TRUE)
       cdf(ceiling(q) - 1, log_p, lower_tail),

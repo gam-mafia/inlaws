@@ -148,7 +148,7 @@ betabinomial <- function(link = list("logit", "log")) {
   family <- .inlaws_diagnostic_family(family, "betabinomial")
   # A scalar success-count response avoids mgcv's length(matrix) assumptions.
   # Keep totals in a per-fit family copy, never in shared mutable state.
-  list(y = y, w = wt, family = family, offxset = G$offset)
+  list(y = y, w = wt, family = family)
 }
 
 .bb_softplus <- function(x) pmax(x, 0) + log1p(exp(-abs(x)))
@@ -340,6 +340,24 @@ betabinomial <- function(link = list("logit", "log")) {
 }
 
 .bb_saturated <- function(y, m, logphi) {
+  # With constant or grouped precision many rows have exactly the same
+  # saturated likelihood. Match numeric values directly so that printing
+  # and rounding a log precision cannot merge distinct fits.
+  n <- length(y)
+  if (n < 2L) return(.bb_saturated_rows(y, m, logphi))
+  ord <- order(m, y, logphi, method = "radix")
+  i <- ord[-1L]
+  j <- ord[-n]
+  first <- c(TRUE, m[i] != m[j] | y[i] != y[j] | logphi[i] != logphi[j])
+  if (all(first)) return(.bb_saturated_rows(y, m, logphi))
+  rows <- ord[first]
+  values <- .bb_saturated_rows(y[rows], m[rows], logphi[rows])
+  ans <- numeric(n)
+  ans[ord] <- values[cumsum(first)]
+  ans
+}
+
+.bb_saturated_rows <- function(y, m, logphi) {
   # Only the mean varies during each scalar optimisation. For short
   # recurrences keep the log indices and denominator fixed across trials.
   # Large totals still need the stable large-n formulas in .bb_rising().

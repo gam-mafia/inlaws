@@ -72,6 +72,7 @@
 #' floating-point arithmetic. Mathematical notes and a reproducible comparison
 #' with [ordbeta()] are in `inst/maths/zoibetals.md` and
 #' `inst/examples/zoibetals.R` in the source package.
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @export
@@ -92,8 +93,7 @@ zoibetals <- function(inflation = c("both", "zero", "one")) {
     .bi_validate(G$y, G$w, endpoints)
     if (length(attr(G$X, "lpi")) != q)
       stop("zoibetals requires ", q, " formulas: mu, phi, then active endpoint logits")
-    # mgcv 1.9-3/1.9-4's EFS caller uses the misspelled G$offxset.
-    list(offxset = G$offset)
+    list()
   }
   ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,
                  d1b = 0, d2b = 0, Hp = NULL, rank = 0, fh = NULL,
@@ -147,6 +147,7 @@ zoibetals <- function(inflation = c("both", "zero", "one")) {
     initial = function(y, X, wt, off, E) .bi_initial(y, X, wt, off, E, endpoints),
     predict = predict, residuals = residuals,
     postproc = expression({
+      attr(object, "gratia.default_residual_type") <- "quantile"
       object$deviance <- object$null.deviance <- NA_real_
       colnames(object$linear.predictors) <- c("logit.mu", "log.phi",
         paste0("log.", object$family$endpoints, ".over.pI"))

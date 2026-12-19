@@ -33,9 +33,10 @@ likelihood replication weights, not binomial trial totals. Zero weights
 contribute nothing; at least one weight must be positive. Missing rows
 follow \code{gam()}'s \code{na.action}.
 
-Supports \code{gam()} REML with outer Newton or BFGS optimization, and NCV
-including grouped neighbourhoods and offsets. Analytic likelihood
-derivatives through fourth order are supplied. ML, QNCV, \code{bam()} and
+Supports \code{gam()} REML with outer Newton or BFGS optimization and both NCV
+and QNCV with BFGS, including grouped neighbourhoods and offsets. QNCV
+uses a quadratic expansion of the held-out log density around the full
+fit. Analytic derivatives through fourth order are supplied. ML, \code{bam()} and
 \code{gamm()} are not supported. mgcv can change an ML request to REML for a
 general family. Separate coefficients are required for the two predictors;
 additional formulae sharing coefficients are not supported. Precision is
@@ -123,7 +124,8 @@ mu <- plogis(sin(2 * pi * dat$x))
 phi <- exp(2 + dat$z)
 dat$y <- rbeta(300, mu * phi, (1 - mu) * phi)
 fit <- mgcv::gam(list(y ~ s(x, k = 6), ~ s(z, k = 5)),
-                 family = betals(), method = "REML", data = dat)
+  family = betals(), method = "REML", data = dat
+)
 head(predict(fit, type = "response"))
 }
 \seealso{

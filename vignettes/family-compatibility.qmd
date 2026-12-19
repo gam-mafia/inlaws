@@ -10,29 +10,29 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-The package requires **mgcv** 1.9-3 or later. The regression suite targets the
-current CRAN release. The table also draws on earlier targeted fitting checks
-with mgcv 1.9-3 through 1.9-5. **Tested** denotes a route exercised by the
-package regression suite. **Checked** denotes a route exercised on a
-smooth-model fixture. A dash denotes an unavailable route.
-The checks use free smoothing parameters and verify the criterion that actually ran.
+The package requires **mgcv** 1.9-3 or later. This table describes mgcv
+1.9-5. **Tested** means the primary or weekly suite exercises the route
+with free smoothing parameters. A dash denotes an unsupported route.
+Historical observations about earlier versions are identified below.
+Check `fit$method`, `fit$family$qapprox` and `fit$outer.info$conv` to
+distinguish the criterion used from the request and assess convergence.
 
 | Family | Class | `gam()` REML / ML | `gam()` NCV / QNCV | Ordinary `bam()` REML / ML / fREML | Discrete `bam()` fREML / NCV |
 |:--|:--|:--|:--|:--|:--|
 | `adjacent_category()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `beta_nb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `betabinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `betals()` | General | Tested / — | Tested / — | — / — / — | — / — |
+| `betals()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `bgevlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `cgamma()` | Extended | Tested / Tested | Checked³ / Checked³ | Tested / Tested / Tested | Tested / Tested |
+| `cgamma()` | Extended | Tested / Tested | Tested³ / Tested³ | Tested / Tested / Tested | Tested / Tested |
 | `cgammals()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `cgen_gammalss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `clognormal()` | Extended | Tested / Tested | Tested³ / Checked³ | Tested / Tested / Tested | Tested / Tested |
+| `clognormal()` | Extended | Tested / Tested | Tested³ / Tested³ | Tested / Tested / Tested | Tested / Tested |
 | `clognormalls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `cmp()` | Extended | Tested / Tested | Checked³ / Checked³ | Tested / Tested / Tested | Tested / Tested |
+| `cmp()` | Extended | Tested / Tested | Tested³ / Tested³ | Tested / Tested / Tested | Tested / Tested |
 | `cmpls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `continuation_ratio()`, `stopping_ratio()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `cumulative_link()` | Extended | Tested / Tested | Tested / Checked | Tested / Tested / Tested | Tested / Tested |
+| `cumulative_link()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
 | `dirichlet()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `dirmult()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `egpdlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
@@ -40,17 +40,18 @@ The checks use free smoothing parameters and verify the criterion that actually 
 | `gen_gammalss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gpdlss()` | General | Tested / — | Tested¹ / Tested | — / — / — | — / — |
 | `gpoisson()` | Extended | Tested / Tested | Tested² ³ / Tested² ³ | Tested / Tested / Tested | Tested / Tested |
+| `hurdle_cumulative()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hurdle_gamma()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hurdle_lognormal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hyper_poissonls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `log_logistic()` | Extended | Tested / Tested | Tested / Checked | Tested / Tested / Tested | Tested / Tested |
+| `log_logistic()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
 | `log_logisticls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `logistic_normal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `multinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `mvt()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `nbls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `ordbeta()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
-| `pig()` | Extended | Tested / Tested | Tested / Checked | Tested / Tested / Tested | Tested / Tested |
+| `pig()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
 | `pigls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `scatlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `von_mises()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
@@ -71,7 +72,10 @@ to the dataset for `gpoisson()`. Check `fit$outer.info$conv` as well as
 `fit$converged` and any warnings.
 
 ³ These four single-predictor families reject GAM NCV and QNCV on mgcv 1.9-4.
-These entries are for mgcv 1.9-5. See the version qualification below.
+The weekly `test-extended-family-ncv.R` covers GAM NCV for all four and
+QNCV for the first three in table order. The `gpoisson()` QNCV comparison
+uses a separate sample in `test-gpoisson-fitting-methods.R`. The other
+extended families have their own weekly fitting-methods tests.
 
 Ordinary `bam()` also accepts `GCV.Cp`, `GACV.Cp`, `P-REML`, and `P-ML`.
 At fixed unit scale the first two use UBRE and the Pearson likelihood
@@ -79,6 +83,22 @@ criteria reduce to REML and ML. Use `scale = 1` for absolute likelihood
 comparisons. Check `fit$method` and `fit$dinfo` to see which criterion
 and fitter ran. Ordinary BAM requests for NCV enable discretization.
 Discrete fitting is available for fREML and NCV, including NCV on mgcv 1.9-3.
+
+## REML optimizers in general families
+
+| Families | Default optimizer for free smoothing parameters | Weekly coverage of EFS in `gam()` |
+|:--|:--|:--|
+| `zoibetals()` | EFS even for a Newton or BFGS request | EFS only |
+| `logistic_normal()`, `mvt()` | BFGS even for a Newton request | No |
+| `bgevlss()`, `dirmult()`, `egpdlss()`, `hyper_poissonls()`, `multinomial()`, `nbls()`, `weibulls()`, `zanb()`, `zinb()` | Newton | Yes |
+| Remaining general families | Newton | No |
+
+The table describes the optimizer that mgcv selects from the derivatives
+available. The recorded request in `fit$optimizer` can differ. The EFS
+column records successful regression fits. A missing test leaves support
+uncertain unless the family help specifies a restriction. For example,
+`von_mises()` rejects EFS and `cmpls()` and `pigls()` exclude it from
+their supported methods.
 
 ## Likelihood scale and smoothing parameters in general families
 
@@ -176,6 +196,54 @@ mgcv 1.9-5. All fits used at least one free smoothing parameter.
 The weekly tests in `tools/secondary-tests/test-egpdlss-selection.R`
 record the optimizer calls and criterion, including the QNCV flag.
 
+## Distribution callbacks
+
+Use the fitted family so that estimated nuisance parameters and component
+names are available. For example, `fit$family$rd(fit$fitted.values)`
+draws once per retained observation when a raw generator exists. These
+callbacks condition on the supplied parameters. Case weights multiply
+likelihood contributions and do not supply group sizes. The external
+`scale` argument does not change the distribution.
+
+For scalar responses `rd` draws a vector, `cdf(q, mu, ...)` returns
+probabilities and `qf(p, mu, ...)` returns quantiles in response units.
+Use the column order in the fitted values for matrix inputs. **Both**
+means that CDF and quantile accept `lower.tail` and the quantile also
+accepts `log.p`. **Lower** means lower-tail probabilities only, with
+ordinary probabilities for the quantile. The last column names the CDF
+argument for log output. Use named arguments as the order varies.
+
+| Constructors | Raw input `mu` or required data | Response | Tails | Log CDF |
+|:--|:--|:--|:--|:--|
+| `cgamma()`, `clognormal()`, `log_logistic()`, `weibull()` | Positive mean | Latent positive value | Both | `logp` |
+| `cgammals()`, `clognormalls()`, `log_logisticls()`, `weibulls()` | Mean and dispersion, scale or shape | Latent positive value | Both | `logp` |
+| `gen_gammalss()`, `cgen_gammalss()` | Mean, scale, transformed shape | Latent positive value | Both | `logp` |
+| `hurdle_gamma()`, `hurdle_lognormal()` | Positive mean, dispersion or scale, zero probability | Zero or positive value | Both | `logp` |
+| `scatlss()` | Location, scale, degrees of freedom | Real value | Both | `logp` |
+| `von_mises()` | Direction in radians and concentration | Angle in radians | Both | `logp` |
+| `bgevlss()`, `egpdlss()` | Three natural parameters | Block maximum or excess | Both | `log_p` |
+| `gpdlss()` | Scale and shape | Excess | Lower | `logp` |
+| `betals()`, `extended_beta()` | Mean and precision parameters, plus extension if present | Proportion | Both | `logp` |
+| `ordbeta()` | Interior mean | Proportion | Lower | `logp` |
+| `zoibetals()` | All link predictors | Proportion | Lower | `logp` |
+| `cmp()`, `gpoisson()`, `pig()` | Mean | Count | Lower | `logp` |
+| `cmpls()`, `nbls()`, `pigls()` | Mean and dispersion or size | Count | Lower | `logp` |
+| `zinb()`, `zanb()` | Component mean, mixture probability, size | Count | Lower | `logp` |
+| `beta_nb()`, `hyper_poissonls()`, `zipoisson()` | Fitted component parameters | Count | Both | `logp` |
+| `cumulative_link()`, `adjacent_category()`, `continuation_ratio()`, `stopping_ratio()` | Latent predictors | Category starting at 1 | Both | `log.p` or `logp` |
+| `hurdle_cumulative()` | Category probabilities | Grade starting at 0 | Both | `log.p` or `logp` |
+| `dirichlet()`, `logistic_normal()`, `mvt()` | All link predictors | Joint response matrix | Marginal via factory | — |
+| `betabinomial()`, `zibeta_binomial()` | Factory with trial totals | Success counts | Both via factory | — |
+| `dirmult()`, `multinomial()` | Factory with row totals | Joint count matrix | Marginal via factory | — |
+
+For the last three rows use the fitted diagnostic factory described in
+`?family_diagnostics` for marginal probabilities. Its probability
+callbacks use `log_p` and `lower_tail`. For grouped data use
+`grouped_response_draws()` to supply totals in prediction order. For
+censored data the raw callbacks describe the underlying measurement.
+Use `censoring_process()` to reproduce fixed detection limits for QQ
+and worm references.
+
 ## Qualifications
 
 - **Hyper-Poisson predictors:** `hyper_poissonls()` models the exact mean and
@@ -192,9 +260,9 @@ record the optimizer calls and criterion, including the QNCV flag.
 - **Beta mean and precision:** `betals()` uses two formulae for logit mean
   and log precision, with smooths and offsets in both. Responses must be
   strictly inside `(0, 1)`. REML with Newton or BFGS allows either predictor
-  to have just an intercept. NCV supports grouped neighbourhoods and
-  non-unit `gamma` even with a single smoothing parameter. QNCV and
-  shared coefficients are unsupported.
+  to have just an intercept. NCV and QNCV support grouped neighbourhoods
+  and non-unit `gamma` even with a single smoothing parameter. Use separate
+  coefficients for the two predictors.
   Response columns are `mu`, `phi`, with variance `mu * (1 - mu) / (1 + phi)`.
   See `inst/tinytest/test-betals*.R` for the numerical checks and
   `tools/secondary-tests/test-betals-selection.R` for smoothing selection.
@@ -205,7 +273,8 @@ record the optimizer calls and criterion, including the QNCV flag.
   accept REML with Newton or BFGS and NCV/QNCV with BFGS. The three
   predictors describe the arithmetic mean and dispersion of the positive
   component and the probability of zero. Regression tests for both
-  families are in `inst/tinytest/test-hurdle-positive.R`.
+  families are in `inst/tinytest/test-hurdle-positive.R` and the weekly
+  `tools/secondary-tests/test-hurdle-positive-selection.R`.
 - **Dirichlet-multinomial counts:** `dirmult()` supports REML with Newton, BFGS
   and EFS, and NCV/QNCV with BFGS. Neighbourhoods delete complete count
   vectors. The tests cover grouped deletions, offsets, case weights and
@@ -339,9 +408,9 @@ record the optimizer calls and criterion, including the QNCV flag.
   Response columns are `mu`, `sigma`, `r`, where `r = 1 + sigma * Q > 0`
   enforces a finite mean. Constant `r` does not imply constant `Q` when
   scale varies. Variance requires `r > 0.5`. REML uses Newton or BFGS;
-  NCV/QNCV use BFGS and mgcv 1.9-4 conjugate-gradient deletion solves.
-  Jackknife coefficient updates are computed locally. Reassess these
-  compatibility measures after upstream NCV fixes in later mgcv versions.
+  NCV/QNCV use BFGS. The shared deletion code uses conjugate gradients
+  for predictions and smoothing derivatives and computes jackknife
+  coefficient updates locally.
   The censored family accepts the same response encoding as `cgamma()`,
   supports all three predictor offsets, and integrates analytic derivatives
   through order four for censoring probabilities, including at `Q = 0`.
@@ -469,9 +538,8 @@ There are limits to interception through supported family hooks:
 
 - Extended families have no `gam()` `presetup` hook. Neighbourhood validation
   precedes `preinitialize`, `initialize` and link-fixing callbacks. This affects
-  otherwise supported `pig()`, `log_logistic()`, `weibull()` and `cumulative_link()` GAM
-  routes, and can preempt the independent GAM NCV rejection for `cgamma()`,
-  `clognormal()`, `cmp()` and `gpoisson()`.
+  all nine extended families. On mgcv 1.9-4 this can preempt the separate
+  GAM NCV rejection for `cgamma()`, `clognormal()`, `cmp()` and `gpoisson()`.
 - `bam()` also calls `nanei()`, but validates explicit NCV neighbourhoods
   before family hooks. Its supported extended-family discrete NCV routes have
   the same interception limit. General families do not support `bam()`;
@@ -506,12 +574,11 @@ additional `gam()` and `bam()` fits. The source audit in
 numerical checks are in `inst/tinytest/test-scatlss-ncv.R`.
 
 For a conservative starting point, use `gam(..., method = "REML")` with the
-family's documented formula structure. For large-data fitting, the tested
-choices are `cgamma()`, `clognormal()`, `cumulative_link()`, and `pig()` with
-`bam(..., method = "fREML")`, with or without discretization. Consult each
-family's help for response encoding, links, parameter constraints, and
-prediction semantics; a **Yes** here is not a guarantee of convergence for
-every dataset.
+family's documented formula structure. For large-data fitting, all nine
+extended families have regression tests for `bam(..., method = "fREML")`
+with and without discretization. Consult each family's help for response
+encoding, links, parameter constraints and prediction semantics. Check
+convergence for each new dataset.
 
 Look for the family name in the primary tests under `inst/tinytest/` and
 in the weekly comparisons under `tools/secondary-tests/`. For example,

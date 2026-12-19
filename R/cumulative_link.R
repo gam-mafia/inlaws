@@ -49,7 +49,11 @@
 #' \eqn{P(Y \le q)} (using the floor of noninteger `q`), `qf` gives the
 #' smallest category with cumulative probability at least `p`, and `rd`
 #' draws one category per location. The endpoint quantiles are 1 and `R`.
-#' Weights are likelihood weights and do not alter these distributions;
+#' Likelihood weights must be finite and nonnegative, with a positive total.
+#' They do not alter the response distribution. For deviance residuals an
+#' exact tie between the fitted location and the category interval midpoint
+#' takes the positive sign, preserving the contribution to deviance.
+#' The arguments
 #' `wt` and `scale` are accepted for compatibility and ignored by the helpers.
 #' Missing inputs propagate; invalid probabilities give NaN with a warning.
 #'
@@ -99,6 +103,11 @@ cumulative_link <- function(R = NULL,
   fam$cumulative.link <- link
   fam$family <- paste0("Cumulative link (", link, ")")
   fam$scale <- 1
+  fam$check.weights <- function(w) {
+    if (any(!is.finite(w)) || any(w < 0) || !any(w > 0) || !is.finite(sum(w)))
+      stop("cumulative_link requires finite nonnegative weights with a positive finite total",
+           call. = FALSE)
+  }
   saturated <- fam$ls
   fam$ls <- function(y, w, theta, scale) {
     if (length(scale) != 1L || !is.finite(scale) || scale != 1)
@@ -110,7 +119,8 @@ cumulative_link <- function(R = NULL,
     a <- cuts(theta)
     out <- -2 * wt * .ocat_log_interval(a[y] - mu, a[y + 1L] - mu, dist)
     out[wt == 0] <- 0
-    attr(out, "sign") <- sign((a[y] + a[y + 1L])/2 - mu)
+    # A midpoint tie still has positive deviance for a non-degenerate interval.
+    attr(out, "sign") <- ifelse((a[y] + a[y + 1L])/2 < mu, -1, 1)
     out
   }
   fam$Dd <- function(y, mu, theta, wt = NULL, level = 0) {
@@ -136,6 +146,7 @@ cumulative_link <- function(R = NULL,
         any(y < 1 | y > R)) stop("response must be integer category labels from 1 to R")
     G <- attr(family, "G")
     attr(family, "G") <- NULL
+    if (!is.null(G$w)) family$check.weights(G$w)
     # Unlike bam, gam has not called fix.family.link at this point.
     if (!is.null(G) && !isTRUE(G$discretize))
       family <- unserialize(serialize(family, NULL))
@@ -150,6 +161,8 @@ cumulative_link <- function(R = NULL,
   }
   attr(fam$preinitialize, "needG") <- TRUE
   fam$initialize <- expression({
+    # Ordinary bam() first makes the weights available here.
+    family$check.weights(weights)
     a <- c(family$getTheta(TRUE))
     a <- c(a[1L] - 1, a, a[length(a)] + 1)
     mustart <- (a[y] + a[y + 1L])/2

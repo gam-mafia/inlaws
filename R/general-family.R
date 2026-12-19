@@ -53,12 +53,20 @@
            "or all fixed.", call. = FALSE)
   }
 
-  if (is.null(family$prepare.fit)) return(list())
-  # Pass the resolved controls to family-specific checks on this local
-  # copy. Only fields returned by prepare.fit are copied back by mgcv.
-  G$method <- get0("method", envir = parent.frame(), inherits = FALSE)
-  G$optimizer <- optimizer
-  family$prepare.fit(G)
+  # mgcv's estimate.gam() resolves these controls before preinitialization.
+  # Only fields returned by prepare.fit are copied back to the setup.
+  prepared <- list()
+  if (!is.null(family$prepare.fit)) {
+    G$method <- get0("method", envir = parent.frame(), inherits = FALSE)
+    G$optimizer <- optimizer
+    prepared <- family$prepare.fit(G)
+  }
+
+  # The general-family EFS caller in mgcv 1.9-3 and 1.9-4 reads G$offxset.
+  # Alias the final offsets, including any reshaping by the family. Remove
+  # this field once the minimum mgcv version reaches 1.9-5.
+  prepared$offxset <- if ("offset" %in% names(prepared)) prepared$offset else G$offset
+  prepared
 }
 
 .inlaws_check_list_offset <- function(mf) {

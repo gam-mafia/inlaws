@@ -59,6 +59,7 @@
 #' reference. The fitting criteria and uncertainty calculations differ:
 #' this family uses penalized likelihood with smoothing parameter selection.
 #' Use explicit namespaces when both packages are attached.
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -117,6 +118,8 @@ dirichlet <- function(K = 1) {
       stop("Dirichlet weights must be finite, nonnegative, and include a positive weight")
     fam <- G$family
     fam$data <- list(component.names = colnames(y))
+    fam$rd <- .dirichlet_rng(colnames(y))
+    fam <- .inlaws_diagnostic_family(fam, "dirichlet")
     list(y = y / rowSums(y), family = fam)
   }
 
@@ -159,26 +162,16 @@ dirichlet <- function(K = 1) {
     sqrt(object$prior.weights * (p$phi + 1) * rowSums(r^2 / p$mu))
   }
 
-  rd <- function(mu, wt, scale) {
-    p <- .dirichlet_parameters(mu)
-    a <- p$mu * p$phi
-    # Gamma(a + 1) * U^(1/a), evaluated on the log scale, also works
-    # when Gamma(a) would underflow for small shape parameters.
-    z <- matrix(log(stats::rgamma(length(a), shape = a + 1)) +
-                  log(stats::runif(length(a))) / a, nrow(a), ncol(a))
-    z <- exp(z - apply(z, 1L, max))
-    z / rowSums(z)
-  }
-
   family <- structure(list(family = "dirichlet", link = NULL, nlp = q, ll = ll,
                  linfo = replicate(q, stats::make.link("identity"), simplify = FALSE),
                  tri = tri, initialize = initialize, initial = .dirichlet_initial,
                  ncv = .inlaws_gamlss_ncv, no.deviance.residuals = TRUE,
                  preinitialize = preinitialize,
                  postproc = expression({
+                   attr(object, "gratia.default_residual_type") <- "quantile"
                    object$deviance <- object$null.deviance <- NA_real_
                  }),
-                 predict = predict, residuals = residuals, rd = rd,
+                 predict = predict, residuals = residuals, rd = .dirichlet_rng(),
                  sandwich = function(y, X, coef, wt, family, offset = NULL)
                    ll(y, X, coef, wt, family, offset, deriv = 1, sandwich = TRUE)$lbb,
                  d2link = 1, d3link = 1, d4link = 1, ls = 1,
@@ -196,6 +189,17 @@ dirichlet <- function(K = 1) {
       eta[, j] <- eta[, j] + offset[[j]]
   }
   eta
+}
+
+# Bind names to each fit without retaining the setup or its response.
+.dirichlet_rng <- function(component_names = NULL) {
+  force(component_names)
+  function(mu, wt, scale) {
+    p <- .dirichlet_parameters(mu)
+    draw <- .inlaws_dirichlet_draw(p$mu * p$phi)
+    colnames(draw) <- component_names
+    draw
+  }
 }
 
 .dirichlet_parameters <- function(eta) {
@@ -218,13 +222,19 @@ dirichlet <- function(K = 1) {
   powers <- matrix(vapply(tuples, tabulate, integer(q), nbins = q),
                    nrow = length(tuples), ncol = q, byrow = TRUE)
   degree <- rowSums(powers)
-  key <- function(x) paste(x, collapse = ",")
-  keys <- apply(powers, 1L, key)
-  pairs <- lapply(seq_along(tuples), function(i) {
-    left <- which(apply(powers, 1L, function(a) all(a <= powers[i, ])))
-    right <- vapply(left, function(j) match(key(powers[i, ] - powers[j, ]), keys), integer(1))
-    list(left = left, right = right)
-  })
+  # For a left term of degree d, only the packed prefix through degree
+  # 4 - d can contribute. Enumerating these products visits each valid
+  # decomposition once (at most 2^4 per output), in left-index order.
+  counts <- cumsum(tabulate(degree + 1L, nbins = 5L))[5L - degree]
+  left <- rep.int(seq_along(tuples), counts)
+  right <- sequence(counts)
+  # Every exponent is one digit, so concatenation gives an exact key
+  # even when q is too large to pack the powers in an integer.
+  key <- function(x) do.call(paste0, as.data.frame(x))
+  target <- powers[left, , drop = FALSE] + powers[right, , drop = FALSE]
+  column <- match(key(target), key(powers))
+  groups <- split(seq_along(left), column)
+  pairs <- unname(lapply(groups, function(j) list(left = left[j], right = right[j])))
   list(powers = powers, degree = degree, pairs = pairs,
        factorial = apply(powers, 1L, function(a) prod(factorial(a))))
 }

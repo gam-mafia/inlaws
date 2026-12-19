@@ -88,6 +88,11 @@ Simulate counts by drawing gamma variates with shapes \code{phi * p}, normalizin
 them to probabilities, then calling \code{rmultinom()} with the desired total.
 The example illustrates this at moderate concentration.
 }
+\section{Model checking}{
+
+\code{gratia::appraise(fit)} uses quantile residuals by default. See \link{family_diagnostics} for the available checks.
+}
+
 \section{Likelihood scale}{
 
 The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}

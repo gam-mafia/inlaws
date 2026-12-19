@@ -86,6 +86,7 @@
 #'   *Environmetrics*, 33(6), e2742.
 #'   [DOI 10.1002/env.2742](https://doi.org/10.1002/env.2742)
 #' @seealso [family_diagnostics], [gpdlss()], [mgcv::gam()]
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -132,7 +133,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
   family <- structure(list(family = "bgevlss", link = c("identity", "log", "log"),
     nlp = 3L, linfo = list(stats::make.link("identity"), log_link, log_link),
     tri = mgcv::trind.generator(3), spec = spec,
-    ll = .bgev_ll, ncv = .inlaws_ncv3,
+    ll = .bgev_ll, ncv = .inlaws_gamlss_ncv,
     no.deviance.residuals = TRUE,
     prepare.response = .bgev_response, init = .bgev_init,
     presetup = expression({
@@ -161,6 +162,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
     }),
     postproc = expression({
       colnames(object$fitted.values) <- c("location", "spread", "shape")
+      attr(object, "gratia.default_residual_type") <- "quantile"
       object$deviance <- object$null.deviance <- NA_real_
       if (!is.null(G$Ain)) {
         # scasm can retain the trial-step AIC when returning the preceding fit.
@@ -214,7 +216,7 @@ bgevlss <- function(pa = 0.05, pb = 0.20, alpha = 0.5, beta = 0.5) {
   if (length(opt) >= 2L && identical(opt[1L], "outer") && length(G$sp) &&
       opt[2L] %in% c("nlm", "optim"))
     stop("mgcv does not supply the required objective scale to nlm or optim for general families; use Newton, BFGS or EFS")
-  list(y = .bgev_response(G$y), offxset = G$offset)
+  list(y = .bgev_response(G$y))
 }
 
 .bgev_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

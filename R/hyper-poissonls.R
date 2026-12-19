@@ -100,7 +100,7 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
   })
   family <- structure(list(family = "hyper_poissonls", link = unlist(link),
     nlp = 2L, linfo = linfo, tri = mgcv::trind.generator(2), control = control,
-    ll = .hp_ll, ncv = .inlaws_two_predictor_ncv, init = .hp_init,
+    ll = .hp_ll, ncv = .inlaws_gamlss_ncv, init = .hp_init,
     presetup = expression({
       if (missing(method)) method <- "REML"
       if (!method %in% c("REML", "NCV", "QNCV"))
@@ -144,8 +144,7 @@ hyper_poissonls <- function(link = list("log", "log"), control = list()) {
   method <- G$method
   if (length(method) && !method %in% c("GCV.Cp", "REML", "NCV", "QNCV"))
     stop("hyper_poissonls supports REML, NCV and QNCV")
-  # mgcv 1.9-3's general-family EFS dispatch misspells this field.
-  list(offxset = G$offset)
+  list()
 }
 
 .hp_eta <- function(X, beta, offset) {

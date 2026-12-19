@@ -204,6 +204,9 @@ multinomial <- function(K = 1) {
   if (!supplied) eta <- .dirichlet_eta(X, coef, offset)
   if (is.null(wt)) wt <- rep(1, nrow(y))
   order <- c(0L, 2L, 3L, 3L, 4L)[deriv + 1L]
+  # eta holds log odds against the first category. The derivative
+  # helper weights the summed likelihood and packed partials, but leaves
+  # the individual log masses unweighted. NCV requires weighted rows.
   z <- .multinomial_deriv(y, eta, wt, order)
   l0 <- numeric(length(wt))
   active <- wt > 0
@@ -256,6 +259,9 @@ multinomial <- function(K = 1) {
   if (!se) return(list(fit = p))
 
   jj <- attr(X, "lpi")
+  # Logit j belongs to category j+1. The probability derivative is
+  # p[k] * (I(k == j+1) - p[j+1]). Add contributions to shared columns
+  # before using the full covariance, including cross-logit blocks.
   se.fit <- p
   for (k in seq_len(ncol(p))) {
     gradient <- matrix(0, nrow(X), ncol(X))

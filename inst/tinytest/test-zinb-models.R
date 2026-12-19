@@ -5,6 +5,28 @@ moments <- getFromNamespace(".zinb_moments", "inlaws")
 log_jet <- getFromNamespace(".zinb_logjet", "inlaws")
 intercepts <- list(y ~ 1, ~ 1, ~ 1)
 
+# A nearly certain positive count can put the saturated mean at the upper
+# endpoint. Rounding exp(log(y)) down used to make postprocessing fail.
+set.seed(1)
+high <- data.frame(x = runif(100), y = rbinom(100, 1, .6) *
+                   rnbinom(100, mu = 80, size = 35))
+high_fit <- gam(intercepts, data = high, family = zanb(), method = "REML")
+expect_true(is.finite(high_fit$deviance))
+expect_scaled_equal(high_fit$deviance, high_fit$null.deviance, 1e-7)
+
+# At size one the truncated geometric mean is mu + 1. Check also a tiny
+# size against a direct maximisation of the truncated NB log mass.
+saturated <- getFromNamespace(".zinb_saturated", "inlaws")
+counts <- c(0, 1, 2, 80, 120, 4)
+sizes <- c(2, 1e-14, 1, 35, 40, 1e-14)
+tiny <- optimize(function(u) {
+  dnbinom(4, size = 1e-14, mu = exp(u), log = TRUE) -
+    pnbinom(0, size = 1e-14, mu = exp(u), lower.tail = FALSE, log.p = TRUE)
+}, c(-45, -15), maximum = TRUE, tol = 1e-9)
+reference <- c(0, 0, log(0.25), dnbinom(counts[4:5], size = sizes[4:5],
+               mu = counts[4:5], log = TRUE), tiny$objective)
+expect_scaled_equal(saturated(counts, sizes, TRUE), reference, 1e-9)
+
 # A sample of ones lacks both zeros and variation among the positives.
 # Initialisation must report both problems before attempting a fit.
 initial_warnings <- function(family) {

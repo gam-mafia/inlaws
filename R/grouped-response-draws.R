@@ -1,0 +1,93 @@
+#' Simulate grouped counts at coefficient draws
+#'
+#' Draw responses from [betabinomial()], [zibeta_binomial()], [multinomial()]
+#' or [dirmult()] with one trial total per prediction row.
+#'
+#' @param object A fitted `gam` using one of these families.
+#' @param draws Finite numeric matrix, one coefficient vector per row. Supply
+#'   columns in the order of `coef(object)` or name them by coefficient.
+#' @param newdata Optional prediction data frame. Without it, predictions use
+#'   the fitted rows, excluding observations omitted during fitting.
+#' @param totals Nonnegative integer counts, one per prediction row. Required
+#'   with `newdata`. Otherwise the observed totals are used unless overridden.
+#'
+#' @details Use posterior coefficient draws for posterior predictive samples.
+#'   Repeating the fitted coefficients instead isolates response variability.
+#'   Case weights affect estimation only. The raw generator interface used by
+#'   gratia 0.12.1 cannot pass trial totals separately from case weights.
+#'   This function uses the [family diagnostics][family_diagnostics] for each
+#'   draw and applies formula offsets once. Set the random seed before calling.
+#'
+#' @return For beta-binomial families, a matrix of successes with observations
+#'   in rows and draws in columns. For multinomial and Dirichlet-multinomial
+#'   families, an array indexed by observation, category and draw. Missing
+#'   predictor values give missing draws for that row.
+#' @export
+#' @examples
+#' set.seed(522)
+#' d <- data.frame(x = runif(120))
+#' d$y <- rbinom(120, 10, rbeta(120, 2 + d$x, 4))
+#' fit <- mgcv::gam(list(cbind(y, 10 - y) ~ x, ~ 1),
+#'                  family = betabinomial(), method = "REML", data = d)
+#' draws <- rbind(coef(fit), coef(fit))
+#' grouped_response_draws(fit, draws, d[3:1, ], totals = c(5, 10, 20))
+grouped_response_draws <- function(object, draws, newdata = NULL, totals = NULL) {
+  f <- object$family
+  if (!inherits(object, "gam") || !is.function(f$gratia_diagnostics) ||
+      !f$family %in% c("betabinomial", "zibeta_binomial", "multinomial", "dirmult"))
+    stop("Expected an inlaws grouped count model", call. = FALSE)
+  b <- stats::coef(object)
+  if (!is.matrix(draws) || !is.numeric(draws) || !nrow(draws) ||
+      ncol(draws) != length(b) || any(!is.finite(draws)))
+    stop("Supply a finite matrix of coefficient draws, one draw per row", call. = FALSE)
+  if (!is.null(colnames(draws)) && !identical(colnames(draws), names(b))) {
+    if (anyDuplicated(names(b)) || !setequal(names(b), colnames(draws)))
+      stop("Column names of draws must match the fitted coefficients", call. = FALSE)
+    draws <- draws[, names(b), drop = FALSE]
+  }
+
+  binary <- f$family %in% c("betabinomial", "zibeta_binomial")
+  if (is.null(newdata)) {
+    if (is.null(totals)) totals <- if (binary) f$trials else rowSums(object$y)
+    object$na.action <- NULL
+    X <- stats::predict(object, type = "lpmatrix")
+    base <- as.matrix(object$linear.predictors)
+  } else {
+    if (!is.data.frame(newdata) || !nrow(newdata))
+      stop("Supply a nonempty newdata data frame", call. = FALSE)
+    if (is.null(totals)) stop("Supply totals in newdata row order", call. = FALSE)
+    X <- stats::predict(object, newdata, type = "lpmatrix", na.action = stats::na.pass)
+    base <- as.matrix(stats::predict(object, newdata, type = "link", na.action = stats::na.pass))
+  }
+  n <- nrow(base)
+  if (!is.numeric(totals) || !is.null(dim(totals)) || length(totals) != n ||
+      any(!is.finite(totals) | totals < 0 | totals > 2^53 | totals != floor(totals)))
+    stop("Supply one nonnegative integer per row in totals, at most 2^53", call. = FALSE)
+  jj <- attr(X, "lpi")
+  if (is.null(jj) && f$nlp == 1L) jj <- list(seq_along(b))
+  if (nrow(X) != n || length(jj) != f$nlp || ncol(base) != f$nlp)
+    stop("Prediction rows or linear predictors do not match the model", call. = FALSE)
+  keep <- which(stats::complete.cases(base, X))
+  nc <- if (binary) 2L else ncol(object$y)
+  result <- if (binary) matrix(NA_real_, n, nrow(draws)) else
+    array(NA_real_, c(n, nc, nrow(draws)), dimnames = list(NULL, colnames(object$y), NULL))
+  if (!length(keep)) return(result)
+  # The diagnostic factory takes totals from row sums and ignores the
+  # allocation across categories when generating new observations.
+  counts <- matrix(0, length(keep), nc)
+  counts[, 1L] <- totals[keep]
+  for (i in seq_len(nrow(draws))) {
+    # Adding X times the coefficient change retains offsets and shared terms.
+    eta <- base[keep, , drop = FALSE]
+    change <- draws[i, ] - b
+    for (j in seq_along(jj)) {
+      k <- jj[[j]]
+      eta[, j] <- eta[, j] + drop(X[keep, k, drop = FALSE] %*% change[k])
+    }
+    mu <- eta
+    if (binary) for (j in seq_along(jj)) mu[, j] <- f$linfo[[j]]$linkinv(eta[, j])
+    sample <- f$gratia_diagnostics(mu, rep(1, length(keep)), 1, counts, eta)$rd()
+    if (binary) result[keep, i] <- sample else result[keep, , i] <- sample
+  }
+  result
+}

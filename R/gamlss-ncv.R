@@ -12,6 +12,9 @@
     if (length(offset) < j || is.null(offset[[j]])) return(numeric(n))
     rep_len(offset[[j]], n)
   })
+  # mgcv supplies the weighted row likelihood and packed predictor
+  # derivatives at the full fit in llf. Reuse these for both criteria.
+  # Only exact NCV needs a second likelihood evaluation on held-out rows.
   # Use mgcv's compiled deletion updates. Compute the score and gradient
   # locally so the full and held-out predictors use the same offsets and rows.
   native_family <- family
@@ -23,10 +26,10 @@
   # native conjugate-gradient solver for predictions and smoothing derivatives.
   if (!is.null(R)) {
     H <- crossprod(R)
-    Hi <- chol2inv(R)
+    if (deriv >= 0) Hi <- chol2inv(R)
   }
   updates <- if (deriv < 0) {
-    .inlaws_gamlss_jackknife(X, nei, beta, llf, H, off)
+    .inlaws_gamlss_jackknife(X, nei, beta, llf, H, off, R)
   } else {
     utils::getFromNamespace("gamlss.ncv", "mgcv")(
       X, seq_len(n), wt, nei, beta, native_family, native_ll, H = H, Hi = Hi,
@@ -95,31 +98,41 @@
 
 # The native CG helper has an uninitialized negative-deriv buffer in mgcv 1.9-4.
 # Compute the coefficient deletion updates directly for jackknife output.
-.inlaws_gamlss_jackknife <- function(X, nei, beta, llf, H, offset) {
+.inlaws_gamlss_jackknife <- function(X, nei, beta, llf, H, offset, R = NULL) {
   jj <- attr(X, "lpi")
   predictors <- seq_along(jj)
   eta <- matrix(0, length(nei$d), length(jj))
   delta <- matrix(0, length(nei$ma), length(beta))
+  # Small coefficient systems are cheaper to solve directly. Only reuse
+  # a well-conditioned Cholesky factor supplied for the full fit.
+  reuse <- length(beta) >= 60L && !is.null(R) &&
+    isTRUE(rcond(R, triangular = TRUE) > .Machine$double.eps^0.25)
   previous_a <- previous_d <- 0L
   for (i in seq_along(nei$ma)) {
     rows <- nei$a[previous_a + seq_len(nei$ma[i] - previous_a)]
     ix <- previous_d + seq_len(nei$md[i] - previous_d)
     pred <- nei$d[ix]
-    held_hessian <- H
-    score <- numeric(length(beta))
-    column <- 0L
-    for (j in predictors) {
-      xj <- X[rows, jj[[j]], drop = FALSE]
-      score[jj[[j]]] <- score[jj[[j]]] + drop(crossprod(xj, llf$l1[rows, j]))
-      for (k in j:length(jj)) {
-        column <- column + 1L
-        block <- crossprod(xj, X[rows, jj[[k]], drop = FALSE] * llf$l2[rows, column])
-        held_hessian[jj[[j]], jj[[k]]] <- held_hessian[jj[[j]], jj[[k]], drop = FALSE] + block
-        if (j != k) held_hessian[jj[[k]], jj[[j]]] <-
-          held_hessian[jj[[k]], jj[[j]], drop = FALSE] + t(block)
+    change <- NULL
+    if (reuse && length(jj) * length(rows) <= length(beta) / 4)
+      change <- .inlaws_small_deletion(X, rows, llf, H, R, jj)
+    if (is.null(change)) {
+      held_hessian <- H
+      score <- numeric(length(beta))
+      column <- 0L
+      for (j in predictors) {
+        xj <- X[rows, jj[[j]], drop = FALSE]
+        score[jj[[j]]] <- score[jj[[j]]] + drop(crossprod(xj, llf$l1[rows, j]))
+        for (k in j:length(jj)) {
+          column <- column + 1L
+          block <- crossprod(xj, X[rows, jj[[k]], drop = FALSE] * llf$l2[rows, column])
+          held_hessian[jj[[j]], jj[[k]]] <- held_hessian[jj[[j]], jj[[k]], drop = FALSE] + block
+          if (j != k) held_hessian[jj[[k]], jj[[j]]] <-
+            held_hessian[jj[[k]], jj[[j]], drop = FALSE] + t(block)
+        }
       }
+      change <- solve(held_hessian, score)
     }
-    delta[i, ] <- solve(held_hessian, score)
+    delta[i, ] <- change
     for (j in predictors) {
       eta[ix, j] <- drop(X[pred, jj[[j]], drop = FALSE] %*%
         (beta[jj[[j]]] - delta[i, jj[[j]]])) + offset[[j]][pred]
@@ -128,4 +141,37 @@
     previous_d <- nei$md[i]
   }
   list(NCV = structure(0, eta.cv = eta, deta.cv = delta), error = 0L)
+}
+
+# Stack the deleted design rows D in predictor order, with the matching
+# scores g and signed log-likelihood Hessian W. The direct system is
+# (H + D' W D) change = D' g. With A = H^-1 D', solve the smaller system
+# (I + W D A) u = g and use change = A u. W need not be invertible.
+.inlaws_small_deletion <- function(X, rows, llf, H, R, jj) {
+  n <- length(rows)
+  rank <- n * length(jj)
+  D <- matrix(0, rank, ncol(X))
+  W <- matrix(0, rank, rank)
+  column <- 0L
+  for (j in seq_along(jj)) {
+    a <- (j - 1L) * n + seq_len(n)
+    D[a, jj[[j]]] <- X[rows, jj[[j]], drop = FALSE]
+    for (k in j:length(jj)) {
+      b <- (k - 1L) * n + seq_len(n)
+      column <- column + 1L
+      W[cbind(a, b)] <- W[cbind(b, a)] <- llf$l2[rows, column]
+    }
+  }
+  g <- as.vector(llf$l1[rows, , drop = FALSE])
+  A <- backsolve(R, backsolve(R, t(D), transpose = TRUE))
+  small <- diag(rank) + W %*% (D %*% A)
+  u <- tryCatch(solve(small, g, tol = sqrt(.Machine$double.eps)),
+                error = function(e) NULL)
+  if (is.null(u)) return(NULL)
+  change <- drop(A %*% u)
+  # Check the original system, independently of the triangular solves.
+  error <- H %*% change - crossprod(D, g - W %*% (D %*% change))
+  if (!all(is.finite(error)) ||
+      max(abs(error)) > 1e-10 * max(1, abs(crossprod(D, g)))) return(NULL)
+  change
 }

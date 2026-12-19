@@ -43,8 +43,8 @@ constrained smooths. It exposes only this smoothing selection route.
 See the family compatibility vignette for details.
 
 The family supplies \code{rd(mu, wt = NULL, scale = NULL)},
-\code{qf(p, mu, wt = NULL, scale = NULL)} and
-\code{cdf(q, mu, wt = NULL, scale = NULL, log_p = FALSE)}.
+\code{qf(p, mu, wt = NULL, scale = NULL, log.p = FALSE, lower.tail = TRUE)} and
+\code{cdf(q, mu, wt = NULL, scale = NULL, log_p = FALSE, lower.tail = TRUE)}.
 Supply \code{mu} as a numeric three-column matrix of natural parameters.
 \code{p} and \code{q} can be scalars or have one value per row. Simulation returns
 one draw per row. The compatibility arguments \code{wt} and \code{scale} do not
@@ -57,6 +57,11 @@ Response residuals require \eqn{\xi<1} and Pearson residuals require
 a warning. Use PIT or quantile diagnostics when moments are unavailable.
 Deviance and deviance residuals are unavailable.
 }
+\section{Model checking}{
+
+\code{gratia::appraise(fit)} uses quantile residuals by default. See \link{family_diagnostics} for the available checks.
+}
+
 \section{Likelihood scale}{
 
 The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}

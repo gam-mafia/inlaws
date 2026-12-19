@@ -5,6 +5,21 @@ derivatives <- get_internal(".dirichlet_derivatives")
 jet_indices <- get_internal(".dirichlet_jets")
 parameters <- get_internal(".dirichlet_parameters")
 
+# Check packed products against the definition, including the constant,
+# repeated indices and four distinct first derivatives.
+for (q in c(1L, 3L, 6L)) {
+  z <- jet_indices(q)
+  expect_length(z$pairs, choose(q + 4, 4))
+  for (j in seq_along(z$pairs)) {
+    pair <- z$pairs[[j]]
+    goal <- z$powers[j, ]
+    left <- which(colSums(t(z$powers) > goal) == 0L)
+    expect_identical(pair$left, left)
+    sums <- z$powers[left, , drop = FALSE] + z$powers[pair$right, , drop = FALSE]
+    expect_true(all(t(sums) == goal))
+  }
+}
+
 # Independently differentiate each preceding order. This covers every mixed
 # partial, repeated index, concentration cross-derivative and packing position.
 set.seed(305)
@@ -242,6 +257,13 @@ expect_close(
 # The rd callback consumes link-scale predictors and returns a simplex matrix.
 set.seed(31)
 sim <- b$family$rd(fitted(b), NULL, 1)
+expect_identical(colnames(sim), colnames(y))
+one <- fitted(b)[1, , drop = FALSE]
+restored <- unserialize(serialize(b$family, NULL))
+expect_identical(colnames(restored$rd(one, NULL, 1)), colnames(y))
+bound <- restored$gratia_diagnostics(one, 1, 1, y[1, , drop = FALSE], one)
+expect_identical(colnames(bound$rd()), colnames(y))
+expect_null(colnames(dirichlet(2)$rd(one, NULL, 1)))
 expect_identical(dim(sim), c(as.integer(n), 3L))
 expect_true(max(abs(rowSums(sim) - 1)) < 1e-14)
 set.seed(31)

@@ -64,7 +64,11 @@ Scalars recycle against vectors; other lengths must match. \code{cdf} gives
 \eqn{P(Y \le q)} (using the floor of noninteger \code{q}), \code{qf} gives the
 smallest category with cumulative probability at least \code{p}, and \code{rd}
 draws one category per location. The endpoint quantiles are 1 and \code{R}.
-Weights are likelihood weights and do not alter these distributions;
+Likelihood weights must be finite and nonnegative, with a positive total.
+They do not alter the response distribution. For deviance residuals an
+exact tie between the fitted location and the category interval midpoint
+takes the positive sign, preserving the contribution to deviance.
+The arguments
 \code{wt} and \code{scale} are accepted for compatibility and ignored by the helpers.
 Missing inputs propagate; invalid probabilities give NaN with a warning.
 

@@ -25,6 +25,27 @@
   list(fit = z$fit, se.fit = ans)
 }
 
+# Keep the excess over one separate. In a nearly degenerate truncated
+# distribution it can determine the variance even when 1 + excess rounds
+# to one. The two correction terms also enter the prediction derivatives.
+.zanb_component <- function(m, r, a, positive) {
+  component <- m / positive
+  excess <- component - 1
+  tiny <- which(r < .01 & a < .01)
+  A <- Hm1 <- numeric()
+  if (length(tiny)) {
+    # mu/(1-exp(-a)) = {1/L(r)} * {a/(1-exp(-a))}, L=log1p(r)/r.
+    rr <- r[tiny]; aa <- a[tiny]; lm1 <- rr * 0
+    for (k in 12:1) lm1 <- rr * ((-1)^k / (k + 1L) + lm1)
+    A <- -lm1 / (1 + lm1)
+    Hm1 <- aa * (1/2 + aa * (1/12 + aa^2 * (-1/720 + aa^2/30240)))
+    excess[tiny] <- A + Hm1 + A * Hm1
+    component[tiny] <- 1 + excess[tiny]
+  }
+  list(mean = component, variance = pmax(0, component * (m + r - excess)),
+       excess = excess, tiny = tiny, A = A, Hm1 = Hm1)
+}
+
 # Complete response moments and analytic derivatives on the predictor scales.
 .zinb_prediction <- function(eta, hurdle) {
   m <- exp(eta[, 1]); p <- stats::plogis(eta[, 2])
@@ -48,27 +69,20 @@
   n <- nrow(eta)
   dm <- dv <- matrix(0, n, 3L)
   if (hurdle) {
-    component <- m / positive
-    excess <- component - 1
+    z <- .zanb_component(m, r, a, positive)
+    component <- z$mean
+    cv <- z$variance
+    excess <- z$excess
     dm[, 1] <- component * (1 - au * q0 / positive)
     dm[, 3] <- -component * av * q0 / positive
-    # At tiny means the positive component tends to a point mass at one.
-    # Evaluate its excess mean and derivatives without subtracting ones:
-    # mu/(1-exp(-a)) = {1/L(r)} * {a/(1-exp(-a))}, L=log1p(r)/r.
-    tiny <- small & !is.na(a) & a < .01
-    if (any(tiny)) {
-      rr <- r[tiny]; aa <- a[tiny]; lm1 <- rr * 0
-      for (k in 12:1) lm1 <- rr * ((-1)^k / (k + 1L) + lm1)
-      A <- -lm1 / (1 + lm1) # 1/L - 1
-      Hm1 <- aa * (1/2 + aa * (1/12 + aa^2 * (-1/720 + aa^2/30240)))
+    tiny <- z$tiny
+    if (length(tiny)) {
+      aa <- a[tiny]
       Hp <- 1/2 + aa * (1/6 + aa^2 * (-1/180 + aa^2/5040))
-      excess[tiny] <- A + Hm1 + A * Hm1
-      component[tiny] <- 1 + excess[tiny]
-      dA <- D[tiny] / (1 + lm1)^2
-      dm[tiny, 1] <- dA * (1 + Hm1) + (1 + A) * Hp * au[tiny]
-      dm[tiny, 3] <- -dA * (1 + Hm1) + (1 + A) * Hp * av[tiny]
+      dA <- D[tiny] * (1 + z$A)^2
+      dm[tiny, 1] <- dA * (1 + z$Hm1) + (1 + z$A) * Hp * au[tiny]
+      dm[tiny, 3] <- -dA * (1 + z$Hm1) + (1 + z$A) * Hp * av[tiny]
     }
-    cv <- pmax(0, component * (m + r - excess))
     dv[, 1] <- dm[, 1] * (m + r - 1 - 2 * excess) + component * (m + r)
     dv[, 3] <- dm[, 3] * (m + r - 1 - 2 * excess) - component * r
     p0 <- absent

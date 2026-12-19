@@ -30,7 +30,10 @@ of successes. The trial totals come from the rows used to fit the model or
 from a two-column response in \code{y} that gives successes and failures. For
 \code{zibeta_binomial()}, the chance of observing zero includes zeros from both
 parts of the model. The cumulative probability just below zero is zero.
-CDF and quantile calculations can be slow for groups with many trials.
+CDFs and quantiles use bounded blocks of beta-binomial probabilities,
+including for \code{\link[=dirmult]{dirmult()}} margins. A tail sum requiring more than
+one million terms raises an error. Short tails remain available for
+larger groups with integer totals up to \code{2^53}.
 
 For \code{\link[=betals]{betals()}}, \code{\link[=betabinomial]{betabinomial()}} and \code{\link[=zibeta_binomial]{zibeta_binomial()}}, simulated QQ
 and worm plots compute deviance residuals from each simulated response.
@@ -45,6 +48,11 @@ fitted observation (\code{shape > 1}). Use
 \code{gratia::appraise(fit, type = "quantile")} to check the fit even when
 variance is infinite. Probability and simulation checks also work
 in that case.
+
+For \code{\link[=bgevlss]{bgevlss()}}, \code{\link[=egpdlss]{egpdlss()}}, \code{\link[=dirichlet]{dirichlet()}}, \code{\link[=dirmult]{dirmult()}}, \code{\link[=logistic_normal]{logistic_normal()}}
+and \code{\link[=zoibetals]{zoibetals()}}, \code{gratia::appraise(fit)} uses quantile residuals by default.
+A deviance contribution for a whole row cannot provide a separate
+residual for each component.
 
 Dirichlet and Dirichlet-multinomial diagnostics provide a matrix of marginal
 response moments and CDFs, and simulate response columns jointly. They do
@@ -79,5 +87,6 @@ thresholds are not aligned by this interface. Public response samplers and
 posterior draws continue to describe the underlying uncensored response.
 }
 \seealso{
-\code{\link[=censoring_process]{censoring_process()}}
+\code{\link[=censoring_process]{censoring_process()}}, \code{\link[=grouped_response_draws]{grouped_response_draws()}} for simulation
+with fitted or new group totals at each coefficient draw.
 }

@@ -108,7 +108,7 @@ hurdle_lognormal <- function(link = list("log", "log", "logit")) {
     }),
     preinitialize = function(G) {
       .hurdle_positive_response(G$y)
-      list(offxset = G$offset)
+      list()
     },
     initialize = expression({
       n <- rep.int(1, nobs)

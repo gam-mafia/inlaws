@@ -71,7 +71,7 @@ weibulls <- function(link = list("log", "log")) {
   log_link <- .weibull_log_link()
   family <- structure(list(family = "weibulls", link = c("log", "log"),
     nlp = 2L, linfo = list(log_link, log_link), tri = mgcv::trind.generator(2),
-    ll = .weibulls_ll, ncv = .inlaws_two_predictor_ncv,
+    ll = .weibulls_ll, ncv = .inlaws_gamlss_ncv,
     loglik = .weibull_eval,
     presetup = expression({
       # scasm has no method, optimizer or nei formals.
@@ -131,8 +131,7 @@ weibulls <- function(link = list("log", "log")) {
   method <- G$method
   if (length(method) && !method %in% c("REML", "NCV", "GCV.Cp"))
     stop("weibulls supports REML, NCV and QNCV", call. = FALSE)
-  # mgcv 1.9-3's EFS path reads this spelling.
-  list(offxset = G$offset)
+  list()
 }
 
 .weibulls_eta <- function(X, coef, offset) {

@@ -88,6 +88,16 @@ for (name in names(zinb_families)) {
     # visible alongside the tiny probability of a zero.
     tiny[1, 2] <- 40
     result <- prediction(tiny, TRUE)
+    dist <- zanb()$gratia_diagnostics(result$fit[, 1:3, drop = FALSE], 1, 1, 1, tiny)
+    expect_prediction(dist$variance / result$fit[1, 5], 1, 1e-13, info = name)
+    # At size one the positive component is a shifted geometric variate.
+    # Use relative errors since a zero variance would pass an absolute check.
+    pars <- cbind(1e-18, 1, 1)
+    dist <- zanb()$gratia_diagnostics(pars, 1, 1, 1, NULL)
+    expect_prediction(dist$variance / 1e-18, 1, 1e-13, info = name)
+    held <- list(family = zanb(), fitted.values = pars, y = 2,
+                 prior.weights = 1, linear.predictors = matrix(0, 1, 3))
+    expect_prediction(held$family$residuals(held, "pearson") / 1e9, 1, 1e-13, info = name)
     expect_prediction(
       result$fit[1, 5] / (7.5e-17 + plogis(-40)), 1, 1e-13, info = name
     )

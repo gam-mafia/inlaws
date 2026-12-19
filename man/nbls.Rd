@@ -27,6 +27,10 @@ Both predictors can contain offsets. Fitted values and response predictions
 have two columns, in the order \code{mu}, \code{theta}. Link predictions contain
 \code{g(mu)}, \code{log(theta)}. Response prediction standard errors use the delta
 method. Identity and square-root mean links require positive predictors.
+If extrapolation gives a nonpositive mean predictor, response predictions
+return \code{NA} for the mean and its standard error. The size estimate and
+link predictions remain available. Use a log link if predictions need
+to stay positive over a wider range of covariates.
 
 REML fitting supports outer Newton, outer BFGS, and extended Fellner--Schall
 (\code{optimizer = "efs"}), using analytic derivatives through fourth order.
@@ -111,4 +115,14 @@ fit <- mgcv::gam(list(y ~ s(x, k = 8), ~ s(z, k = 6)),
                  family = nbls(), method = "REML", data = dat)
 head(predict(fit, type = "response"))
 head(fit$family$rd(fitted(fit)))
+
+# Check the predictor before using an extrapolated mean.
+set.seed(419)
+d <- data.frame(x = runif(200))
+d$y <- rnbinom(nrow(d), mu = 2 + 5 * d$x, size = 3)
+fit <- mgcv::gam(list(y ~ x, ~ 1), family = nbls(list("sqrt", "log")),
+                 method = "REML", data = d)
+nd <- data.frame(x = c(0.5, -10))
+predict(fit, nd, type = "link")
+predict(fit, nd, type = "response", se.fit = TRUE)
 }

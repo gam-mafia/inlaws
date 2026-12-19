@@ -29,7 +29,8 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Response | Family constructors |
 | --- | --- |
 | Beta mean and precision | `betals()` |
-| Beta-binomial | `betabinomial()` |
+| Beta-binomial and zero-inflated beta-binomial | `betabinomial()`, `zibeta_binomial()` |
+| Beta-negative binomial | `beta_nb()` |
 | Censored gamma | `cgamma()`, `cgammals()` |
 | Log-logistic mean and scale | `log_logistic()`, `log_logisticls()` |
 | Generalized gamma mean, scale and shape | `gen_gammalss()` |
@@ -40,12 +41,16 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Censored log-normal | `clognormal()`, `clognormalls()` |
 | Conway-Maxwell-Poisson | `cmp()`, `cmpls()` |
 | Hyper-Poisson mean and dispersion | `hyper_poissonls()` |
-| Cumulative-link ordinal | `cumulative_link()` |
+| Cumulative-link and hurdle cumulative ordinal | `cumulative_link()`, `hurdle_cumulative()` |
+| Adjacent-category ordinal | `adjacent_category()` |
 | Sequential ratio ordinal | `continuation_ratio()`, `stopping_ratio()` |
 | Dirichlet | `dirichlet()` |
+| Multinomial | `multinomial()` |
 | Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
 | Logistic-normal | `logistic_normal()` |
 | Generalized Poisson | `gpoisson()` |
+| Zero-inflated Poisson | `zipoisson()` |
+| Weibull | `weibull()`, `weibulls()` |
 | Poisson inverse Gaussian | `pig()`, `pigls()` |
 | Negative binomial location and size | `nbls()` |
 | Ordered beta | `ordbeta()` |
@@ -53,7 +58,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Extended-support beta for responses including zero and one | `extended_beta()` |
 | Zero-inflated / hurdle negative binomial | `zinb()`, `zanb()` |
 | Hurdle gamma and lognormal | `hurdle_gamma()`, `hurdle_lognormal()` |
-| Generalized Pareto | `gpdlss()` |
+| Generalized Pareto | `gpdlss()`, `gpd()` |
 | Extended generalized Pareto | `egpdlss()` |
 | Blended GEV location, spread and shape | `bgevlss()` |
 

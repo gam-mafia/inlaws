@@ -32,8 +32,8 @@
 #'   See the family compatibility vignette for details.
 #'
 #'   The family supplies `rd(mu, wt = NULL, scale = NULL)`,
-#'   `qf(p, mu, wt = NULL, scale = NULL)` and
-#'   `cdf(q, mu, wt = NULL, scale = NULL, log_p = FALSE)`.
+#'   `qf(p, mu, wt = NULL, scale = NULL, log.p = FALSE, lower.tail = TRUE)` and
+#'   `cdf(q, mu, wt = NULL, scale = NULL, log_p = FALSE, lower.tail = TRUE)`.
 #'   Supply `mu` as a numeric three-column matrix of natural parameters.
 #'   `p` and `q` can be scalars or have one value per row. Simulation returns
 #'   one draw per row. The compatibility arguments `wt` and `scale` do not
@@ -52,6 +52,7 @@
 #' threshold selection. *Water Resources Research*, 52, 2753–2769.
 #' \doi{10.1002/2015WR018552}
 #' @return An mgcv `general.family` object.
+#' @template quantile-appraisal
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
@@ -79,14 +80,14 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
   family <- structure(list(
     family = "egpdlss", link = unlist(link), nlp = 3L,
     linfo = list(loglink, .gpd_shape_link(link[[2L]]), loglink),
-    tri = mgcv::trind.generator(3), ll = .egpd_ll, ncv = .inlaws_ncv3,
-    preinitialize = .egpd_preinitialize,
+    tri = mgcv::trind.generator(3), ll = .egpd_ll, ncv = .inlaws_gamlss_ncv,
     initialize.coef = .gpd_start, no.deviance.residuals = TRUE,
     initialize = expression({
       n <- rep(1, nobs)
       start <- family$initialize.coef(y, x, weights, offset, start, family)
     }),
     postproc = expression({
+      attr(object, "gratia.default_residual_type") <- "quantile"
       object$deviance <- object$null.deviance <- NA_real_
       colnames(object$fitted.values) <- c("scale", "shape", "kappa")
       if (isTRUE(object$scale.known)) {
@@ -103,11 +104,6 @@ egpdlss <- function(link = list("log", "logshift", "log")) {
     available.derivs = 2, discrete.ok = FALSE
   ), class = c("general.family", "extended.family", "family"))
   .inlaws_general_family(.inlaws_diagnostic_family(family, "egpdlss"))
-}
-
-.egpd_preinitialize <- function(G) {
-  # The general-family EFS dispatch uses this spelling in mgcv 1.9-3.
-  list(offxset = G$offset)
 }
 
 .egpd_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

@@ -16,7 +16,7 @@ for (link in links) {
   # Every supported fitting route, including discrete prediction and SEs.
   for (engine in c("gam", "bam")) {
     methods <- if (engine == "gam") {
-      c("REML", "ML", "NCV")
+      c("REML", "ML", "NCV", "QNCV")
     } else {
       c("REML", "ML", "fREML", "NCV")
     }
@@ -32,6 +32,10 @@ for (link in links) {
         args$discrete <- method %in% c("fREML", "NCV")
       }
       g <- do.call(get(engine), args)
+      if (engine == "gam" && method %in% c("NCV", "QNCV")) {
+        expect_identical(g$family$qapprox, method == "QNCV", info = label)
+        expect_true(is.finite(g$gcv.ubre), info = label)
+      }
       pr <- predict(g, newdata = d[1:12, ], type = "response", se.fit = TRUE)
       expect_true(
         all(is.finite(pr$fit)),

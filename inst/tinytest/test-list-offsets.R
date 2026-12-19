@@ -50,6 +50,15 @@ setup_model <- function(off = NULL) {
 }
 expect_error(setup_model(d$a), message_part, fixed = TRUE)
 G <- setup_model()
+# The compatibility alias must follow the fitted setup. A binary
+# adjacent-category family converts a single offset vector to a list.
+expect_identical(G$family$preinitialize(G)$offxset, G$offset)
+binary <- gam(I(1 + (y > 2)) ~ x + offset(a), data = d,
+              family = adjacent_category(2), fit = FALSE)
+prepared <- binary$family$preinitialize(binary)
+expect_identical(prepared$offset, list(binary$offset))
+expect_identical(prepared$offxset, prepared$offset)
+expect_false("offxset" %in% names(binary))
 fit <- gam(G = G, method = "REML")
 expect_equal(fit$offset, list(d$a, d$b))
 nd <- transform(d, a = 0, b = 0)

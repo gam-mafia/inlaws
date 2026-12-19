@@ -229,7 +229,7 @@ adjacent_category_formula <- function(formula, family, thresholds = ~ 1) {
   offset <- .acat_offset_list(G$offset)
   if (any(!is.finite(unlist(offset, use.names = FALSE))))
     stop("offsets must be finite", call. = FALSE)
-  list(X = X, offset = offset, offxset = offset)
+  list(X = X, offset = offset)
 }
 
 .acat_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,

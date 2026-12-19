@@ -183,3 +183,45 @@ expect_identical(sparse$outer.info$conv, "full convergence")
 expect_true(all(is.finite(coef(sparse))))
 expect_true(all(is.finite(fitted(sparse))))
 expect_true(all(fitted(sparse)[, 3L] > 0))
+
+# At large width W, logit(mu) = v/W and phi = p W^2 approach a
+# normal measurement with mean 1/2 + v/4 and variance 1/(4p), censored
+# at zero and one. Include both masses as well as an interior density.
+width <- 1001
+v <- c(-1, 0.6, 1)
+location <- 0.5 + v / 4
+sigma <- 0.25
+limit_y <- c(0, 0.2, 1)
+big <- cbind(v / width, log(4 * width^2), log((width - 1) / 2))
+reference <- c(
+  pnorm(0, location[1], sigma, log.p = TRUE),
+  dnorm(limit_y[2], location[2], sigma, log = TRUE),
+  pnorm(1, location[3], sigma, lower.tail = FALSE, log.p = TRUE)
+)
+part <- jet(limit_y, big, order = 2L)
+law <- f$gratia_diagnostics(parameters(big), 1, 1, limit_y, big)
+raw_moment <- function(k) vapply(location, function(m) {
+  integrate(function(x) x^k * dnorm(x, m, sigma), 0, 1)$value +
+    pnorm(1, m, sigma, lower.tail = FALSE)
+}, numeric(1L))
+first <- raw_moment(1L)
+expect_reference_equal(part$l0, reference, tolerance = 1e-6)
+expect_reference_equal(law$mean, first, tolerance = 1e-7)
+expect_reference_equal(law$variance, raw_moment(2L) - first^2, tolerance = 1e-7)
+
+# At higher precision a direct subtraction of nearly equal log probabilities
+# caused quadrature to reject finite masses when derivatives were requested.
+for (u in c(1e4, 1e5)) {
+  width <- 1 + 2 * u
+  v <- c(0, 1, -1)
+  eta <- cbind(v / width, log(4 * width^2), log(u))
+  observed <- c(0, 0, 1)
+  z <- c(-2, -3, -3)
+  for (order in 1:4) {
+    part <- jet(observed, eta, order = order)
+    expect_true(all(is.finite(unlist(part))))
+    expect_reference_equal(part$l0, pnorm(z, log.p = TRUE), tolerance = 1e-7)
+    expect_reference_equal(part$l1[, 1] / width,
+                           c(-1, -1, 1) * dnorm(z) / pnorm(z), tolerance = 1e-6)
+  }
+}

@@ -1,0 +1,60 @@
+source("helpers.R", local = TRUE)
+
+bb <- function(m, p, phi) {
+  betabinomial()$gratia_diagnostics(
+    cbind(rep_len(p, length(m)), rep_len(phi, length(m))),
+    1, 1, cbind(0, m), NULL
+  )
+}
+
+# A tiny upper probability rounds away when subtracted from one.
+# Sum independent log masses on the short tail to locate the first crossing.
+d <- bb(100, 0.1, 100)
+k <- 74:100
+mass <- exp(lchoose(100, k) + lbeta(k + 10, 190 - k) - lbeta(10, 90))
+above <- log(sum(mass[-1L]))
+at_least <- log(sum(mass))
+expect_true(above < -50 && at_least > -50)
+expect_numeric_equal(d$cdf(74, log_p = TRUE, lower_tail = FALSE), above, 1e-11)
+expect_numeric_equal(d$cdf_left(74, log_p = TRUE, lower_tail = FALSE),
+                     at_least, 1e-11)
+expect_equal(d$qf(-50, log_p = TRUE, lower_tail = FALSE), 74)
+expect_equal(d$qf(exp(-50), lower_tail = FALSE), 74)
+expect_equal(d$qf(log1p(-exp(-50)), log_p = TRUE), 74)
+
+# The first Dirichlet-multinomial count has the same beta-binomial law.
+eta <- cbind(qlogis(0.9), log(100))
+dm <- dirmult()$gratia_diagnostics(eta, 1, 1, cbind(10, 90), eta)
+expect_numeric_equal(dm$cdf(cbind(74, 26), log_p = TRUE, lower_tail = FALSE)[1, 1],
+                     above, 1e-11)
+
+# Shapes (1, 1) give uniform mass. Include exact jumps in both directions
+# and check that the quantile selects the leftmost admissible count.
+k <- 0:7
+d <- bb(rep(7, length(k)), 0.5, 2)
+for (lower in c(TRUE, FALSE)) {
+  p <- if (lower) (k + 1) / 8 else (7 - k) / 8
+  expect_equal(d$qf(p, lower_tail = lower), as.numeric(k))
+  expect_equal(d$qf(log(p), log_p = TRUE, lower_tail = lower), as.numeric(k))
+  expect_equal(d$qf(if (lower) 0 else 1, lower_tail = lower), rep(0, 8))
+}
+m <- c(0, 1, 5, 20, 79, 101)
+d <- bb(m, 0.5, 7)
+expect_equal(d$qf(0.5), floor(m / 2))
+expect_equal(d$qf(log(0.5), log_p = TRUE, lower_tail = FALSE), floor(m / 2))
+point <- bb(c(8, 8, 0), c(0, 1, 0.3), 5)
+expect_equal(point$qf(0.5), c(0, 8, 0))
+expect_equal(point$cdf(0), c(1, 0, 1))
+
+# A few endpoint terms suffice even when the total exceeds integer range.
+m <- 4e9
+d <- bb(m, 0.5, 2)
+expect_numeric_equal(d$cdf(2, log_p = TRUE), log(3 / (m + 1)), 1e-10)
+expect_numeric_equal(d$cdf(m - 3, log_p = TRUE, lower_tail = FALSE),
+                     log(3 / (m + 1)), 1e-10)
+expect_equal(d$qf(2.5 / (m + 1)), 2)
+expect_true(d$qf(2.5 / (m + 1), lower_tail = FALSE) == m - 2)
+expect_error(bb(m, 0.3, 10)$cdf(m / 2), "one million")
+expect_error(bb(2^54, 0.3, 10), "trial totals")
+expect_numeric_equal(bb(m, 0.25, 4)$cdf(0, log_p = TRUE),
+                     log(3 / (m + 3)), 1e-10)

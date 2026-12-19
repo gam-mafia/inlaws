@@ -128,8 +128,13 @@ set.seed(12)
 dat <- data.frame(x = runif(200))
 mu <- exp(0.5 + sin(2*pi*dat$x))
 y <- rlnorm(200, log(mu) - 0.6^2/2, 0.6)
-dat$y <- cbind(pmax(y, 0.5), ifelse(y < 0.5, -Inf, y))
-fit <- mgcv::gam(y ~ s(x), data = dat, family = clognormal(), method = "REML")
+# Record intervals at the detection limit. Simulations draw the latent
+# response. QQ and worm references apply this same rule to those draws.
+observe <- censoring_process(lower = 0.5)
+observed <- observe(y)
+dat$y <- cbind(as.numeric(observed), attr(observed, "censor"))
+fit <- mgcv::gam(y ~ s(x), data = dat,
+                 family = clognormal(observe = observe), method = "REML")
 head(predict(fit, type = "response"))
 fit$family$getTheta(TRUE)
 }

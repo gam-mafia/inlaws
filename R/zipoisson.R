@@ -85,7 +85,6 @@ zipoisson <- function(link = list("log", "logit")) {
   family <- structure(list(family = "zipoisson", link = c("log", "logit"),
     nlp = 2L, linfo = linfo, tri = mgcv::trind.generator(2),
     ll = .zip_ll, ncv = .inlaws_gamlss_ncv,
-    preinitialize = function(G) list(offxset = G$offset),
     initialize = expression({
       n <- rep.int(1, nobs)
       start <- family$init(y, x, E, weights, offset, start)

@@ -136,6 +136,9 @@ cmpls <- function(link = list("log", "log"), control = list()) {
     return(list(l = sum(l0), l0 = l0))
   }
   order <- if (deriv == 1) 2L else if (deriv < 4) 3L else 4L
+  # Compute moments once at the natural mean and dispersion, then
+  # differentiate with respect to their logs. Degree k has k + 1 mixed
+  # partials in decreasing powers of log mean (inst/maths/cmpls.md).
   z <- .cmp_moments(mu, exp(t), family$control)
   ell <- .cmp_lljet(y, mu, exp(t), z, predictor = TRUE, order = order)$ll
   ell <- ell * wt
@@ -199,6 +202,8 @@ cmpls <- function(link = list("log", "log"), control = list()) {
   fit <- exp(eta); colnames(fit) <- c("mu", "nu")
   out <- list(fit = fit)
   if (se) {
+    # Each output depends only on its own coefficient block. On the
+    # natural scale the derivative of exp(eta) is the fitted value.
     jj <- attr(X, "lpi"); s <- fit
     for (j in 1:2) {
       xj <- X[, jj[[j]], drop = FALSE]

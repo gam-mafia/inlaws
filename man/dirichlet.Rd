@@ -70,6 +70,11 @@ reference. The fitting criteria and uncertainty calculations differ:
 this family uses penalized likelihood with smoothing parameter selection.
 Use explicit namespaces when both packages are attached.
 }
+\section{Model checking}{
+
+\code{gratia::appraise(fit)} uses quantile residuals by default. See \link{family_diagnostics} for the available checks.
+}
+
 \section{Likelihood scale}{
 
 The external likelihood scale is fixed at one. In \code{gam()}, omit \code{scale}

@@ -2,6 +2,11 @@
 
 ## New features
 
+* Added `grouped_response_draws()` for predictive simulation from
+  beta-binomial, zero-inflated beta-binomial, multinomial and
+  Dirichlet-multinomial models at supplied coefficient draws. New data
+  require their own group totals, independent of the case weights.
+
 * Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
   models with an additive location predictor and optional log-discrimination
   predictor. Both support REML, NCV and QNCV in `gam()`, category probability
@@ -20,7 +25,9 @@
   including exact zeros and ones. Separate formulae model the mean and precision
   of an underlying beta distribution and how far it extends past each end of
   the response range. Supports REML, NCV and QNCV in `gam()`, response predictions,
-  simulation and randomised quantile residuals with gratia.
+  simulation and randomised quantile residuals with gratia. The endpoint
+  calculation retains small differences between log probabilities at high
+  precision near the censored-normal limit.
 
 * Added `von_mises()` for directions, times of day and other circular data in
   `gam()`. It models the mean direction and how closely observations cluster
@@ -109,8 +116,8 @@
 * Added `betals()` for beta responses with separate logit-mean and
   log-precision smooth predictors, simulation, CDF, quantile, and diagnostic
   callbacks. In `gam()`, REML with Newton or BFGS allows an intercept-only
-  formula for either predictor. Grouped NCV handles offsets and non-unit `gamma` even
-  with a single smoothing parameter.
+  formula for either predictor. Grouped NCV and QNCV handle offsets and
+  non-unit `gamma` even with a single smoothing parameter.
 
 - Add `log_logistic()` and `log_logisticls()` for arithmetic mean and
   log-response logistic scale, using log/logit links. Includes distribution
@@ -141,6 +148,8 @@
   Native response predictions for `zinb()` and `zanb()` include the complete
   response mean, variance, and zero probability after the original three
   component parameters, with full-covariance delta-method standard errors.
+  Hurdle negative-binomial diagnostics and Pearson residuals preserve the
+  positive-count variance even when the conditional mean rounds to one.
   NCV and QNCV are available for `dirichlet()`, `gpdlss()`, `nbls()`,
   and `ordbeta()`, and QNCV is available for `betabinomial()` and
   `clognormalls()`. `ordbeta()` supports ordinary and discrete `bam()`.
@@ -154,15 +163,22 @@
 * All family constructors now supply native `gratia_diagnostics()` factories
   without requiring gratia. They bind fitted parameters to response moments,
   count left limits, ordinal and ordered-beta masses, censoring intervals, and
-  beta-binomial count functions. Multivariate families provide component moments
-  and marginal CDFs with joint simulation. For `dirichlet()` and
+  beta-binomial count functions. Beta-binomial quantiles retain extreme log
+  probabilities. Tail sums use bounded memory and report an error above one
+  million terms, including for `dirmult()` margins.
+  Multivariate families provide component moments and marginal CDFs with
+  joint simulation. `dirmult()` simulations preserve group totals above
+  the 32-bit integer limit. For `dirichlet()` and
   `logistic_normal()`, `gratia::posterior_samples()` uses the full set of
-  distribution parameters from each coefficient draw. Heavy-tail families
+  distribution parameters from each coefficient draw. Fitted Dirichlet
+  generators retain the response column names. Heavy-tail families
   report undefined moments explicitly. For `betals()` and `betabinomial()`,
   simulated QQ and worm plots recompute deviance residuals for each draw.
   These families and `zibeta_binomial()` reuse fitted row deviances only
   while their inputs are unchanged. For `von_mises()` and `zibeta_binomial()`,
   `gratia::log_lik()` includes case weights in each observation's contribution.
+  Single-predictor Weibull, log-logistic and censored families use the fitted
+  global nuisance parameter even when predictions have one matrix column.
 * Censored constructors accept a known `observe` function for simulated
   diagnostic references. `censoring_process()` implements shared scalar limits;
   interval PIT and quantile checks remain available when the rule is unknown.
@@ -184,6 +200,10 @@
   Constant scale and shape predictors are supported with both REML optimizers.
 
 ## User visible changes
+
+* `gratia::appraise()` now defaults to quantile residuals for `bgevlss()`,
+  `egpdlss()`, `dirichlet()`, `dirmult()`, `logistic_normal()` and `zoibetals()`.
+  Native `residuals()` defaults are unchanged.
 
 * With a list of formulas, inlaws now rejects a non-`NULL` `offset` argument
   to `gam()` or `scasm()`, even for a list of one formula. Put `offset()` in
@@ -218,6 +238,18 @@
   matching the other scalar-dispersion constructors.
 
 ## Bug fixes
+
+* With identity and square-root links, `nbls()` now returns `NA` for the
+  predicted mean and its standard error outside the positive predictor
+  domain. Size and link predictions remain available.
+
+* Retain the deviance contribution of a tied category midpoint in
+  `cumulative_link()` residuals. Reject negative, nonfinite or all-zero
+  case weights in both `gam()` and `bam()`.
+
+* Keep the saturated mean calculation for `zanb()` on the log scale so
+  large positive counts can no longer break deviance calculation when the
+  probability of a positive count rounds to one.
 
 * In `gam()`, reject partly fixed or linked smoothing parameters before
   extended Fellner–Schall (EFS) optimisation starts. This avoids an internal
