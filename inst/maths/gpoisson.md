@@ -79,6 +79,30 @@ until extinction. The sum over generations has the generalized Poisson
 law. An explicit generation limit and integer-range checks prevent silent
 nonconvergence or overflow. Weights do not change the sampling distribution.
 
+## Signed curvature in GAM neighbourhood deletions
+
+Write a = c*mu. The negative second derivative of an observation's log
+likelihood with respect to the log mean, for unit case weight, is
+
+    w2 = a - (y-1)*a*(z-a)/z^2.
+
+This equals mu at phi = 1. For phi > 1 it can be negative. Deleting a
+row x from the penalized observed Hessian H requires the one-step system
+with matrix H - w2 x'x. A negative w2 therefore requires a Cholesky update.
+
+In mgcv 1.9-5, `Rncv` in `src/ncv.c` tests the sign of `sqrt(abs(w2))`,
+which always selects a downdate. Both NCV and QNCV use these deletion
+predictors. The development snapshot labelled 1.9-6 tests w2 itself
+for the first row in a neighbourhood. The loop over subsequent rows
+still tests the unsigned quantity. Hence inlaws restricts deletions
+using the size of each group in `nei$a`, independently of `nei$d`.
+
+Before enabling larger groups, verify that the released mgcv corrects
+both tests. Extend `tools/secondary-tests/test-gpoisson-ncv.R` to check
+paired deletions above unit dispersion against the direct solve in
+both orders. The snapshot and the eventual release can share a version
+number, so the version alone cannot establish that both tests changed.
+
 ## Upstream ML limitation
 
 In mgcv 1.9-4, an entirely unpenalized ML model with negative observed

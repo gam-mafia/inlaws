@@ -39,7 +39,7 @@ distinguish the criterion used from the request and assess convergence.
 | `extended_beta()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gen_gammalss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gpdlss()` | General | Tested / — | Tested¹ / Tested | — / — / — | — / — |
-| `gpoisson()` | Extended | Tested / Tested | Tested² ³ / Tested² ³ | Tested / Tested / Tested | Tested / Tested |
+| `gpoisson()` | Extended | Tested / Tested | Poisson only² ³ / Poisson only² ³ | Tested / Tested / Tested | Tested / Tested |
 | `hurdle_cumulative()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hurdle_gamma()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hurdle_lognormal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
@@ -67,9 +67,11 @@ distinguish the criterion used from the request and assess convergence.
 support. Such a trial has infinite score. QNCV uses a local quadratic
 approximation around the full-data predictors.
 
-² Estimated dispersion can make the outer NCV or QNCV optimization sensitive
-to the dataset for `gpoisson()`. Check `fit$outer.info$conv` as well as
-`fit$converged` and any warnings.
+² On mgcv 1.9-5, `gpoisson()` supports GAM NCV and QNCV only at the
+exact Poisson limit (`theta = 1`). From mgcv 1.9-6, single-observation
+deletions are also allowed for estimated dispersion or fixed dispersion
+above one. The restriction concerns the number of rows deleted per
+neighbourhood, regardless of how many predictions are requested.
 
 ³ These four single-predictor families reject GAM NCV and QNCV on mgcv 1.9-4.
 The weekly `test-extended-family-ncv.R` covers GAM NCV for all four and
@@ -303,12 +305,19 @@ and worm references.
   because of independent upstream numerical issues. The two censored
   families also lose censoring information in held-out response subsetting.
   In mgcv 1.9-3, the native extended-family GAM NCV code can omit held-out
-  offsets and lose censoring attributes. The four-family GAM NCV/QNCV
-  entries refer to mgcv 1.9-5.
-  On mgcv 1.9-5 the methods run on smooth-model fixtures. Estimated
-  generalized Poisson dispersion can still give a step-failure diagnostic on
-  some datasets. Discrete BAM NCV is subject to the preprocessing
-  qualification below.
+  offsets and lose censoring attributes. Discrete BAM NCV is subject to
+  the preprocessing qualification below.
+- **Generalized Poisson deletion scores** can be incorrect even when
+  `fit$outer.info$conv` reports full convergence. In mgcv 1.9-5 the
+  Cholesky calculation can use the wrong sign when a deleted observation
+  has negative curvature. The development build labelled 1.9-6 corrects
+  the first deletion in each neighbourhood. For overdispersed models,
+  inlaws still rejects multiple deletions because the result can depend
+  on deletion order. These checks cover supplementary scores requested
+  with `nei`, including when `jackknife = FALSE`. Use REML or ML without
+  `nei` when the required scheme is unavailable. The weekly
+  `test-gpoisson-ncv.R` compares held-out predictors with direct solves,
+  checks smoothing gradients and tests deletion order at `theta = 1`.
 - **Fixed likelihood scale:** use `scale = 1` for absolute `bam()` likelihood
   comparisons with these four extended families: mgcv 1.9-4 can mislabel the
   default fixed external scale. This is separate from estimated dispersion.

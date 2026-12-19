@@ -296,10 +296,13 @@
   NCV settings when initializing its family.
 
 * Reject GAM NCV and QNCV for `cgamma()`, `clognormal()`, `cmp()` and
-  `gpoisson()` under mgcv 1.9-4 for independent upstream numerical NCV bugs;
-  the censored families also lose response censoring information during
-  held-out evaluation. Later versions require reassessment. Discrete BAM NCV
-  remains available subject to the shared neighbourhood qualification below.
+  `gpoisson()` under mgcv 1.9-4 for independent upstream numerical NCV bugs.
+  The censored families also lose response censoring information during
+  held-out evaluation. For `gpoisson()` with estimated dispersion or fixed
+  dispersion above one, require mgcv 1.9-6 or later and one deletion per
+  neighbourhood to prevent incorrect Cholesky updates. This includes
+  supplementary scores requested with `nei`. Discrete BAM NCV remains
+  available subject to the shared neighbourhood qualification below.
 
 * Reject out-of-range indices and inconsistent group boundaries in explicit
   NCV neighbourhoods on complete data and after missing-row omission in

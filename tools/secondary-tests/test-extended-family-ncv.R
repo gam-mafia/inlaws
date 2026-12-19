@@ -16,7 +16,13 @@ for (name in names(extended_families)) {
   rows <- seq_len(nrow(dat))
   singletons <- list(a = rows, ma = rows, d = rows, md = rows)
 
-  for (theta in list(NULL, spec$theta)) {
+  # Before mgcv 1.9-6 only the exact Poisson case is safe for GP-1.
+  dispersions <- if (name == "gpoisson" && packageVersion("mgcv") < "1.9.6") {
+    list(1)
+  } else {
+    list(NULL, spec$theta)
+  }
+  for (theta in dispersions) {
     dispersion <- if (is.null(theta)) "estimated" else "fixed"
     label <- paste(name, "GAM NCV", dispersion, "dispersion")
 

@@ -19,7 +19,8 @@
 #' estimated: phi > 1. Fixed `theta = 1` gives the exact Poisson family.
 #' Underdispersion and a dispersion linear predictor are not supported.
 #'
-#' `gam()` supports `method = "REML"`, `"ML"`, `"NCV"` and `"QNCV"`.
+#' `gam()` supports `method = "REML"` and `"ML"`. See the NCV limitations
+#' below before using `"NCV"`, `"QNCV"` or supplying `nei`.
 #' With ML, omit zero-weight rows before fitting. The mgcv extended-family
 #' ML penalty calculation can terminate R when a weight is zero.
 #' `bam()` supports its extended-family selectors, including `"fREML"` and,
@@ -30,8 +31,6 @@
 #' Estimation approaches
 #' the Poisson boundary without automatically switching models; almost
 #' Poisson or underdispersed data can give weak dispersion identification.
-#' In `gam()`, NCV and QNCV can report an outer step failure with either
-#' fixed or estimated dispersion.
 #' In mgcv 1.9-4, ML can fail with a LAPACK error for entirely unpenalized
 #' models when individual observations have negative log-link curvature.
 #' This is an mgcv zero-column SVD limitation; use REML for such models.
@@ -57,10 +56,27 @@
 #'   Poisson distribution. Technometrics, 15, 791--799.
 #'   doi:10.1080/00401706.1973.10489112.
 #' @section NCV limitations:
-#' The extended-family `gam()` NCV and QNCV routes are unavailable with mgcv
-#' 1.9-4 due to upstream numerical issues. This restriction also applies to
-#' NCV requested via `nei` and remains after complete-case filtering.
-#' Discrete `bam()` NCV uses a separate working-model criterion.
+#' When dispersion is estimated or fixed above one, `gam()` NCV and QNCV
+#' require mgcv 1.9-6 or later and exactly one observation deleted per
+#' neighbourhood. This includes default leave-one-out cross-validation.
+#' Earlier versions can use the wrong sign in a Cholesky update when an
+#' observation has negative curvature. Even a converged fit can have an
+#' incorrect score. The development build labelled 1.9-6 corrects the
+#' first deletion only. With several deletions the score can still depend
+#' on their order, so inlaws rejects these neighbourhoods.
+#'
+#' These restrictions also apply to supplementary scores requested via
+#' `nei`, even with `jackknife = FALSE`. Use REML or ML without `nei` if
+#' the required deletion scheme is unavailable.
+#' In the 1.9-6 development build, estimating dispersion with a fixed
+#' smoothing parameter can also cause a dimension error in mgcv's BFGS
+#' optimizer, even for leave-one-out. This is separate from the sign error.
+#'
+#' With `theta = 1` the model is exactly Poisson and the curvature is
+#' nonnegative, so both single and multiple deletions are allowed.
+#' The separate mgcv 1.9-4 restriction on `gam()` NCV and QNCV applies
+#' at every dispersion. Discrete `bam()` NCV uses a separate working-model
+#' criterion and remains available.
 #'
 #' @template ncv-neighbourhoods-extended
 #' @template ncv-jackknife
@@ -168,6 +184,26 @@ gpoisson <- function(theta = NULL, link = "log") {
     if (!any(weights > 0 & y > 0)) stop("gpoisson needs a positive count with positive weight")
     mustart <- y + (y == 0) / 6
   })
+  # gam.fit4 receives nei for NCV/QNCV and for supplementary scores.
+  # Check before ML/REML optimization, also for a reused setup. Discrete
+  # bam has no scoreType. Only fixed phi = 1 guarantees nonnegative curvature.
+  if (!poisson) initialize <- as.expression(c(
+    expression(if (exists("scoreType", inherits = FALSE) &&
+                   !is.null(get0("nei", inherits = FALSE))) {
+      if (numeric_version(getNamespaceVersion("mgcv")) < "1.9.6")
+        stop("gpoisson() GAM NCV/QNCV is unavailable before mgcv 1.9-6 ",
+             "because a Cholesky update can give incorrect scores. ",
+             "Use REML or ML without nei.", call. = FALSE)
+      # Rncv in the 1.9-6 snapshot fixes the sign for the first deletion
+      # only. Recheck subsequent deletions before lifting this restriction.
+      # Each group deletes at least one row. Compare the number of deletion
+      # indices with the number of groups, independently of predictions.
+      if (length(nei$a) > length(nei$ma))
+        stop("gpoisson() GAM NCV/QNCV requires deleting one observation ",
+             "per neighbourhood. The mgcv score can depend on deletion order. ",
+             "Use REML or ML without nei.", call. = FALSE)
+    }),
+    initialize))
   postproc <- function(family, y, prior.weights, fitted, linear.predictors, offset, intercept) {
     obj <- function(b) sum(family$dev.resids(y, exp(b + offset), prior.weights))
     null <- if (!intercept) obj(0) else {

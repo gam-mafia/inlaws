@@ -30,7 +30,8 @@ The mean is mu and the variance is \code{mu * phi}. Only overdispersion is
 estimated: phi > 1. Fixed \code{theta = 1} gives the exact Poisson family.
 Underdispersion and a dispersion linear predictor are not supported.
 
-\code{gam()} supports \code{method = "REML"}, \code{"ML"}, \code{"NCV"} and \code{"QNCV"}.
+\code{gam()} supports \code{method = "REML"} and \code{"ML"}. See the NCV limitations
+below before using \code{"NCV"}, \code{"QNCV"} or supplying \code{nei}.
 With ML, omit zero-weight rows before fitting. The mgcv extended-family
 ML penalty calculation can terminate R when a weight is zero.
 \code{bam()} supports its extended-family selectors, including \code{"fREML"} and,
@@ -41,8 +42,6 @@ with \code{discrete = TRUE}, \code{"fREML"} and \code{"NCV"}. Supply \code{scale
 Estimation approaches
 the Poisson boundary without automatically switching models; almost
 Poisson or underdispersed data can give weak dispersion identification.
-In \code{gam()}, NCV and QNCV can report an outer step failure with either
-fixed or estimated dispersion.
 In mgcv 1.9-4, ML can fail with a LAPACK error for entirely unpenalized
 models when individual observations have negative log-link curvature.
 This is an mgcv zero-column SVD limitation; use REML for such models.
@@ -67,10 +66,27 @@ floating-point accuracy.
 }
 \section{NCV limitations}{
 
-The extended-family \code{gam()} NCV and QNCV routes are unavailable with mgcv
-1.9-4 due to upstream numerical issues. This restriction also applies to
-NCV requested via \code{nei} and remains after complete-case filtering.
-Discrete \code{bam()} NCV uses a separate working-model criterion.
+When dispersion is estimated or fixed above one, \code{gam()} NCV and QNCV
+require mgcv 1.9-6 or later and exactly one observation deleted per
+neighbourhood. This includes default leave-one-out cross-validation.
+Earlier versions can use the wrong sign in a Cholesky update when an
+observation has negative curvature. Even a converged fit can have an
+incorrect score. The development build labelled 1.9-6 corrects the
+first deletion only. With several deletions the score can still depend
+on their order, so inlaws rejects these neighbourhoods.
+
+These restrictions also apply to supplementary scores requested via
+\code{nei}, even with \code{jackknife = FALSE}. Use REML or ML without \code{nei} if
+the required deletion scheme is unavailable.
+In the 1.9-6 development build, estimating dispersion with a fixed
+smoothing parameter can also cause a dimension error in mgcv's BFGS
+optimizer, even for leave-one-out. This is separate from the sign error.
+
+With \code{theta = 1} the model is exactly Poisson and the curvature is
+nonnegative, so both single and multiple deletions are allowed.
+The separate mgcv 1.9-4 restriction on \code{gam()} NCV and QNCV applies
+at every dispersion. Discrete \code{bam()} NCV uses a separate working-model
+criterion and remains available.
 }
 
 \section{NCV neighbourhood preprocessing}{
