@@ -119,9 +119,9 @@ NULL
         gpoisson = family$variance(m), pig = family$variance(m),
         pigls = m + mu[, 2L] * m^2,
         mixture = {
-          positive <- if (family$hurdle) -expm1(stats::dnbinom(0, mu = m, size = mu[, 3L], log = TRUE)) else 1
-          out$mean <- mu[, 2L] * m / positive
-          mu[, 2L] * (m + m^2 / mu[, 3L] + m^2) / positive - out$mean^2
+          moments <- .zinb_moments(mu, family$hurdle, if (!missing(eta)) eta)
+          out$mean <- moments$mean
+          moments$variance
         })
     }
     if (kind == "cumulative_link") {

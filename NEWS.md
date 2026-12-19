@@ -141,6 +141,8 @@
   Native response predictions for `zinb()` and `zanb()` include the complete
   response mean, variance, and zero probability after the original three
   component parameters, with full-covariance delta-method standard errors.
+  Hurdle negative-binomial diagnostics and Pearson residuals preserve the
+  positive-count variance even when the conditional mean rounds to one.
   NCV and QNCV are available for `dirichlet()`, `gpdlss()`, `nbls()`,
   and `ordbeta()`, and QNCV is available for `betabinomial()` and
   `clognormalls()`. `ordbeta()` supports ordinary and discrete `bam()`.

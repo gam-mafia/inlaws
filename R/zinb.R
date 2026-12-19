@@ -432,13 +432,27 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   ans[q < 0] <- 0
   if (logp) log(ans) else ans
 }
-.zinb_moments <- function(mu, hurdle) {
-  m <- mu[, 1]
-  p <- mu[, 2]
-  t <- mu[, 3]
-  pos <- if (hurdle) exp(log(m) - .zinb_logpositive(m, t)) else m
-  conditional <- pmax(0, pos * (1 + m * (1 + 1 / t) - pos))
-  list(mean = p * pos, variance = p * conditional + p * (1 - p) * pos^2)
+.zinb_moments <- function(mu, hurdle, eta = NULL) {
+  m <- mu[, 1L]
+  p <- mu[, 2L]
+  r <- m / mu[, 3L]
+  absent <- 1 - p
+  # Preserve tiny zero probabilities when the matching logit is available.
+  if (is.matrix(eta) && nrow(eta) == nrow(mu) && ncol(eta) >= 2L) {
+    same <- which(stats::plogis(eta[, 2L]) == p)
+    absent[same] <- stats::plogis(-eta[same, 2L])
+  }
+  if (hurdle) {
+    a <- mu[, 3L] * log1p(r)
+    a[which(r == 0)] <- m[which(r == 0)]
+    z <- .zanb_component(m, r, a, -expm1(-a))
+    component <- z$mean
+    conditional <- z$variance
+  } else {
+    component <- m
+    conditional <- m * (1 + r)
+  }
+  list(mean = p * component, variance = p * conditional + p * absent * component^2)
 }
 .zinb_saturated <- function(y, theta, hurdle) {
   out <- numeric(length(y))
@@ -475,7 +489,8 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
   type <- match.arg(type)
   mu <- object$fitted.values
   w <- object$prior.weights
-  mom <- .zinb_moments(mu, object$family$hurdle)
+  eta <- .inlaws_residual_eta(object)
+  mom <- .zinb_moments(mu, object$family$hurdle, eta)
   r <- object$y - mom$mean
   if (type == "response") {
     return(r)
@@ -487,7 +502,6 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
     ans[ii] <- sqrt(w[ii]) * r[ii] / sqrt(mom$variance[ii])
     return(ans)
   }
-  eta <- .inlaws_residual_eta(object)
   l <- .zinb_logjet(object$y[ii], eta[ii, , drop = FALSE], object$family$hurdle)$l0
   sat <- .zinb_saturated(object$y[ii], mu[ii, 3], object$family$hurdle)
   ans[ii] <- sign(r[ii]) * sqrt(pmax(0, 2 * w[ii] * (sat - l)))
