@@ -119,6 +119,18 @@
     z <- ref_i + c0(at)
     lx <- -.xb_softplus(-z, j, order) - log_x[idx, , drop = FALSE]
     lc <- -.xb_softplus(z, j, order) - log_1_x[idx, , drop = FALSE]
+    # For narrow beta kernels, adjacent log probabilities agree to many
+    # digits. A large shape amplifies rounding in their difference and
+    # prevents quadrature convergence. For p = plogis(ref) and step h,
+    # (1 - plogis(ref + h)) / (1 - p) = 1 / (1 + p * expm1(h)).
+    # Reflect for the other ratio. The direct form avoids overflow for
+    # distant nodes. Only the constant terms enter the exponential scale.
+    near <- abs(at) < 0.1
+    if (any(near)) {
+      r <- ref_i[near, 1L]
+      lx[near, 1L] <- -log1p(stats::plogis(-r) * expm1(-at[near]))
+      lc[near, 1L] <- -log1p(stats::plogis(r) * expm1(at[near]))
+    }
     log_f <- j$multiply(a[idx, , drop = FALSE], lx) +
       j$multiply(b[idx, , drop = FALSE], lc)
     log_f[, 1L] <- log_f[, 1L] + log_weight

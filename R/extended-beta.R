@@ -37,6 +37,15 @@
 #' and the fitting routine may report that it did not converge.
 #' Use [betals()] when an ordinary beta model is appropriate for your data.
 #'
+#' A second limit can arise even with many observations at both endpoints.
+#' Write `W = 1 + 2 * kappa`. If `logit(mu) = v / W` and `phi = p * W^2`,
+#' the latent distribution approaches a normal distribution with mean
+#' `0.5 + v / 4` and variance `1 / (4 * p)` as `W` grows. The recorded
+#' response is censored at zero and one. Precision and extension can then
+#' increase together with almost no change in predicted responses. Check
+#' convergence and inspect both parameters before interpreting the fit.
+#' A step failure or very large estimates can indicate a boundary optimum.
+#'
 #' @section Predictions and diagnostics:
 #' `fitted(fit)` gives `mu`, `phi` and `kappa` on their original scales.
 #' `predict(fit, type = "link")` gives the linear predictors on the logit,

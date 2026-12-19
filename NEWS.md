@@ -25,7 +25,9 @@
   including exact zeros and ones. Separate formulae model the mean and precision
   of an underlying beta distribution and how far it extends past each end of
   the response range. Supports REML, NCV and QNCV in `gam()`, response predictions,
-  simulation and randomised quantile residuals with gratia.
+  simulation and randomised quantile residuals with gratia. The endpoint
+  calculation retains small differences between log probabilities at high
+  precision near the censored-normal limit.
 
 * Added `von_mises()` for directions, times of day and other circular data in
   `gam()`. It models the mean direction and how closely observations cluster
