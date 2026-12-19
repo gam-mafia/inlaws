@@ -40,6 +40,7 @@ distinguish the criterion used from the request and assess convergence.
 | `gen_gammalss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gpdlss()` | General | Tested / — | Tested¹ / Tested | — / — / — | — / — |
 | `gpoisson()` | Extended | Tested / Tested | Tested² ³ / Tested² ³ | Tested / Tested / Tested | Tested / Tested |
+| `hurdle_cumulative()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hurdle_gamma()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hurdle_lognormal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `hyper_poissonls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
