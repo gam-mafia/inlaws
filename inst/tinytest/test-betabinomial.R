@@ -89,6 +89,15 @@ expect_numeric_equal(residuals(changed), reference, 1e-7)
 
 # Verify the conditional saturated optimum independently over a wider interval.
 sat <- getFromNamespace(".bb_saturated", "inlaws")
+# Repeated groups share a scalar optimisation only if count, total and
+# precision all match. Restore the original order, including empty groups.
+hits <- c(3, 0, 3, 1, 3, 3, 1, 3)
+total <- c(10, 0, 12, 150, 10, 10, 150, 12)
+lp <- log(c(2, 1, 2, 3, 5, 2, 3, 2))
+separate <- vapply(seq_along(hits), function(i)
+  sat(hits[i], total[i], lp[i]), numeric(1))
+expect_identical(sat(hits, total, lp), separate)
+expect_identical(sat(numeric(), numeric(), numeric()), numeric())
 for (i in 1:8) {
   if (d$y[i] %in% c(0, d$m[i])) {
     next
