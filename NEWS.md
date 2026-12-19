@@ -179,6 +179,8 @@
   `gratia::log_lik()` includes case weights in each observation's contribution.
   Single-predictor Weibull, log-logistic and censored families use the fitted
   global nuisance parameter even when predictions have one matrix column.
+  For `cgamma()` and `clognormal()`, pointwise likelihoods retain the
+  censoring bounds and case weights.
 * Censored constructors accept a known `observe` function for simulated
   diagnostic references. `censoring_process()` implements shared scalar limits;
   interval PIT and quantile checks remain available when the rule is unknown.

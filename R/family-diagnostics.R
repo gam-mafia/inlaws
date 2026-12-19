@@ -167,6 +167,20 @@ NULL
     }
     if (censored) {
       out$bounds <- .inlaws_censor_bounds
+      # The generic extended-family likelihood evaluates ls(y[i]), losing
+      # the censor attribute. Use the same row kernels as aic() on intact
+      # intervals, with the nuisance estimate from this fit.
+      if (kind %in% c("cgamma", "clognormal")) {
+        theta <- family$getTheta()
+        out$log_lik <- function(y) {
+          ll <- if (kind == "cgamma") {
+            .cg_loglik(y, m, theta, deriv = FALSE)[, 1L]
+          } else {
+            .clnormal_eval(y, m, theta)$ell[, 1L]
+          }
+          .inlaws_weighted_log_lik(ll, wt)
+        }
+      }
       out$reference_available <- is.function(observe)
       out$reference_reason <- "Supply the censoring observation process to generate reference residuals."
       if (is.function(observe)) out$observe <- observe
