@@ -38,6 +38,19 @@ for (lower in c(TRUE, FALSE)) {
   expect_equal(d$qf(log(p), log_p = TRUE, lower_tail = lower), as.numeric(k))
   expect_equal(d$qf(if (lower) 0 else 1, lower_tail = lower), rep(0, 8))
 }
+# Non-binary fractions challenge both endpoint masses and the smaller
+# tail obtained by complementing an ordinary probability near one.
+for (m in c(99, 999, 9999, 99999, 999999)) {
+  k <- c(0:4, (m - 4):m)
+  d <- bb(rep(m, length(k)), 0.5, 2)
+  for (lower in c(TRUE, FALSE)) {
+    p <- if (lower) (k + 1) / (m + 1) else (m - k) / (m + 1)
+    expect_equal(d$qf(p, lower_tail = lower), k)
+    lp <- d$cdf(k, log_p = TRUE, lower_tail = lower)
+    expect_equal(d$qf(lp, log_p = TRUE, lower_tail = lower), k)
+    expect_equal(d$qf(exp(lp), lower_tail = lower), k)
+  }
+}
 m <- c(0, 1, 5, 20, 79, 101)
 d <- bb(m, 0.5, 7)
 expect_equal(d$qf(0.5), floor(m / 2))
