@@ -124,10 +124,13 @@ set.seed(31)
 dat <- data.frame(x = runif(200))
 pars <- cbind(exp(0.5 + sin(6 * dat$x)), 0.5, 1.2)
 y <- gen_gammalss()$rd(pars)
-dat$y <- cbind(pmax(y, 0.5), ifelse(y < 0.5, -Inf, y))
+# Record intervals at the detection limit. Simulations draw the latent
+# response. QQ and worm references apply this same rule to those draws.
+observe <- censoring_process(lower = 0.5)
+observed <- observe(y)
+dat$y <- cbind(as.numeric(observed), attr(observed, "censor"))
 fit <- mgcv::gam(list(y ~ s(x, k = 6), ~ 1, ~ 1), data = dat,
-  family = cgen_gammalss(observe = censoring_process(lower = 0.5)),
-  method = "REML")
+                 family = cgen_gammalss(observe = observe), method = "REML")
 pars_fit <- fitted(fit)
 head(cbind(pars_fit, Q = (pars_fit[, "r"] - 1) / pars_fit[, "sigma"]))
 }

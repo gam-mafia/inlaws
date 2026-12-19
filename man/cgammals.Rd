@@ -117,8 +117,12 @@ dat <- data.frame(x = runif(200), z = runif(200))
 mu <- exp(0.5 + sin(2*pi*dat$x))
 phi <- exp(-1 + dat$z)
 y <- rgamma(200, shape = 1/phi, scale = mu*phi)
-dat$y <- cbind(pmax(y, 0.4), ifelse(y < 0.4, -Inf, y))
+# Record intervals at the detection limit. Simulations draw the latent
+# response. QQ and worm references apply this same rule to those draws.
+observe <- censoring_process(lower = 0.4)
+observed <- observe(y)
+dat$y <- cbind(as.numeric(observed), attr(observed, "censor"))
 fit <- mgcv::gam(list(y ~ s(x, k = 7), ~ s(z, k = 5)), data = dat,
-                 family = cgammals(), method = "REML")
+                 family = cgammals(observe = observe), method = "REML")
 head(predict(fit, type = "response"))
 }

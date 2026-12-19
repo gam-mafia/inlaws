@@ -130,12 +130,13 @@ set.seed(12)
 dat <- data.frame(x = runif(200))
 mu <- exp(0.5 + sin(2 * pi * dat$x))
 y <- rgamma(200, shape = 3, scale = mu / 3)
-dat$yc <- cbind(y, y)
-censored <- y < 0.4
-dat$yc[censored, 1] <- 0.4
-dat$yc[censored, 2] <- -Inf
+# Record intervals at the detection limit. Simulations draw the latent
+# response. QQ and worm references apply this same rule to those draws.
+observe <- censoring_process(lower = 0.4)
+observed <- observe(y)
+dat$yc <- cbind(as.numeric(observed), attr(observed, "censor"))
 fit <- mgcv::gam(yc ~ s(x, k = 8), data = dat,
-                 family = cgamma(), method = "REML")
+                 family = cgamma(observe = observe), method = "REML")
 fit$family$getTheta(TRUE) # estimated dispersion; shape is its reciprocal
 predict(fit, type = "response")
 }
