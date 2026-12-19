@@ -163,7 +163,8 @@
   joint simulation. `dirmult()` simulations preserve group totals above
   the 32-bit integer limit. For `dirichlet()` and
   `logistic_normal()`, `gratia::posterior_samples()` uses the full set of
-  distribution parameters from each coefficient draw. Heavy-tail families
+  distribution parameters from each coefficient draw. Fitted Dirichlet
+  generators retain the response column names. Heavy-tail families
   report undefined moments explicitly. For `betals()` and `betabinomial()`,
   simulated QQ and worm plots recompute deviance residuals for each draw.
   These families and `zibeta_binomial()` reuse fitted row deviances only

@@ -118,6 +118,8 @@ dirichlet <- function(K = 1) {
       stop("Dirichlet weights must be finite, nonnegative, and include a positive weight")
     fam <- G$family
     fam$data <- list(component.names = colnames(y))
+    fam$rd <- .dirichlet_rng(colnames(y))
+    fam <- .inlaws_diagnostic_family(fam, "dirichlet")
     list(y = y / rowSums(y), family = fam)
   }
 
@@ -160,17 +162,6 @@ dirichlet <- function(K = 1) {
     sqrt(object$prior.weights * (p$phi + 1) * rowSums(r^2 / p$mu))
   }
 
-  rd <- function(mu, wt, scale) {
-    p <- .dirichlet_parameters(mu)
-    a <- p$mu * p$phi
-    # Gamma(a + 1) * U^(1/a), evaluated on the log scale, also works
-    # when Gamma(a) would underflow for small shape parameters.
-    z <- matrix(log(stats::rgamma(length(a), shape = a + 1)) +
-                  log(stats::runif(length(a))) / a, nrow(a), ncol(a))
-    z <- exp(z - apply(z, 1L, max))
-    z / rowSums(z)
-  }
-
   family <- structure(list(family = "dirichlet", link = NULL, nlp = q, ll = ll,
                  linfo = replicate(q, stats::make.link("identity"), simplify = FALSE),
                  tri = tri, initialize = initialize, initial = .dirichlet_initial,
@@ -180,7 +171,7 @@ dirichlet <- function(K = 1) {
                    attr(object, "gratia.default_residual_type") <- "quantile"
                    object$deviance <- object$null.deviance <- NA_real_
                  }),
-                 predict = predict, residuals = residuals, rd = rd,
+                 predict = predict, residuals = residuals, rd = .dirichlet_rng(),
                  sandwich = function(y, X, coef, wt, family, offset = NULL)
                    ll(y, X, coef, wt, family, offset, deriv = 1, sandwich = TRUE)$lbb,
                  d2link = 1, d3link = 1, d4link = 1, ls = 1,
@@ -198,6 +189,17 @@ dirichlet <- function(K = 1) {
       eta[, j] <- eta[, j] + offset[[j]]
   }
   eta
+}
+
+# Bind names to each fit without retaining the setup or its response.
+.dirichlet_rng <- function(component_names = NULL) {
+  force(component_names)
+  function(mu, wt, scale) {
+    p <- .dirichlet_parameters(mu)
+    draw <- .inlaws_dirichlet_draw(p$mu * p$phi)
+    colnames(draw) <- component_names
+    draw
+  }
 }
 
 .dirichlet_parameters <- function(eta) {

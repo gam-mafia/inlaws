@@ -257,6 +257,13 @@ expect_close(
 # The rd callback consumes link-scale predictors and returns a simplex matrix.
 set.seed(31)
 sim <- b$family$rd(fitted(b), NULL, 1)
+expect_identical(colnames(sim), colnames(y))
+one <- fitted(b)[1, , drop = FALSE]
+restored <- unserialize(serialize(b$family, NULL))
+expect_identical(colnames(restored$rd(one, NULL, 1)), colnames(y))
+bound <- restored$gratia_diagnostics(one, 1, 1, y[1, , drop = FALSE], one)
+expect_identical(colnames(bound$rd()), colnames(y))
+expect_null(colnames(dirichlet(2)$rd(one, NULL, 1)))
 expect_identical(dim(sim), c(as.integer(n), 3L))
 expect_true(max(abs(rowSums(sim) - 1)) < 1e-14)
 set.seed(31)

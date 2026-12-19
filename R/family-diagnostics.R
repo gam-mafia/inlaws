@@ -326,6 +326,7 @@ NULL
 }
 
 .inlaws_dirichlet_draw <- function(a) {
+  # Gamma(a + 1) * U^(1/a) on the log scale avoids underflow at small shapes.
   z <- matrix(log(stats::rgamma(length(a), a + 1)) + log(stats::runif(length(a))) / a, NROW(a))
   z <- exp(z - apply(z, 1L, max))
   z / rowSums(z)
