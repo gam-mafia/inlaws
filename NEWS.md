@@ -221,6 +221,10 @@
 
 ## Bug fixes
 
+* Keep the saturated mean calculation for `zanb()` on the log scale so
+  large positive counts can no longer break deviance calculation when the
+  probability of a positive count rounds to one.
+
 * In `gam()`, reject partly fixed or linked smoothing parameters before
   extended Fellner–Schall (EFS) optimisation starts. This avoids an internal
   mgcv error in families including `nbls()`, `zinb()` and `zanb()`. EFS

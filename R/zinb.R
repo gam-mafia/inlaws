@@ -449,18 +449,24 @@ zanb <- function(link = list("log", "logit", "log")) .zinb_family(link, TRUE)
       log(theta[ii]), .zinb_jet_spec(0)
     )[, 1]
   }
-  if (hurdle) {
-    for (i in which(y > 1)) {
-      # Solve on log scale: tiny sizes can require mu far below machine epsilon.
-      root <- stats::uniroot(
-        function(u) {
-          exp(u - .zinb_logpositive(exp(u), theta[i])) - y[i]
-        },
-        c(min(log(y[i]), log(theta[i])) - 40, log(y[i])),
-        tol = 1e-10
+  # For y = 1 the conditional mass tends to one as mu tends to zero.
+  ii <- which(y > 1)
+  if (hurdle && length(ii)) {
+    roots <- vapply(ii, function(i) {
+      # At mu = y the log mean difference is exactly -log Pr(Y > 0).
+      # Avoid exp(log(y)) - y, which can round below zero at this endpoint.
+      upper <- log(y[i])
+      at_upper <- -.zinb_logpositive(y[i], theta[i])
+      if (at_upper == 0) return(upper)
+      stats::uniroot(
+        function(u) (u - upper) - .zinb_logpositive(exp(u), theta[i]),
+        lower = min(0, log(theta[i])) - 2, upper = upper,
+        f.upper = at_upper, tol = 1e-10
       )$root
-      out[i] <- .zinb_logjet(y[i], matrix(c(root, 0, log(theta[i])), 1), TRUE)$l0 + log(2)
-    }
+    }, numeric(1))
+    # Evaluate all saturated masses together, cancelling log(p) at p = 1/2.
+    eta <- cbind(roots, 0, log(theta[ii]))
+    out[ii] <- .zinb_logjet(y[ii], eta, TRUE)$l0 + log(2)
   }
   out
 }
