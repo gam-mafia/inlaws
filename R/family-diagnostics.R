@@ -251,7 +251,6 @@ NULL
       trials <- if (is.matrix(y) && NCOL(y) == 2L) rowSums(y) else family$trials
       if (is.null(trials) || length(trials) != NROW(mu))
         stop("Beta-binomial diagnostics require trial totals in fitting order", call. = FALSE)
-      out <- .inlaws_bb_distribution(mu[, 1L], mu[, 2L], trials)
       # Preserve matching finite logits when probabilities round to 0 or 1.
       # Precision is independent and can have its own rounding error.
       logit <- stats::qlogis(m)
@@ -259,6 +258,7 @@ NULL
         same <- which(stats::plogis(eta[, 1L]) == m)
         logit[same] <- eta[same, 1L]
       }
+      out <- .inlaws_bb_distribution(m, mu[, 2L], trials, logit)
       predictors <- cbind(logit, log(mu[, 2L]))
       out$diagnostic_residuals <- function(y, type)
         .beta_residual_values(y, mu, wt, type, trials, predictors)
@@ -267,13 +267,22 @@ NULL
       pars <- if (is.null(eta)) mu else eta
       pr <- .dirichlet_parameters(pars)
       a <- pr$mu * pr$phi
-      b <- (1 - pr$mu) * pr$phi
+      # A dominant component can round to one. Sum the remaining
+      # components directly for those rows to preserve the complement.
+      rest <- 1 - pr$mu
+      dominant <- which(pr$mu > 0.5, arr.ind = TRUE)
+      if (nrow(dominant)) {
+        others <- pr$mu
+        others[dominant] <- 0
+        rest[dominant] <- rowSums(others)[dominant[, 1L]]
+      }
+      b <- rest * pr$phi
       out$independent <- FALSE
       out$joint_available <- TRUE
       out$dependence_reason <- "Response columns share a fixed row sum."
       out$qf <- NULL # A multivariate distribution has no joint inverse CDF.
       out$mean <- pr$mu
-      out$variance <- pr$mu * (1 - pr$mu) / (1 + pr$phi)
+      out$variance <- pr$mu * rest / (1 + pr$phi)
       if (kind == "dirichlet") {
         out$continuous <- TRUE
         out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
@@ -284,8 +293,9 @@ NULL
           stop("Dirichlet-multinomial diagnostics require the response count matrix", call. = FALSE)
         total <- rowSums(y)
         out$mean <- pr$mu * total
-        out$variance <- pr$mu * (1 - pr$mu) * total * (1 + (total - 1) / (1 + pr$phi))
-        margins <- .inlaws_bb_distribution(as.vector(pr$mu), rep(pr$phi, NCOL(pr$mu)), rep(total, NCOL(pr$mu)))
+        out$variance <- pr$mu * rest * total * (1 + (total - 1) / (1 + pr$phi))
+        margins <- .inlaws_bb_distribution(as.vector(pr$mu), rep(pr$phi, NCOL(pr$mu)),
+          rep(total, NCOL(pr$mu)), as.vector(pr$logmu - log(rest)))
         out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
           matrix(margins$cdf(q, log_p, lower_tail), NROW(mu))
         out$cdf_left <- function(q, log_p = FALSE, lower_tail = TRUE)
@@ -333,10 +343,10 @@ NULL
 
 # Use the log-tail recurrence and inverse with no structural zeros. Keep
 # the unweighted log mass private to the zero-inflated family.
-.inlaws_bb_distribution <- function(p, phi, trials) {
+.inlaws_bb_distribution <- function(p, phi, trials, logit = stats::qlogis(p)) {
   if (length(trials) != length(p))
     stop("Beta-binomial diagnostics require one trial total per observation", call. = FALSE)
-  d <- .zibb_distribution(p, phi, 0, trials)
+  d <- .zibb_distribution(p, phi, 0, trials, cbind(logit, log(phi), -Inf))
   d[c("mean", "variance", "cdf", "cdf_left", "qf", "rd")]
 }
 

@@ -59,6 +59,19 @@ point <- bb(c(8, 8, 0), c(0, 1, 0.3), 5)
 expect_equal(point$qf(0.5), c(0, 8, 0))
 expect_equal(point$cdf(0), c(1, 0, 1))
 
+# At one trial both margins are Bernoulli even if plogis(40) rounds to 1.
+eta <- cbind(40, log(5))
+counts <- cbind(0, 1)
+d <- betabinomial()$gratia_diagnostics(cbind(plogis(40), 5), 1, 1, counts, eta)
+dm <- dirmult(1)$gratia_diagnostics(eta, 1, 1, counts, eta)
+dir <- dirichlet()$gratia_diagnostics(eta, 1, 1, NULL, eta)
+expected <- plogis(-40, log.p = TRUE)
+expect_numeric_equal(d$cdf(0, TRUE), expected, 1e-12)
+expect_numeric_equal(log(d$variance), expected, 1e-12)
+expect_numeric_equal(dm$cdf(cbind(0, 0), TRUE)[1, 2], expected, 1e-12)
+expect_numeric_equal(log(dm$variance), rep(expected, 2), 1e-12)
+expect_numeric_equal(log(dir$variance), rep(expected - log(6), 2), 1e-12)
+
 # A few endpoint terms suffice even when the total exceeds integer range.
 m <- 4e9
 d <- bb(m, 0.5, 2)
