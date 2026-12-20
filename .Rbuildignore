@@ -17,4 +17,5 @@
 ^tools/multinomial-rr[.]R$
 ^tools/long-jackknife-coverage[.]R$
 ^tools/long-jackknife-study[.]R$
+^tools/long-smoothing$
 ^tools/secondary-tests$
