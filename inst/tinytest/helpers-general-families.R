@@ -4,7 +4,8 @@ families <- list(
   cgammals(), cgen_gammalss(), clognormalls(), cmpls(), continuation_ratio(3),
   dirichlet(), dirmult(), egpdlss(), extended_beta(), gen_gammalss(), gpdlss(),
   hurdle_cumulative(4), hurdle_gamma(), hurdle_lognormal(), hyper_poissonls(),
-  log_logisticls(), logistic_normal(), multinomial(2), mvt(), nbls(), pigls(),
+  log_logisticls(), logistic_normal(), multinomial(2),
+  multinomial_long(rep(1:4, each = 3), rep(1:3, 4)), mvt(), nbls(), pigls(),
   scatlss(), stopping_ratio(3), von_mises(), weibulls(), zanb(),
   zibeta_binomial(), zinb(), zipoisson(), zoibetals(),
   # One-element lists follow the same setup path as larger lists.

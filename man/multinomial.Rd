@@ -4,11 +4,16 @@
 \alias{multinomial}
 \title{Multinomial family for grouped category counts}
 \usage{
-multinomial(K = 1)
+multinomial(K = 1, loadings = NULL)
 }
 \arguments{
 \item{K}{Number of categories minus one. For three count columns, use
 \code{K = 2}.}
+
+\item{loadings}{Optional finite numeric matrix with \code{K} rows, one per
+non-reference category in response order, and one column per additional
+score formula. The loadings are fixed throughout fitting. The default
+\code{NULL} uses only the \code{K} category formulae.}
 }
 \value{
 A \code{general.family} object to pass to the \code{family} argument of
@@ -45,6 +50,28 @@ Each formula can include its own \code{offset()} term. See \code{\link[mgcv:form
 for how to share terms across formulae.
 }
 
+\section{Fixed loadings}{
+
+With a loading matrix \code{L}, give the usual \code{K} direct formulae followed by
+one formula for each column of \code{L}. The log odds of category \code{j + 1} against
+the first category equal the direct predictor for row \code{j} plus the sum of
+the scores multiplied by \code{L[j, ]}. If starting with loadings for all
+categories, subtract the reference row from every other row, then omit it.
+A score may have its own offset. Omit score intercepts when the direct
+predictors include intercepts. Avoid overlapping unpenalised effects in the
+direct and score formulae.
+
+For a score varying independently among groups, use a factor \code{group} in
+\code{~ 0 + s(group, bs = "re")}. Predictions condition on the supplied or
+fitted scores. Setting an unknown score to zero does not average the
+probabilities over its distribution. The number of packed derivatives
+grows quickly with the total number of predictors. For larger models use
+\code{optimizer = c("outer", "bfgs")} to avoid fourth derivatives.
+With intercept-only direct formulae, supply fixed smoothing parameters
+inside the score smooths, for example \code{s(x, sp = 0.2)}. The top-level
+\code{sp} argument can fail during formula setup in mgcv 1.9-5.
+}
+
 \section{Predictions}{
 
 \code{predict(fit, type = "response")} returns the fitted probabilities for all
@@ -56,9 +83,11 @@ For example, probabilities of 0.6, 0.3 and 0.1 give expected counts of 12,
 For response predictions, \code{se.fit = TRUE} also gives standard errors for
 the fitted probabilities. These use the delta method and the full
 covariance matrix of the coefficients.
-\code{predict(fit, type = "link")} and \code{fitted(fit)} give the log probability
-ratios relative to the reference category. mgcv may leave the prediction
-columns unnamed. If you change \code{block.size}, also supply \code{newdata}.
+\code{predict(fit, type = "link")} and \code{fitted(fit)} give the direct predictors
+followed by any scores, before applying the loadings. Without scores the
+direct predictors are the log probability ratios relative to the reference
+category. mgcv may leave the prediction columns unnamed. If you change
+\code{block.size}, also supply \code{newdata}.
 }
 
 \section{Checking the fit}{
@@ -88,7 +117,7 @@ using the same offsets and weights.
 
 \section{Statistical model}{
 
-If \code{p[j]} is the probability of category \code{j}, the linear predictor for
+If \code{p[j]} is the probability of category \code{j}, the combined predictor for
 category \code{j} is \code{log(p[j] / p[1])}. The reference category has a predictor
 fixed at zero. Exponentiate all the predictors, then divide each result
 by the sum of those results to get a category probability. This is the
@@ -175,6 +204,14 @@ fit <- mgcv::gam(
 probabilities <- predict(fit, type = "response")
 expected_counts <- totals * probabilities
 head(expected_counts)
+
+# A common smooth with opposite effects on the two log odds.
+shared <- mgcv::gam(
+  list(cbind(sparrow, finch, robin) ~ 1, ~ 1, ~ 0 + s(x, k = 6)),
+  family = multinomial(K = 2, loadings = matrix(c(1, -1), ncol = 1)),
+  data = dat, method = "REML"
+)
+head(predict(shared, type = "response"))
 }
 \seealso{
 \code{\link[=dirmult]{dirmult()}}, \code{\link[mgcv:multinom]{mgcv::multinom()}}, \link{family_diagnostics}

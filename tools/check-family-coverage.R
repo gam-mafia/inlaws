@@ -24,7 +24,7 @@ stopifnot(!length(intersect(general, extended)))
 families <- c(general, extended)
 helpers <- c("adjacent_category_formula", "logistic_normal_formula",
              "predict_ordbeta", "predict_zoibetals", "censoring_process",
-             "grouped_response_draws")
+             "grouped_response_draws", "predict_multinomial_long")
 aliases <- c("gpd", "dirichlet_multinomial")
 exports <- sub("^export[(](.*)[)]$", "\\1", grep("^export[(]", lines("NAMESPACE"), value = TRUE))
 same(exports, c(families, aliases, helpers), "NAMESPACE")
