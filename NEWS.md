@@ -36,8 +36,14 @@
   and gratia diagnostics with simulation and probability functions for angles.
 
 * Added `multinomial()` to model counts by category, with one formula for each
-  category after the first. `gam()` supports REML, NCV and QNCV.
+  category after the first. An optional `loadings` matrix lets additional
+  predictors contribute to several category log odds with different fixed
+  weights. `gam()` supports REML, NCV and QNCV.
   `gratia::appraise()` simulates counts at the observed totals for each group.
+
+* Added `multinomial_long()` for grouped counts in a single formula with one
+  row per category. Fit by REML and use `predict_multinomial_long()` for
+  probabilities and standard errors in the original row order.
 
 * Added `zipoisson()` for zero-inflated Poisson counts with separate additive
   predictors for the Poisson mean and the structural-zero probability. It

@@ -48,6 +48,7 @@ distinguish the criterion used from the request and assess convergence.
 | `log_logisticls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `logistic_normal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `multinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `multinomial_long()` | General | Tested / — | — / — | — / — / — | — / — |
 | `mvt()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `nbls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `ordbeta()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
@@ -119,7 +120,7 @@ restrictions on `gpoisson()` deletion scores still apply.
 | Families | Default optimizer for free smoothing parameters | Weekly coverage of EFS in `gam()` |
 |:--|:--|:--|
 | `zoibetals()` | EFS even for a Newton or BFGS request | EFS only |
-| `logistic_normal()`, `mvt()` | BFGS even for a Newton request | No |
+| `logistic_normal()`, `multinomial_long()`, `mvt()` | BFGS even for a Newton request | No |
 | `bgevlss()`, `dirmult()`, `egpdlss()`, `hyper_poissonls()`, `multinomial()`, `nbls()`, `weibulls()`, `zanb()`, `zinb()` | Newton | Yes |
 | Remaining general families | Newton | No |
 
@@ -265,11 +266,15 @@ argument for log output. Use named arguments as the order varies.
 | `dirichlet()`, `logistic_normal()`, `mvt()` | All link predictors | Joint response matrix | Marginal via factory | — |
 | `betabinomial()`, `zibeta_binomial()` | Factory with trial totals | Success counts | Both via factory | — |
 | `dirmult()`, `multinomial()` | Factory with row totals | Joint count matrix | Marginal via factory | — |
+| `multinomial_long()` | Factory with group totals | Joint counts in input order | Marginal via factory | — |
 
-For the last three rows use the fitted diagnostic factory described in
+For the last four rows use the fitted diagnostic factory described in
 `?family_diagnostics` for marginal probabilities. Its probability
 callbacks use `log_p` and `lower_tail`. For grouped data use
-`grouped_response_draws()` to supply totals in prediction order. For
+`grouped_response_draws()` to supply totals in prediction order for matrix
+responses. For `multinomial_long()`, use `predict_multinomial_long()`
+to keep all categories together and the diagnostic factory for joint
+simulations at the observed totals. For
 censored data the raw callbacks describe the underlying measurement.
 Use `censoring_process()` to reproduce fixed detection limits for QQ
 and worm references.

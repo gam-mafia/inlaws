@@ -46,6 +46,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Sequential ratio ordinal | `continuation_ratio()`, `stopping_ratio()` |
 | Dirichlet | `dirichlet()` |
 | Multinomial | `multinomial()` |
+| Multinomial with one row per category | `multinomial_long()` |
 | Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
 | Logistic-normal | `logistic_normal()` |
 | Generalized Poisson | `gpoisson()` |
