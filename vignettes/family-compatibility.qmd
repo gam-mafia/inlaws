@@ -356,10 +356,13 @@ and worm references.
   log-response standard deviation (`mu`, `sigma`). Both use ordinary log links
   and require separate coefficients for the two predictors. A constant second
   predictor need not reproduce REML estimates from `cgamma()` or `clognormal()`.
-- **ML edge cases:** in mgcv 1.9-4, entirely unpenalized `gam(method = "ML")`
-  models can hit a native solver limitation with `gpoisson()` or the cauchit link
-  of `cumulative_link()`. Smooth-model ML is supported; see the family help pages
-  for alternatives.
+- **GAM ML with zero case weights** can terminate R in mgcv. For
+  `cumulative_link(link = "cauchit")`, `gpoisson()` and `weibull()`, inlaws
+  rejects these fits. Omit zero-weight rows or use REML. Other cumulative
+  links and ordinary `bam()` still allow zero weights.
+- **Unpenalized GAM ML** can also fail in the native solver with
+  `gpoisson()` or the cauchit link of `cumulative_link()`, even with
+  positive weights. See the family help pages for alternatives.
 - **Poisson inverse Gaussian predictors:** `pigls()` uses separate
   log-linked predictors for mean and dispersion and returns `mu` and
   `theta`, with variance `mu + theta * mu^2`. REML uses outer Newton or
@@ -380,9 +383,7 @@ and worm references.
   because the null-model objective scale is unset.
   `weibull()` uses a single log-mean predictor and a fixed or estimated global
   shape. In `gam()`, REML uses Newton, BFGS, `nlm`, `optim` or EFS, and ML
-  uses Newton with positive weights. Omit zero-weight rows before `gam()` ML
-  for both `weibull()` and `gpoisson()`. The extended-family ML penalty
-  calculation can fail in native code. GAM NCV/QNCV use BFGS
+  uses Newton with positive weights. GAM NCV/QNCV use BFGS
   even when mgcv retains the requested optimizer in the result. Ordinary `bam()` uses outer Newton for
   REML/ML and performance iteration with Newton for fREML. Discrete fREML/NCV
   use Cholesky-based performance iteration. Discrete NCV uses the working-model
