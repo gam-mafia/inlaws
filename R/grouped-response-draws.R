@@ -24,6 +24,13 @@
 #'   once. Predictions condition on the effects represented in each
 #'   coefficient vector. Set the random seed before calling.
 #'
+#'   For Dirichlet-multinomial counts, a finite log concentration can
+#'   overflow or underflow when exponentiated. At overflow, the draw uses
+#'   the limiting multinomial distribution. At underflow, one category
+#'   sampled according to the mean probabilities receives the whole total.
+#'   These limits apply separately to each group and draw. See
+#'   [dirmult_long()] for cautions about inference near the boundaries.
+#'
 #' @return For beta-binomial families, a matrix of successes with observations
 #'   in rows and draws in columns. For multinomial and Dirichlet-multinomial
 #'   families, an array indexed by observation, category and draw. Missing
@@ -61,10 +68,12 @@ grouped_response_draws <- function(object, draws, newdata = NULL, totals = NULL,
   if (!is.matrix(draws) || !is.numeric(draws) || !nrow(draws) ||
       ncol(draws) != length(b) || any(!is.finite(draws)))
     stop("Supply a finite matrix of coefficient draws, one draw per row", call. = FALSE)
-  if (!is.null(colnames(draws)) && !identical(colnames(draws), names(b))) {
-    if (anyDuplicated(names(b)) || !setequal(names(b), colnames(draws)))
-      stop("Column names of draws must match the fitted coefficients", call. = FALSE)
-    draws <- draws[, names(b), drop = FALSE]
+  if (!is.null(colnames(draws))) {
+    if (anyNA(names(b)) || any(!nzchar(names(b))) || anyDuplicated(names(b)) ||
+        anyDuplicated(colnames(draws)) || !setequal(names(b), colnames(draws)))
+      stop("Column names of draws must match the fitted coefficients exactly once",
+           call. = FALSE)
+    if (!identical(colnames(draws), names(b))) draws <- draws[, names(b), drop = FALSE]
   }
 
   if (is.function(f$gratia_grouped)) {

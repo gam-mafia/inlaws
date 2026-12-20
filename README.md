@@ -242,11 +242,22 @@ Use `grouped_response_draws()` for joint draws at supplied coefficients.
 With new data, supply all categories and a total for each sample in order
 of first appearance.
 
+When samples are independent, `n_compositions(fit)` counts the samples
+with positive weight. Use `composition_bic(wide, long)` to compare models
+on that basis. The standard `BIC()` counts design rows, which depend on
+the layout. For whole-group jackknife fits, `long_jackknife_covariance(fit)`
+extracts the deletion covariance before the correction for smoothing bias.
+That correction depends on the units and coding of the coefficients.
+
 With a version of gratia that supports the `gratia_grouped()` callback,
 `gratia::fitted_values(fit)` returns category probabilities and
 `gratia::fitted_values(fit, quantity = "expectation")` returns expected counts.
 `gratia::posterior_samples(fit)` and `gratia::appraise(fit, ppcheck = TRUE)`
 draw counts jointly. These predictions condition on fitted random effects.
+For `dirmult_long()`, `gratia::fitted_values(fit, scale = "link")` and
+`gratia::fitted_samples(fit, scale = "link")` report the category logit
+and the group's log concentration. Both ordinary and scalable residual
+plots use the fitted category probability on the horizontal axis.
 
 Censored families use observed intervals for PIT and quantile residuals.
 Traditional simulated QQ or worm references need the known observation rule:

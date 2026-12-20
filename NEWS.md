@@ -7,7 +7,9 @@
   Dirichlet-multinomial models at supplied coefficient draws. New data
   require their own group totals, independent of the case weights. For
   long-format counts, supply group and category identifiers and one total
-  per group in order of first appearance.
+  per group in order of first appearance. Dirichlet-multinomial draws
+  use the limiting distributions when exponentiating a finite log
+  concentration would overflow or underflow.
 
 * Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
   models with an additive location predictor and optional log-discrimination
@@ -43,19 +45,34 @@
   weights. `gam()` supports REML, NCV and QNCV.
   `gratia::appraise()` simulates counts at the observed totals for each group.
 
+* Added `n_compositions()` and `composition_bic()` to compare multinomial
+  and Dirichlet-multinomial fits using independent compositions as the
+  sampling units in both wide and long layouts.
+
 * Added `multinomial_long()` for grouped counts in a single formula with one
   row per category. Fit by REML, NCV or QNCV. Both cross-validation criteria
   leave out complete groups. Use `long_nei()` to expand custom
   neighbourhoods or request whole-group jackknife covariance. Use
   `predict_multinomial_long()` for probabilities and standard errors in
   the original row order. Diagnostic plots use signed marginal residuals
-  and joint simulations at the observed totals.
+  and joint simulations at the observed totals. The family checks that
+  category contrasts and penalties together identify the model. Both
+  long families sum scores across neighbourhoods and account for repeated
+  predictions of the same group when calculating smoothing uncertainty.
+  Use `long_jackknife_covariance()` to inspect the deletion covariance
+  before the correction for smoothing bias, which depends on the units
+  and coding of the coefficients.
 
 * Added `dirmult_long()` for overdispersed counts with one row per category.
   A second formula models the log concentration shared by a group.
   `predict_dirmult_long()` returns probabilities and concentrations with
   optional standard errors. As with `multinomial_long()`, NCV, QNCV and
-  jackknife covariance operate on complete groups.
+  jackknife covariance operate on complete groups. The family checks
+  concentration effects using informative groups, warns near both
+  concentration boundaries and flags the improper posterior from a
+  flat prior on the log concentration intercept for gratia. If a
+  predicted concentration exceeds the numerical range, use the log
+  concentration and its standard error on the link scale.
 
 * Added `zipoisson()` for zero-inflated Poisson counts with separate additive
   predictors for the Poisson mean and the structural-zero probability. It

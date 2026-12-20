@@ -72,6 +72,8 @@ reference:
     contents:
       - family_diagnostics
       - grouped_response_draws
+      - n_compositions
+      - long_jackknife_covariance
       - censoring_process
   - title: Package overview
     contents:

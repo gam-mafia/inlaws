@@ -15,4 +15,5 @@
 ^tools/run-tests[.]R$
 ^tools/check-family-coverage[.]R$
 ^tools/multinomial-rr[.]R$
+^tools/long-jackknife-coverage[.]R$
 ^tools/secondary-tests$

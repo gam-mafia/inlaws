@@ -51,6 +51,13 @@ This function uses the joint generators from the
 \link[=family_diagnostics]{family diagnostics} and applies formula offsets
 once. Predictions condition on the effects represented in each
 coefficient vector. Set the random seed before calling.
+
+For Dirichlet-multinomial counts, a finite log concentration can
+overflow or underflow when exponentiated. At overflow, the draw uses
+the limiting multinomial distribution. At underflow, one category
+sampled according to the mean probabilities receives the whole total.
+These limits apply separately to each group and draw. See
+\code{\link[=dirmult_long]{dirmult_long()}} for cautions about inference near the boundaries.
 }
 \examples{
 set.seed(522)

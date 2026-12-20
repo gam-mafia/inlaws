@@ -60,6 +60,35 @@
   .ml_index(predicted, category, seq_len(J))
 }
 
+# Keep the relative weight of every scored occurrence. For smoothing
+# selection use one unit per distinct positive-weight target on average.
+# The same factor applies when a supplementary score is requested at REML.
+.ml_score_scale <- function(index, wt, d) {
+  id <- index$id[d[wt[d] > 0]]
+  if (!length(id))
+    stop("NCV requires at least one scored group with positive weight", call. = FALSE)
+  length(id) / ncol(index$row) / length(unique(id))
+}
+
+# mgcv computes V.sp and the unconditional coefficient covariance from the
+# outer Hessian before family postprocessing. Restore the summed criterion
+# and its derivatives here, leaving those covariances and predictions alone.
+.ml_sum_ncv <- function(object, nei) {
+  r <- .ml_score_scale(object$family$index, object$prior.weights, nei$d)
+  if (r == 1) return(object)
+  object$NCV <- object$NCV * r
+  attr(object$NCV, "mean.repeats") <- r
+  if (object$method %in% c("NCV", "QNCV")) {
+    object$gcv.ubre <- object$NCV
+    if (!is.null(object$NCV1)) object$NCV1 <- object$NCV1 * r
+    for (field in c("grad", "hess", "score.hist")) {
+      x <- object$outer.info[[field]]
+      if (!is.null(x)) object$outer.info[[field]] <- x * r
+    }
+  }
+  object
+}
+
 # The likelihood is additive over complete samples. One Newton step gives
 # beta.cv = beta - c, with (H - D) c = g at convergence. D and g are the
 # information and score of the deleted groups, H includes the penalty.
@@ -72,6 +101,7 @@
   pred <- .ml_check_groups(nei, index)
   if (!is.null(R)) H <- crossprod(R)
   if (is.null(wt)) wt <- rep(1, length(y))
+  r <- .ml_score_scale(index, wt, nei$d)
   support <- .ml_matrix(wt > 0 & y > 0, index)
   occurrences <- colSums(support)
   # Subtracting nearly equal information matrices can leave a spurious
@@ -158,11 +188,19 @@
   score <- if (dm)
     .dml_cv_score(llf, family, pred, held, d_held, y, wt, nei$d, db) else
     .ml_cv_score(llf, family, pred, held, d_held, y, wt, nei$d, db, X)
-  value <- score$value
+  value <- score$value / r
   grad <- Vg <- NULL
   if (deriv) {
-    grad <- colSums(score$joint)
-    Vg <- crossprod(score$joint)
+    # Score each prediction with its own training fold before combining
+    # gradients for the same original count vector. Use the same scale
+    # for the criterion, gradient and curvature seen by the optimiser.
+    joint <- score$joint
+    if (r > 1) {
+      id <- index$id[nei$d[pred$row[, 1L]]]
+      joint <- rowsum(joint, id, reorder = FALSE) / r
+    }
+    grad <- colSums(joint)
+    Vg <- crossprod(joint)
     attr(value, "deta.cv") <- d_held
   }
   if (!is.finite(value) || any(!is.finite(grad)))
@@ -307,6 +345,8 @@
   }
   V <- mgcv::Sl.repara(object$rp, V, inverse = TRUE)
   V <- mgcv::Sl.initial.repara(Sl, V, inverse = TRUE)
+  # Keep the actual deletion covariance, including any null directions.
+  object$long.jackknife <- V
   V <- utils::getFromNamespace("pdef", "mgcv")(V)
   alpha <- sum(diag(V)) / sum(diag(object$Ve))
   if (!is.finite(alpha))
@@ -317,4 +357,63 @@
   if (!is.null(object$Vc)) object$Vc <- object$Vc - object$Vp + adjusted
   object$Vp <- adjusted
   object
+}
+
+#' Unadjusted whole-group jackknife covariance
+#'
+#' Extract the coefficient covariance from the one-step deletions requested
+#' with [long_nei()]. Use this to examine the effect of the correction for
+#' smoothing bias used in the fitted model.
+#'
+#' @param object A [multinomial_long()] or [dirmult_long()] model fitted
+#'   using NCV or QNCV and `long_nei(..., jackknife = TRUE)`.
+#'
+#' @details
+#' For each neighbourhood, let \eqn{d_i} be the difference between the
+#' fitted coefficients and the one-step estimate after deleting
+#' \eqn{k_i} groups, with smoothing parameters held fixed. With \eqn{n}
+#' groups the returned matrix is
+#' \deqn{\sum_i \frac{n - k_i}{n k_i} d_i d_i^T.}
+#' The deletion sizes and \eqn{n} count all groups, including those with
+#' zero weight. Deleting only zero-weight groups contributes zero.
+#'
+#' This matrix can be singular. To construct the adjusted covariance,
+#' mgcv's direct jackknife convention first puts a small positive floor
+#' on eigenvalues. Write \eqn{V_j} for that result, \eqn{V_p} for the
+#' original Bayesian coefficient covariance and \eqn{V_e} for the
+#' frequentist covariance. The default `vcov(object)` returns
+#' \deqn{V_j + a (V_p - V_e), \quad a =
+#'       \mathrm{tr}(V_j) / \mathrm{tr}(V_e).}
+#' Inspect the multiplier with `attr(object$Ve, "inv.learn")`.
+#'
+#' The ratio of traces depends on the units and coding of the
+#' coefficients. Changing predictor units or the reference category can
+#' change adjusted standard errors even for the same fitted probabilities.
+#' To compare the raw covariance across codings, transform each matrix to
+#' the same probability contrasts using the corresponding derivatives.
+#' The raw covariance alone does not correct for smoothing bias.
+#'
+#' @return A square matrix with rows and columns named as in
+#'   `coef(object)`, before the eigenvalue adjustment and bias correction.
+#' @examples
+#' library("mgcv")
+#' d <- data.frame(site = rep(1:4, each = 3),
+#'                 taxon = factor(rep(letters[1:3], 4)),
+#'                 count = c(2, 0, 3, 5, 1, 4, 1, 4, 1, 3, 2, 2))
+#' m <- gam(count ~ taxon, family = multinomial_long(d$site, d$taxon),
+#'          data = d, method = "NCV",
+#'          nei = long_nei(d$site, d$taxon, jackknife = TRUE))
+#' long_jackknife_covariance(m)
+#' @export
+long_jackknife_covariance <- function(object) {
+  if (!inherits(object, "gam") ||
+      !object$family$family %in% c("multinomial_long", "dirmult_long"))
+    stop("Supply a fitted multinomial_long or dirmult_long model", call. = FALSE)
+  V <- object[["long.jackknife"]]
+  if (is.null(V))
+    stop("Raw covariance unavailable. Refit with this version of inlaws, ",
+         "NCV or QNCV and long_nei(..., jackknife = TRUE).", call. = FALSE)
+  nm <- names(stats::coef(object))
+  dimnames(V) <- list(nm, nm)
+  V
 }

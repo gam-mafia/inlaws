@@ -1,4 +1,5 @@
 source("helpers.R", local = TRUE)
+source("helpers-long-ncv.R", local = TRUE)
 source("helpers-multinomial.R", local = TRUE)
 
 # Compare the two conditional designs with one shared time score,
@@ -57,6 +58,21 @@ for (method in c("NCV", "QNCV")) {
   expect_numeric_equal(auto$NCV, explicit$NCV, 1e-7)
   expect_max_error(attr(auto$NCV, "eta.cv"), attr(explicit$NCV, "eta.cv"), 1e-5)
   expect_error(gam(G = G, method = method), "whole-group")
+
+  # Reproduce the review example, including a zero-weight target.
+  for (copies in 2:3) {
+    ix <- rep(seq_len(n), copies)
+    folds <- long_nei(d$id, d$taxon, list(a = ix, ma = seq_along(ix),
+                                         d = ix, md = seq_along(ix)))
+    repeated <- gam(G = G, method = method, nei = folds)
+    expect_repeated_ncv(repeated, auto, copies)
+    expect_max_error(predict_multinomial_long(repeated), predict_multinomial_long(auto),
+                     1e-6, info = method)
+  }
+  # The omitted groups can have positive weight even if no target does.
+  zero <- long_nei(d$id, d$taxon, list(a = pos[c(7, 8, 7, 9)], ma = c(2, 4),
+                                      d = pos[c(7, 7)], md = 1:2))
+  expect_error(gam(G = G, method = method, nei = zero), "scored group with positive weight")
 }
 
 # At a held-out sample the independent random-effect coefficient must
@@ -89,6 +105,19 @@ expect_numeric_equal(fit$NCV, -sum(dbinom(success, totals, plogis(eta), log = TR
 extra <- gam(y ~ taxon, family = binary, method = "REML", data = b,
              nei = multinomial_long_nei(b$id, b$taxon))
 expect_numeric_equal(extra$NCV, fit$NCV, 1e-8)
+
+# With no smooths, retain the sum for both selection and a supplementary
+# score requested alongside REML. The REML criterion itself is unchanged.
+twice <- rep(1:5, 2)
+repeat_nei <- long_nei(b$id, b$taxon, list(a = twice, ma = 1:10, d = twice, md = 1:10))
+for (method in c("NCV", "QNCV", "REML")) {
+  once <- gam(y ~ taxon, family = binary, method = method, data = b,
+              nei = long_nei(b$id, b$taxon))
+  twice_fit <- gam(y ~ taxon, family = binary, method = method, data = b, nei = repeat_nei)
+  expect_numeric_equal(twice_fit$NCV, 2 * once$NCV, 1e-8)
+  multiplier <- if (method == "REML") 1 else 2
+  expect_numeric_equal(twice_fit$gcv.ubre, multiplier * once$gcv.ubre, 1e-8)
+}
 
 # With no penalty the covariance is just the sum of squared logit
 # changes times (n - 1) / n. There are five samples and ten design rows.

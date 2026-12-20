@@ -15,11 +15,13 @@
     }),
     ncv = .ml_ncv, expand.nei = .ml_expand_nei, check.groups = .ml_check_groups,
     postproc = expression({
-      object <- object$family$finish(object, G$offset)
+      object <- object$family$finish(object, G)
+      if (!is.null(nei) && !is.null(object$NCV))
+        object <- object$family$sum.ncv(object, nei)
       if (isTRUE(nei$group.jackknife))
         object <- object$family$group.jackknife(object, G$Sl)
     }),
-    group.jackknife = .ml_jackknife,
+    sum.ncv = .ml_sum_ncv, group.jackknife = .ml_jackknife,
     predict = function(...) stop("Use predict_multinomial_long() or predict_dirmult_long() ",
                                  "to keep groups intact.", call. = FALSE),
     residuals = .long_residuals,
@@ -77,4 +79,62 @@
   if (any(colSums(counts[w > 0, , drop = FALSE]) == 0))
     stop("Every category must occur in a positive-weight group", call. = FALSE)
   list(counts = counts, w = w)
+}
+
+# mgcv reparameterises X before preinitialize(). The balanced root in Sl
+# uses that same basis. If a penalty is fixed at zero, rebuild the root
+# without it, transforming the remaining roots from the original basis.
+.long_penalty_root <- function(G) {
+  E <- attr(G$Sl, "E")
+  if (is.null(G$L) || !length(G$rS)) return(E)
+  fixed <- rowSums(abs(G$L)) == 0
+  # gam(G = ..., sp = 0) encodes zero as a log multiplier of -30.
+  zero <- fixed & G$lsp0 == -30
+  np <- length(G$pP$S)
+  if (np && any(G$pP$sp == 0))
+    zero[seq_len(np)] <- zero[seq_len(np)] |
+      drop(abs(G$pP$L) %*% as.numeric(G$pP$sp == 0)) > 0
+  for (sm in G$smooth) {
+    if (!any(sm$sp == 0)) next
+    i <- np + seq.int(sm$first.sp, sm$last.sp)
+    if (length(i) == length(sm$sp)) zero[i] <- zero[i] | sm$sp == 0
+  }
+  if (!any(zero)) return(E)
+  if (all(zero)) return(NULL)
+  roots <- t(do.call(cbind, G$rS[!zero]))
+  mgcv::Sl.initial.repara(G$Sl, roots, both.sides = FALSE)
+}
+
+.long_contrasts <- function(X, rows, k = seq_len(ncol(X))) {
+  other <- rows[, -1L, drop = FALSE]
+  X[as.vector(other), k, drop = FALSE] -
+    X[rep(rows[, 1L], ncol(other)), k, drop = FALSE]
+}
+
+# Test estimability on the scale seen by the likelihood. Stacking the
+# predictors in the same coefficient space also allows for shared columns.
+.long_check_rank <- function(G, data) {
+  X <- G$X
+  p <- ncol(X)
+  jj <- attr(X, "lpi")
+  if (is.null(jj)) jj <- list(seq_len(p))
+  rows <- G$family$index$row
+  active <- data$w > 0
+  n <- sum(active) * (ncol(rows) - 1L)
+  phi <- if (length(jj) == 2L) rows[active & rowSums(data$counts) > 1, 1L]
+  Z <- matrix(0, n + length(phi), p)
+  k <- jj[[1L]]
+  Z[seq_len(n), k] <- .long_contrasts(X, rows[active, , drop = FALSE], k)
+  if (length(phi)) {
+    k <- jj[[2L]]
+    Z[n + seq_along(phi), k] <- X[phi, k, drop = FALSE]
+  }
+  # The default (non-LAPACK) QR compares the residual norm of each
+  # column with its original norm, so changes of units are harmless.
+  if (!p || qr(rbind(Z, .long_penalty_root(G)), tol = sqrt(.Machine$double.eps))$rank < p)
+    stop("The model is not identifiable. Unpenalised logit effects must vary within ",
+         "positive-weight groups and give independent category contrasts.",
+         if (length(phi)) paste0(" Check concentration effects using only ",
+                                 "positive-weight groups with totals above one."),
+         call. = FALSE)
 }

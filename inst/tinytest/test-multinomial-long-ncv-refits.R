@@ -109,6 +109,10 @@ contributions <- function(full, held, quadratic) {
   }, numeric(1L))
 }
 
+# gam.fit5() works on the scale used to optimise the smoothness. Five
+# positive-weight predictions come from four original samples. The two
+# predictions of sample 7 have zero weight and do not enter this ratio.
+scale <- 4 / 5
 for (q in c(FALSE, TRUE)) {
   criterion <- function(x, deriv = 0L)
     fit_at(x, cv = TRUE, quadratic = q, deriv = deriv)
@@ -118,7 +122,7 @@ for (q in c(FALSE, TRUE)) {
   expect_length(held, length(direct), info = label)
   expect_max_error(held, direct, 1e-7, info = label)
   expected <- contributions(eta, direct, q)
-  expect_max_error(fit$NCV, sum(expected), 1e-7, info = label)
+  expect_max_error(fit$NCV, scale * sum(expected), 1e-7, info = label)
   expect_max_error(expected, contributions(eta, exact, q), 0.01, info = label)
 
   # Differentiate the independent scores, including the response of the
@@ -136,6 +140,15 @@ for (q in c(FALSE, TRUE)) {
     expect_max_error(attr(fit$NCV, "deta.cv")[, j], delta / (2 * h),
                      1e-5, info = label)
   }
-  expect_max_error(fit$NCV1, colSums(gradients), 5e-7, info = label)
-  expect_max_error(fit$Vg, crossprod(gradients), 5e-7, info = label)
+  expect_max_error(fit$NCV1, scale * colSums(gradients), 5e-7, info = label)
+  by_sample <- rowsum(gradients, ids)
+  expect_max_error(fit$Vg, crossprod(scale * by_sample), 5e-7, info = label)
+
+  # gam() reports the sum, retaining the relative weight of every
+  # prediction even when the neighbourhoods for a sample differ.
+  public <- gam(G = G, sp = exp(rho), nei = folds, method = label, gamma = gamma,
+                control = gam.control(epsilon = 1e-12))
+  expect_max_error(public$NCV, sum(expected), 1e-7, info = label)
+  expect_max_error(public$gcv.ubre, sum(expected), 1e-7, info = label)
+  expect_numeric_equal(attr(public$NCV, "mean.repeats"), 1 / scale, 1e-12)
 }

@@ -128,9 +128,75 @@ for (name in names(fits)) {
   expect_true(render(ppc, gratia::appraise(fit, ppcheck = TRUE, n_ppc = 4L,
     n_simulate = 5L, n_uniform = 5L, seed = 119, scalable = TRUE)), info = name)
 
+  # Reordering named coefficient columns leaves fitted and predictive
+  # draws unchanged. Use distinct draws and interleaved rows.
+  b <- coef(fit)
+  beta <- rbind(b, b + 0.1, b / 2, b - 0.2)
+  reversed <- beta[, rev(seq_along(b))]
+  fitted_draws <- function(B)
+    gratia::fitted_samples(fit, method = "user", draws = B)$.fitted
+  response_draws <- function(B)
+    gratia::posterior_samples(fit, method = "user", draws = B, seed = 91)$.response
+  expect_identical(fitted_draws(reversed), fitted_draws(beta), info = name)
+  expect_identical(response_draws(reversed), response_draws(beta), info = name)
+  expect_true(check_totals(response_draws(beta), d$site, sizes), info = name)
+  bad <- beta
+  colnames(bad)[1L] <- colnames(bad)[2L]
+  expect_error(fitted_draws(bad), "coefficient names")
+
+  # Link predictions describe each native equation, including the
+  # concentration shared by all category rows in a composition.
+  labels <- if (name == "dirmult") c("logit", "log.concentration") else "predictor1"
+  lp <- predict(fit, type = "link", se.fit = TRUE)
+  link <- gratia::fitted_values(fit, scale = "link")
+  expect_identical(unique(link$.parameter), labels, info = name)
+  expect_numeric_equal(link$.fitted, lp$fit, 1e-10, info = name)
+  expect_numeric_equal(link$.se, lp$se.fit, 1e-10, info = name)
+  link_draws <- gratia::fitted_samples(fit, scale = "link", method = "user",
+                                        draws = reversed)
+  expect_identical(unique(link_draws$.parameter), labels, info = name)
+  for (j in seq_len(nrow(beta))) {
+    trial <- fit
+    trial$coefficients <- beta[j, ]
+    expect_numeric_equal(link_draws$.fitted[link_draws$.draw == j],
+                         predict(trial, newdata = d, type = "link"), 1e-10, info = name)
+  }
+
+  # Adding a different common logit offset to every site must move the
+  # native logits, but leave the probability axis and residuals unchanged.
+  shifted <- d
+  shift <- 2 * sin(d$site)
+  shifted$off <- shifted$off + shift
+  changed <- if (name == "dirmult")
+    gam(list(form, ~ x), family = dirmult_long(d$site, d$taxon),
+        data = shifted, method = "REML") else
+    gam(form, family = multinomial_long(d$site, d$taxon),
+        data = shifted, method = "REML")
+  expect_numeric_equal(as.matrix(fitted(changed))[, 1L] - as.matrix(fitted(fit))[, 1L],
+                       shift, 1e-7, info = name)
+  panel <- function(m) gratia::residuals_linpred_plot(m, type = "response")
+  grid <- function(m) gratia::scalable_residuals_linpred_plot(
+    m, type = "response", density = "count", density_bins = c(8L, 7L))
+  pts <- panel(fit)
+  bins <- grid(fit)
+  expect_identical(pts$labels$x, "Fitted category probability", info = name)
+  expect_identical(bins$labels$x, pts$labels$x, info = name)
+  expect_numeric_equal(pts$data$eta, p, 1e-10, info = name)
+  expect_numeric_equal(pts$data$residuals, d$count - total * p, 1e-10, info = name)
+  expect_length(residuals(fit, type = "deviance"), n, info = name)
+  expect_numeric_equal(as.matrix(panel(changed)$data), as.matrix(pts$data), 1e-7,
+                       info = name)
+  expect_numeric_equal(as.matrix(grid(changed)$data), as.matrix(bins$data), 1e-7,
+                       info = name)
+
   # New data need no counts. A zero total must give zero draws and expectations.
   i <- rev(which(d$site %in% c(2, 5, 8)))
   nd <- d[i, c("site", "taxon", "off", "x")]
+  native <- predict(fit, newdata = nd, type = "link", se.fit = TRUE)
+  new_link <- gratia::fitted_values(fit, data = nd, scale = "link")
+  expect_identical(unique(new_link$.parameter), labels, info = name)
+  expect_numeric_equal(new_link$.fitted, native$fit, 1e-10, info = name)
+  expect_numeric_equal(new_link$.se, native$se.fit, 1e-10, info = name)
   sizes <- c(21, 0, 9)
   g <- nd$site
   k <- nd$taxon
@@ -158,4 +224,56 @@ for (name in names(fits)) {
                                      quantity = "expectation"), "totals")
   expect_error(gratia::fitted_values(fit, data = nd[-1, ], group = g[-1],
                                      category = k[-1]), "one row per category")
+}
+
+if (have_grouped) {
+  # Exercise real family likelihoods, including offsets, with and without
+  # smooths. The default must not call gam.mh() for the parametric fit.
+  d$a <- c(0, 1, -0.5)[as.integer(d$taxon)]
+  smooth <- count ~ taxon + s(x, by = a, k = 5, bs = "cr", pc = 0) + offset(off)
+  ml <- gam(smooth, family = multinomial_long(d$site, d$taxon),
+            data = d, method = "REML")
+  dm <- gam(list(smooth, ~ 1), family = dirmult_long(d$site, d$taxon),
+            data = d, method = "REML")
+  mh <- function(fit, ...)
+    gratia::post_draws(fit, method = "mh", n_draws = 4L, burnin = 2L,
+                       seed = 43, ...)
+  for (fit in list(fits$multinomial, ml)) {
+    target <- getFromNamespace("sampling_family_target", "gratia")(fit)
+    expect_numeric_equal(target$log_likelihood(coef(fit)), logLik(fit), 1e-10)
+    default <- mh(fit)
+    family_draws <- mh(fit, mh_backend = "family")
+    expect_true(all(is.finite(default)) && all(is.finite(family_draws)))
+    if (!length(fit$smooth)) {
+      expect_identical(default, family_draws)
+      expect_error(mh(fit, mh_backend = "mgcv"), "without smooths")
+    } else {
+      expect_identical(default, mh(fit, mh_backend = "mgcv"))
+    }
+  }
+  for (fit in list(fits$dirmult, dm)) {
+    for (backend in c("mgcv", "family", "gratia"))
+      expect_error(mh(fit, mh_backend = backend), "improper posterior")
+    expect_error(gratia::posterior_samples(fit, method = "mh", n_draws = 4L),
+                 "improper posterior")
+  }
+
+  # A near-multinomial fit can produce Gaussian draws that overflow exp().
+  # This is a simulation check only. The Gaussian approximation is unreliable.
+  set.seed(4)
+  n <- 60L
+  y <- t(rmultinom(n, 30L, c(0.3, 0.2, 0.5)))
+  g <- data.frame(id = rep(seq_len(n), 3L),
+                  taxon = factor(rep(letters[1:3], each = n)), y = c(y))
+  edge <- suppressWarnings(gam(list(y ~ taxon, ~ 1), data = g, method = "REML",
+                              family = dirmult_long(g$id, g$taxon)))
+  counts <- gratia::posterior_samples(edge, n_draws = 100L, seed = 3)$.response
+  expect_true(all(rowsum(matrix(counts, nrow(g)), g$id) == 30L))
+  extreme <- rbind(coef(edge), coef(edge))
+  extreme[, 3L] <- c(740, -1000)
+  for (stream in c(FALSE, TRUE)) {
+    ppc <- gratia::posterior_predictive_plot(edge, n = 2L, method = "user",
+      draws = extreme, seed = 19, scalable = stream)
+    expect_true(render(ppc))
+  }
 }

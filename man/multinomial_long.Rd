@@ -76,6 +76,18 @@ occur in at least one group with positive weight. Filter the data before
 constructing the family. Subsetting or omitting rows during the fit would
 break the mapping between rows and groups.
 
+The family checks the rank of the within-group category contrasts
+together with the active penalties. Unpenalised effects must give
+independent contrasts on positive-weight groups. For instance, if
+\code{a} is a fixed loading per taxon, the constant part of
+\code{s(x, by = a)} duplicates a contrast in \code{taxon}. One choice is
+\code{taxon + s(x, by = a, pc = 0.5)} if setting the smooth to zero at
+\code{x = 0.5} is appropriate. A smooth for every level of an unordered
+factor can leave a common slope unidentified. Consider a separate
+ordered factor for the \code{by} variable to omit the reference smooth.
+Alternatively, \code{select = TRUE} can penalise the null space. A
+penalty determines effects that the counts alone cannot identify.
+
 Fit with \code{method = "REML"}, \code{"NCV"} or \code{"QNCV"}. All three use BFGS
 for smoothing selection. For offsets on new data use \code{offset()} in the
 formula.
@@ -91,8 +103,15 @@ appearance. Response and Pearson residuals are per category row.
 For graphical checks the diagnostic factory returns signed binomial
 deviance residuals per row and simulates each composition jointly.
 \code{\link[=grouped_response_draws]{grouped_response_draws()}} also accepts new groups and their totals.
-See \link{family_diagnostics} for the distinction between joint and marginal
-residuals.
+In gratia's grouped diagnostics the residual panel uses fitted
+category probabilities. A common shift of the logits within a group
+leaves this axis unchanged. See \link{family_diagnostics} for the
+distinction between joint and marginal residuals.
+
+With one independent composition per group, use \code{\link[=n_compositions]{n_compositions()}}
+and \code{\link[=composition_bic]{composition_bic()}} to count samples and compare models across
+wide and long data. Ordinary \code{BIC()} uses the number of design rows
+with positive weight.
 }
 \section{Neighbourhood cross-validation}{
 
@@ -108,6 +127,24 @@ omitted group and score each selected count vector exactly once.
 Every scored group must be among those deleted. A group can be scored
 again in another neighbourhood. Each category must retain positive
 counts in at least one positive-weight group outside each deletion.
+Each deletion must also leave the penalised model identifiable.
+At least one scored group must have positive weight.
+
+The reported criterion sums all scored predictions with their case
+weights. Scoring one group more often gives it more influence on
+smoothing selection. To calculate the score covariance, the family
+first sums the gradient contributions for each original group across
+neighbourhoods.
+
+For repeated targets, the optimiser works with the sum divided by
+the mean number of predictions per distinct positive-weight target.
+This factor is recorded in \code{attr(fit$NCV, "mean.repeats")} when it
+exceeds one. The reported score and its derivatives use the summed
+scale. Duplicating the entire design doubles the score and leaves the
+smoothing uncertainty unchanged. The unconditional coefficient
+covariance uses mgcv's curvature approximation on the rescaled
+criterion. It does not account for temporal dependence between
+groups or all dependence induced by overlapping training sets.
 
 Both criteria use a one-step approximation to refitting without the
 deleted groups. NCV evaluates the joint multinomial log mass. QNCV
@@ -138,6 +175,9 @@ The adjustment affects \code{vcov()} and standard errors from
 \code{predict_multinomial_long()}. The fitted probabilities and smoothing
 criterion stay the same. The original covariance is available as
 \code{attr(fit$Ve, "Vp")} and \code{vcov(fit, freq = TRUE)} is unchanged.
+The bias correction depends on coefficient units and can change
+when the reference category changes. \code{\link[=long_jackknife_covariance]{long_jackknife_covariance()}}
+gives the unadjusted deletion covariance and describes the correction.
 }
 
 \examples{

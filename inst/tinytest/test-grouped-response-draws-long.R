@@ -97,5 +97,74 @@ for (make_family in list(multinomial_long, dirmult_long)) {
     expect_numeric_equal(margins$cdf_left(1), p0, 1e-12)
     expect_numeric_equal(margins$diagnostic_residuals(dat$count, "pearson"), pearson, 1e-12)
     expect_numeric_equal(residuals(fit, type = "pearson"), pearson, 1e-12)
+
+    # A finite coefficient can put exp(log concentration) outside the
+    # representable range. The upper limit uses the same joint counts as
+    # a multinomial with these logits. The lower limit picks one category.
+    extreme <- rbind(b, b)
+    extreme[, 3] <- c(740, -1000)
+    set.seed(472)
+    edge <- grouped_response_draws(fit, extreme)
+    expect_true(all(is.finite(edge) & edge >= 0 & edge == floor(edge)))
+    expect_numeric_equal(rowsum(edge, dat$site, reorder = FALSE), rep(totals, 2), 0)
+    multinom <- multinomial_long(dat$site, dat$taxon)
+    set.seed(472)
+    expect_identical(edge[, 1], multinom$gratia_diagnostics(
+      eta[, 1], 1, 1, dat$count, NULL)$rd())
+    expect_true(all(edge[, 2] == 0 | edge[, 2] == N))
+
+    # Mix ordinary and limiting groups in a single draw. Include a zero
+    # total, shuffled rows and a different offset for each group.
+    mixed <- nd
+    id <- match(mixed$site, unique(mixed$site))
+    log_phi <- c(-1000, -1000, 0, 740, 740)[id]
+    mixed$phi_off <- log_phi - b[3]
+    set.seed(485)
+    sim <- grouped_response_draws(fit, rbind(b), mixed, sizes, mixed$site, mixed$taxon)
+    expect_numeric_equal(rowsum(sim, mixed$site, reorder = FALSE), sizes, 0)
+    expect_true(all(sim[log_phi < 0] %in% c(0, sizes[1])))
+    set.seed(485)
+    expect_identical(sim[, 1], reference(b, mixed, sizes))
+
+    eta <- cbind(c(0, b[1:2])[as.integer(mixed$taxon)] + mixed$off, log_phi)
+    family <- dirmult_long(mixed$site, mixed$taxon)
+    margins <- family$gratia_diagnostics(eta, 1, 1, sim[, 1], NULL)
+    p <- exp(eta[, 1]) / ave(exp(eta[, 1]), id, FUN = sum)
+    N <- sizes[id]
+    # At zero concentration each marginal count is N * Bernoulli(p).
+    # At infinite concentration it is binomial. The ordinary rows here
+    # have unit concentration and beta-binomial margins.
+    variance <- p * (1 - p) * N * ifelse(log_phi < 0, N,
+      ifelse(log_phi > 0, 1, (N + 1) / 2))
+    expect_numeric_equal(margins$mean, N * p, 1e-12)
+    expect_numeric_equal(margins$variance, variance, 1e-12)
+    p0 <- ifelse(log_phi < 0, ifelse(N == 0, 1, 1 - p),
+      ifelse(log_phi > 0, dbinom(0, N, p),
+        exp(lbeta(p, 1 - p + N) - lbeta(p, 1 - p))))
+    expect_numeric_equal(margins$cdf(0), p0, 1e-12)
+    expect_numeric_equal(margins$cdf_left(1), p0, 1e-12)
+    pN <- ifelse(log_phi < 0, ifelse(N == 0, 1, p),
+      ifelse(log_phi > 0, dbinom(N, N, p),
+        exp(lbeta(p + N, 1 - p) - lbeta(p, 1 - p))))
+    expect_numeric_equal(margins$cdf_left(N, log_p = TRUE, lower_tail = FALSE),
+                         log(pN), 1e-12)
+
+    # A dominant probability can round to one. Its complement still
+    # determines the chance of a count below N at either limit.
+    eta[, 1] <- ifelse(mixed$taxon == "b", 0, -45)
+    eta[, 2] <- ifelse(log_phi > 0, 740, -1000)
+    margins <- family$gratia_diagnostics(eta, 1, 1, sim[, 1], NULL)
+    dominant <- mixed$taxon == "b" & N > 0
+    rest <- 2 * exp(-45)
+    less <- ifelse(log_phi > 0, -expm1(N * log1p(-rest)), rest)
+    expect_numeric_equal(margins$cdf_left(N, log_p = TRUE)[dominant],
+                         log(less[dominant]), 1e-12)
+    invalid <- eta
+    invalid[mixed$taxon == "b", 1] <- Inf
+    expect_error(family$gratia_diagnostics(invalid, 1, 1, sim[, 1], NULL),
+                 "valid probabilities")
+    eta[, 2] <- Inf
+    expect_error(family$gratia_diagnostics(eta, 1, 1, sim[, 1], NULL),
+                 "finite log concentration")
   }
 }

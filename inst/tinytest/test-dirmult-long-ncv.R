@@ -1,4 +1,5 @@
 source("helpers.R", local = TRUE)
+source("helpers-long-ncv.R", local = TRUE)
 source("helpers-dirmult-smoothing.R", local = TRUE)
 
 # Keep the spline bases identical by using the same knots and point
@@ -48,10 +49,30 @@ for (method in c("NCV", "QNCV")) {
   permutation <- c(1L, 6L, 2:5, 7:11)
   expect_max_error(vcov(fit), vcov(wide)[permutation, permutation], 1e-6)
   expect_max_error(attr(fit$Ve, "inv.learn"), attr(wide$Ve, "inv.learn"), 1e-5)
+  raw <- long_jackknife_covariance(fit)
+  expect_identical(colnames(raw), names(coef(fit)))
+  # The regularisation of these full-rank deletion matrices is negligible.
+  multiplier <- attr(fit$Ve, "inv.learn")
+  expect_max_error(raw + multiplier * (attr(fit$Ve, "Vp") - fit$Ve), fit$Vp, 1e-8)
   pr <- predict_dirmult_long(fit, se.fit = TRUE)$se.fit
   ref <- predict(wide, type = "response", se.fit = TRUE)$se.fit
   expect_max_error(pr[, 1L], ref[cbind(a$id, as.integer(a$taxon))], 1e-6)
   expect_max_error(pr[, 2L], ref[a$id, 4L], 1e-4)
+
+  # Two smooths, unequal case weights, offsets and joint neighbourhoods.
+  # The direct jackknife deliberately requires one target per group.
+  ordinary <- gam(G = G, method = method, nei = plain, gamma = 1.15)
+  copies <- list(a = rep(groups$a, 2), ma = cumsum(rep(lengths(dels), 2)),
+                 d = rep(groups$d, 2), md = seq_len(2 * n))
+  twice <- long_nei(a$id, a$taxon, copies)
+  repeated <- gam(G = G, method = method, nei = twice, gamma = 1.15)
+  expect_repeated_ncv(repeated, ordinary, 2)
+  expect_max_error(predict_dirmult_long(repeated), predict_dirmult_long(ordinary),
+                   1e-5, info = method)
+  zero <- long_nei(a$id, a$taxon, list(a = rep(pos[5], 2), ma = 1:2,
+                                      d = rep(pos[5], 2), md = 1:2))
+  expect_error(gam(G = G, method = method, nei = zero, sp = c(3, 9)),
+               "scored group with positive weight")
 
   # Differentiate the criterion and each held-out predictor independently.
   score <- function(delta) {

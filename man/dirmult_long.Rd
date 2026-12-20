@@ -61,8 +61,12 @@ in the appropriate formula.
 
 Give every row in a group the same case weight. Each group needs a
 positive total and each category must occur in a positive-weight group.
-At least one such group needs a total greater than one to identify the
-concentration. Filter complete groups before constructing the family.
+Groups with total one contribute information on category probabilities
+only. Unpenalised concentration effects must be identifiable using just
+the positive-weight groups with totals greater than one. The family
+checks the category contrasts and concentration design together with
+their penalties. See \code{\link[=multinomial_long]{multinomial_long()}} for constraints on smooths.
+Filter complete groups before constructing the family.
 
 Use \code{method = "REML"}, \code{"NCV"} or \code{"QNCV"} with BFGS for smoothing
 selection. For NCV and QNCV, the default omits each complete group in
@@ -70,7 +74,11 @@ turn. Use \code{\link[=long_nei]{long_nei()}} for custom neighbourhoods or whole
 jackknife covariance. Each deletion must leave a positive-weight group
 with a total greater than one. The held-out predictors in
 \code{attr(fit$NCV, "eta.cv")} are logits and log concentrations in expanded
-prediction row order. See \code{\link[=multinomial_long]{multinomial_long()}} for the conventions.
+prediction row order. See \code{\link[=multinomial_long]{multinomial_long()}} for how repeated targets
+affect the score and smoothing uncertainty. The direct jackknife
+correction depends on coefficient coding. Extract the unadjusted
+matrix with \code{\link[=long_jackknife_covariance]{long_jackknife_covariance()}}. Use \code{\link[=n_compositions]{n_compositions()}}
+and \code{\link[=composition_bic]{composition_bic()}} for comparisons based on independent groups.
 
 \code{predict(object, type = "link")} and \code{fitted(object)} give logits and
 log concentrations. Use \code{predict_dirmult_long()} for mean category
@@ -79,9 +87,38 @@ random effects. As for \code{\link[=dirmult]{dirmult()}}, deviance is minus twic
 joint log likelihood and the null model retains the formula offsets.
 Deviance residuals are the square roots of these group contributions.
 Response and Pearson residuals use the beta-binomial margins. The default
-in gratia is randomised quantile residuals. See \link{family_diagnostics}
-and \code{\link[=grouped_response_draws]{grouped_response_draws()}} for joint response simulation.
+in gratia is randomised quantile residuals. The residual panel uses
+fitted category probabilities. With grouped support in gratia,
+\code{fitted_values()} and \code{fitted_samples()} on the link scale return
+both \code{logit} and \code{log.concentration}. See \link{family_diagnostics} and
+\code{\link[=grouped_response_draws]{grouped_response_draws()}} for joint response simulation.
 }
+\section{Concentration boundaries and sampling}{
+
+If every informative group has counts in a single category, the
+likelihood favours concentration tending to zero. At the opposite
+boundary, little extra variation can leave the upper limit unbounded.
+The family warns for single-category compositions throughout or fitted
+concentrations below \code{1e-6} or above \code{1e6} in informative groups.
+It also warns if a pointwise 95\% Gaussian interval on the log scale
+would overflow or underflow when converted to concentration.
+Gaussian coefficient draws are a local approximation and can be
+unreliable near either boundary. If a predicted concentration is
+outside the numerical range, use
+\code{predict(object, type = "link", se.fit = TRUE)} to work with log
+concentration and its standard error.
+
+With an unpenalised log concentration intercept, increasing the
+intercept indefinitely leaves the penalty unchanged and the likelihood
+tends to a positive multinomial likelihood. A flat prior on this
+intercept therefore gives an improper posterior, even with a finite
+maximum. The family supplies no additional prior and disables
+Metropolis-Hastings sampling for all \code{dirmult_long()} fits in versions
+of gratia that support \code{gratia_mh_unavailable}. Direct calls to
+\code{\link[mgcv:gam.mh]{mgcv::gam.mh()}} bypass this safeguard. User-supplied coefficient
+draws remain available through \code{\link[=grouped_response_draws]{grouped_response_draws()}}.
+}
+
 \examples{
 library("mgcv")
 set.seed(438)

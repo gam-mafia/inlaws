@@ -42,6 +42,18 @@
 #' constructing the family. Subsetting or omitting rows during the fit would
 #' break the mapping between rows and groups.
 #'
+#' The family checks the rank of the within-group category contrasts
+#' together with the active penalties. Unpenalised effects must give
+#' independent contrasts on positive-weight groups. For instance, if
+#' `a` is a fixed loading per taxon, the constant part of
+#' `s(x, by = a)` duplicates a contrast in `taxon`. One choice is
+#' `taxon + s(x, by = a, pc = 0.5)` if setting the smooth to zero at
+#' `x = 0.5` is appropriate. A smooth for every level of an unordered
+#' factor can leave a common slope unidentified. Consider a separate
+#' ordered factor for the `by` variable to omit the reference smooth.
+#' Alternatively, `select = TRUE` can penalise the null space. A
+#' penalty determines effects that the counts alone cannot identify.
+#'
 #' Fit with `method = "REML"`, `"NCV"` or `"QNCV"`. All three use BFGS
 #' for smoothing selection. For offsets on new data use `offset()` in the
 #' formula.
@@ -57,8 +69,15 @@
 #' For graphical checks the diagnostic factory returns signed binomial
 #' deviance residuals per row and simulates each composition jointly.
 #' [grouped_response_draws()] also accepts new groups and their totals.
-#' See [family_diagnostics] for the distinction between joint and marginal
-#' residuals.
+#' In gratia's grouped diagnostics the residual panel uses fitted
+#' category probabilities. A common shift of the logits within a group
+#' leaves this axis unchanged. See [family_diagnostics] for the
+#' distinction between joint and marginal residuals.
+#'
+#' With one independent composition per group, use [n_compositions()]
+#' and [composition_bic()] to count samples and compare models across
+#' wide and long data. Ordinary `BIC()` uses the number of design rows
+#' with positive weight.
 #'
 #' @section Neighbourhood cross-validation:
 #' With a formula, `gam()` defaults to leaving out one complete group at
@@ -73,6 +92,24 @@
 #' Every scored group must be among those deleted. A group can be scored
 #' again in another neighbourhood. Each category must retain positive
 #' counts in at least one positive-weight group outside each deletion.
+#' Each deletion must also leave the penalised model identifiable.
+#' At least one scored group must have positive weight.
+#'
+#' The reported criterion sums all scored predictions with their case
+#' weights. Scoring one group more often gives it more influence on
+#' smoothing selection. To calculate the score covariance, the family
+#' first sums the gradient contributions for each original group across
+#' neighbourhoods.
+#'
+#' For repeated targets, the optimiser works with the sum divided by
+#' the mean number of predictions per distinct positive-weight target.
+#' This factor is recorded in `attr(fit$NCV, "mean.repeats")` when it
+#' exceeds one. The reported score and its derivatives use the summed
+#' scale. Duplicating the entire design doubles the score and leaves the
+#' smoothing uncertainty unchanged. The unconditional coefficient
+#' covariance uses mgcv's curvature approximation on the rescaled
+#' criterion. It does not account for temporal dependence between
+#' groups or all dependence induced by overlapping training sets.
 #'
 #' Both criteria use a one-step approximation to refitting without the
 #' deleted groups. NCV evaluates the joint multinomial log mass. QNCV
@@ -101,6 +138,9 @@
 #' `predict_multinomial_long()`. The fitted probabilities and smoothing
 #' criterion stay the same. The original covariance is available as
 #' `attr(fit$Ve, "Vp")` and `vcov(fit, freq = TRUE)` is unchanged.
+#' The bias correction depends on coefficient units and can change
+#' when the reference category changes. [long_jackknife_covariance()]
+#' gives the unadjusted deletion covariance and describes the correction.
 #'
 #' @return `multinomial_long()` returns a `general.family` object.
 #'   `long_nei()` and its alias `multinomial_long_nei()` return a
@@ -141,23 +181,32 @@ multinomial_long <- function(group, category) {
     initialize = expression({
       nobs <- length(y)
       n <- rep(1, nobs)
-      if (is.null(start)) start <- numeric(ncol(x))
+      if (is.null(start))
+        start <- family$initial(y, x, weights, offset, E, family$index)
     }),
-    finish = .ml_finish
+    initial = .ml_initial, finish = .ml_finish
   ), stats::make.link("identity")))
 }
 
 .ml_prepare <- function(G) {
   if (!is.null(attr(G$X, "lpi")) || is.list(G$offset))
     stop("Use a single formula with multinomial_long", call. = FALSE)
-  index <- G$family$index
-  .long_validate(G)
-  # A shared intercept or a main effect constant within each group cancels
-  # completely in the softmax. Fail before starting a singular optimisation.
-  ref <- index$row[index$id, 1L]
-  if (!ncol(G$X) || any(colSums(G$X != G$X[ref, , drop = FALSE]) == 0))
-    stop("Each design column must vary within at least one group", call. = FALSE)
+  .long_check_rank(G, .long_validate(G))
   list()
+}
+
+.ml_initial <- function(y, X, wt, offset, E, index) {
+  # Extreme offsets can make the softmax numerically degenerate at zero.
+  # Start near the empirical log ratios when that is a risk.
+  if (is.null(offset) ||
+      !any(abs(.ml_logits(offset, index)) > -log(.Machine$double.eps) / 2))
+    return(numeric(ncol(X)))
+  target <- .ml_logits(log(y + 0.5) - offset, index)
+  w <- sqrt(wt[index$row[, 1L]])
+  Z <- .long_contrasts(X, index$row)
+  fit <- qr(rbind(w * Z, E))
+  start <- qr.coef(fit, c(w * target, numeric(nrow(E))))
+  replace(start, is.na(start), 0)
 }
 
 .ml_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0L,
@@ -169,6 +218,12 @@ multinomial_long <- function(group, category) {
   if (is.null(wt)) wt <- rep(1, length(y))
   w <- wt[index$row[, 1L]]
   lp <- drop(X %*% coef)
+  # A general-family sampler can supply one offset per predictor.
+  if (is.list(offset)) {
+    if (length(offset) != 1L)
+      stop("Supply a single offset for multinomial_long", call. = FALSE)
+    offset <- offset[[1L]]
+  }
   if (!is.null(offset)) lp <- lp + offset
   logits <- .ml_logits(lp, index)
   counts <- .ml_matrix(y, index)
@@ -207,13 +262,13 @@ multinomial_long <- function(group, category) {
   z
 }
 
-.ml_finish <- function(object, offset) {
+.ml_finish <- function(object, G) {
   index <- object$family$index
   y <- .ml_matrix(object$y, index)
   wt <- object$prior.weights[index$row[, 1L]]
   eta <- .ml_logits(object$linear.predictors, index)
   object$deviance <- sum(.multinomial_deviance(y, eta, wt))
-  off <- .ml_logits(offset, index)
+  off <- .ml_logits(G$offset, index)
   object$null.deviance <- .multinomial_null(y, wt, as.list(as.data.frame(off)))
   object
 }

@@ -33,6 +33,11 @@ for (method in c("NCV", "QNCV")) {
   # The covariance adjustment must leave the selected criterion, including
   # its non-unit gamma and held-out logits, unchanged.
   expect_max_error(fit$sp, base$sp, 1e-8, info = method)
+  expect_error(long_jackknife_covariance(base), "jackknife = TRUE")
+  # Carry over mgcv's effective parameter count for smoothed fits.
+  ll <- logLik(fit)
+  expect_numeric_equal(composition_bic(fit),
+                       -2 * as.numeric(ll) + log(n - 1) * attr(ll, "df"), 1e-9)
   expect_max_error(fit$NCV, base$NCV, 1e-8, info = method)
   expect_max_error(attr(fit$NCV, "eta.cv"), attr(base$NCV, "eta.cv"), 1e-8, info = method)
   expect_max_error(coef(fit), coef(wide), 1e-5, info = method)
@@ -71,6 +76,7 @@ delta <- vapply(seq_len(n), function(i) {
   drop(solve(H - crossprod(X, info %*% X), score))
 }, numeric(ncol(G$X)))
 raw <- (n - 1) / n * tcrossprod(delta)
+expect_max_error(long_jackknife_covariance(fit), raw, 1e-7)
 alpha <- sum(diag(raw)) / sum(diag(fit$Ve))
 expected <- raw + alpha * (Vp - fit$Ve)
 expect_max_error(fit$Vp, expected, 1e-7)

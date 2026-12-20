@@ -277,6 +277,19 @@ Use `predict_multinomial_long()` or `predict_dirmult_long()` for conditional
 category probabilities. The latter also returns the concentration.
 Diagnostic plots use count margins, with joint simulations at the observed
 totals. For `dirmult_long()` the default is randomised quantile residuals.
+With grouped support in gratia, link predictions retain the category
+logit and log concentration. The residual panel uses fitted category
+probabilities in both ordinary and scalable plots. The observed-versus-fitted
+panel uses expected counts.
+
+For independent compositions, `n_compositions()` counts samples with
+positive weight once each in either layout. `composition_bic()` uses
+that count and the parameter count from `logLik()`. The long layout
+uses one design row per category. This changes mgcv's residual degrees
+of freedom and the sample size for ordinary `BIC()`. The fixed total
+leaves one fewer independent contrast than categories within a sample.
+The composition remains the sampling unit for the comparison.
+
 For censored data the raw callbacks describe the underlying measurement.
 Use `censoring_process()` to reproduce fixed detection limits for QQ
 and worm references.
@@ -536,8 +549,11 @@ changes with weights $(n-k_i)/(n k_i)$. Whole compositions count once
 regardless of the number of categories. As in mgcv, case weights enter
 the fit and deletion steps, and zero-weight observations remain in the
 sample count. The family then applies mgcv's correction for smoothing
-bias. This calculation uses the supplied deletions directly and does
-not rescale leave-one-out changes by residual ratios.
+bias. Use `long_jackknife_covariance()` to inspect the matrix before
+regularisation and bias correction. The multiplier for the correction
+is a ratio of covariance traces on the coefficient scale. Changing
+predictor units or the reference category can change adjusted standard
+errors for identical probability contrasts.
 
 Use unnamed row indices in `nei$a` and `nei$d`. The comparisons in
 mgcv can treat named deletion indices as a different neighbourhood

@@ -43,20 +43,10 @@
   draw
 }
 
-.multinomial_diagnostics <- function(mu, wt, scale, y, eta) {
-  pr <- .multinomial_prob(as.matrix(if (is.null(eta)) mu else eta))
-  if (!is.matrix(y) || !identical(dim(y), dim(pr$p)))
-    stop("Multinomial diagnostics require the response count matrix", call. = FALSE)
-  total <- rowSums(y)
-  p <- pr$p
-  dimnames(p) <- dimnames(y)
-  complement <- -expm1(pr$logp)
-  nx <- nrow(p)
-  nc <- ncol(p)
+.multinomial_margin_cdf <- function(p, complement, size) {
   reflected <- p > 0.5
-  size <- rep(total, nc)
   rare <- pmin(p, complement)
-  cdf <- function(q, log_p = FALSE, lower_tail = TRUE) {
+  function(q, log_p = FALSE, lower_tail = TRUE) {
     q <- rep_len(floor(q), length(p))
     value <- p
     direct <- !reflected
@@ -67,6 +57,17 @@
       size[reflected], rare[reflected], log.p = log_p, lower.tail = !lower_tail)
     value
   }
+}
+
+.multinomial_diagnostics <- function(mu, wt, scale, y, eta) {
+  pr <- .multinomial_prob(as.matrix(if (is.null(eta)) mu else eta))
+  if (!is.matrix(y) || !identical(dim(y), dim(pr$p)))
+    stop("Multinomial diagnostics require the response count matrix", call. = FALSE)
+  total <- rowSums(y)
+  p <- pr$p
+  dimnames(p) <- dimnames(y)
+  complement <- -expm1(pr$logp)
+  cdf <- .multinomial_margin_cdf(p, complement, rep(total, ncol(p)))
   rd <- function() .inlaws_multinomial_draw(p, total)
   list(mean = total * p, variance = total * p * complement, continuous = FALSE,
     cdf = cdf, cdf_left = function(q, log_p = FALSE, lower_tail = TRUE)

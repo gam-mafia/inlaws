@@ -60,6 +60,23 @@ expect_numeric_equal(predict_dirmult_long(fixed), pred$fit, 1e-12)
 expect_numeric_equal(rowsum(pred$fit[, 1L], d$site), rep(1, n), 1e-12)
 expect_numeric_equal(log(pred$fit[, 2L]), fitted(fixed)[, 2L], 1e-12)
 
+# Evaluate the concentration SE on the log scale first. Squaring
+# exp(500) would overflow, even though the delta-method SE is finite.
+large <- nd
+large$phi_off <- 500
+lp <- predict(fixed, newdata = large, type = "link", se.fit = TRUE)
+pr <- predict_dirmult_long(fixed, large, large$site, large$taxon, se.fit = TRUE)
+expect_numeric_equal(log(pr$se.fit[, 2]), lp$fit[, 2] + log(lp$se.fit[, 2]), 1e-9)
+large$phi_off <- ifelse(large$site <= 3, 900, -1000)
+expect_warning(predict_dirmult_long(fixed, large, large$site, large$taxon),
+               "log concentration")
+extreme <- suppressWarnings(predict_dirmult_long(fixed, large, large$site,
+                                                  large$taxon, se.fit = TRUE))
+expect_false(anyNA(extreme$se.fit))
+expect_true(all(is.infinite(extreme$se.fit[large$site <= 3, 2])))
+expect_true(all(extreme$se.fit[large$site > 3, 2] == 0))
+expect_numeric_equal(extreme$fit[, 1], new$fit[, 1], 1e-12)
+
 # Separate categories into prediction blocks, crossing mgcv's row limit.
 ii <- rep(seq_len(nrow(d)), 8L)
 many <- d[ii, ]

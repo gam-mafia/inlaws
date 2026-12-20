@@ -27,8 +27,12 @@
 #'
 #' Give every row in a group the same case weight. Each group needs a
 #' positive total and each category must occur in a positive-weight group.
-#' At least one such group needs a total greater than one to identify the
-#' concentration. Filter complete groups before constructing the family.
+#' Groups with total one contribute information on category probabilities
+#' only. Unpenalised concentration effects must be identifiable using just
+#' the positive-weight groups with totals greater than one. The family
+#' checks the category contrasts and concentration design together with
+#' their penalties. See [multinomial_long()] for constraints on smooths.
+#' Filter complete groups before constructing the family.
 #'
 #' Use `method = "REML"`, `"NCV"` or `"QNCV"` with BFGS for smoothing
 #' selection. For NCV and QNCV, the default omits each complete group in
@@ -36,7 +40,11 @@
 #' jackknife covariance. Each deletion must leave a positive-weight group
 #' with a total greater than one. The held-out predictors in
 #' `attr(fit$NCV, "eta.cv")` are logits and log concentrations in expanded
-#' prediction row order. See [multinomial_long()] for the conventions.
+#' prediction row order. See [multinomial_long()] for how repeated targets
+#' affect the score and smoothing uncertainty. The direct jackknife
+#' correction depends on coefficient coding. Extract the unadjusted
+#' matrix with [long_jackknife_covariance()]. Use [n_compositions()]
+#' and [composition_bic()] for comparisons based on independent groups.
 #'
 #' `predict(object, type = "link")` and `fitted(object)` give logits and
 #' log concentrations. Use `predict_dirmult_long()` for mean category
@@ -45,8 +53,35 @@
 #' joint log likelihood and the null model retains the formula offsets.
 #' Deviance residuals are the square roots of these group contributions.
 #' Response and Pearson residuals use the beta-binomial margins. The default
-#' in gratia is randomised quantile residuals. See [family_diagnostics]
-#' and [grouped_response_draws()] for joint response simulation.
+#' in gratia is randomised quantile residuals. The residual panel uses
+#' fitted category probabilities. With grouped support in gratia,
+#' `fitted_values()` and `fitted_samples()` on the link scale return
+#' both `logit` and `log.concentration`. See [family_diagnostics] and
+#' [grouped_response_draws()] for joint response simulation.
+#'
+#' @section Concentration boundaries and sampling:
+#' If every informative group has counts in a single category, the
+#' likelihood favours concentration tending to zero. At the opposite
+#' boundary, little extra variation can leave the upper limit unbounded.
+#' The family warns for single-category compositions throughout or fitted
+#' concentrations below `1e-6` or above `1e6` in informative groups.
+#' It also warns if a pointwise 95% Gaussian interval on the log scale
+#' would overflow or underflow when converted to concentration.
+#' Gaussian coefficient draws are a local approximation and can be
+#' unreliable near either boundary. If a predicted concentration is
+#' outside the numerical range, use
+#' `predict(object, type = "link", se.fit = TRUE)` to work with log
+#' concentration and its standard error.
+#'
+#' With an unpenalised log concentration intercept, increasing the
+#' intercept indefinitely leaves the penalty unchanged and the likelihood
+#' tends to a positive multinomial likelihood. A flat prior on this
+#' intercept therefore gives an improper posterior, even with a finite
+#' maximum. The family supplies no additional prior and disables
+#' Metropolis-Hastings sampling for all `dirmult_long()` fits in versions
+#' of gratia that support `gratia_mh_unavailable`. Direct calls to
+#' [mgcv::gam.mh()] bypass this safeguard. User-supplied coefficient
+#' draws remain available through [grouped_response_draws()].
 #'
 #' @return `dirmult_long()` returns a `general.family` object.
 #'   `predict_dirmult_long()` returns a matrix in input row order with
@@ -74,9 +109,13 @@ dirmult_long <- function(group, category) {
   index <- .ml_index(group, category)
   .long_family(index, list(
     family = "dirmult_long", nlp = 2L,
+    gratia_predictors = c("logit", "log.concentration"),
     link = rep("identity", 2L), linfo = rep(list(stats::make.link("identity")), 2L),
     drop.intercept = c(TRUE, FALSE), tri = .dirmult_tri(ncol(index$row)),
     ll = .dml_ll, preinitialize = .dml_prepare,
+    gratia_mh_unavailable = paste0(
+      "In dirmult_long() an unpenalised log concentration intercept gives ",
+      "an improper posterior at the multinomial limit. No proper prior is supplied."),
     initialize = expression({
       nobs <- length(y)
       n <- rep(1, nobs)
@@ -100,15 +139,13 @@ dirmult_long <- function(group, category) {
          call. = FALSE)
   index <- G$family$index
   ref <- index$row[index$id, 1L]
-  x <- G$X[, jj[[1L]], drop = FALSE]
-  if (!ncol(x) || any(colSums(x != x[ref, , drop = FALSE]) == 0))
-    stop("Each category design column must vary within at least one group", call. = FALSE)
   phi <- G$X[, jj[[2L]], drop = FALSE]
   if (length(G$offset) >= 2L && !is.null(G$offset[[2L]]))
     phi <- cbind(phi, G$offset[[2L]])
   if (any(phi != phi[ref, , drop = FALSE]))
     stop("Concentration predictors and offsets must be constant within each group",
          call. = FALSE)
+  .long_check_rank(G, data)
   list()
 }
 
@@ -168,19 +205,46 @@ dirmult_long <- function(group, category) {
   drop(V %*% (crossprod(V, b) / eg$values[keep]))
 }
 
-.dml_finish <- function(object, offset) {
+.dml_finish <- function(object, G) {
   index <- object$family$index
   counts <- .ml_matrix(object$y, index)
   w <- object$prior.weights[index$row[, 1L]]
-  off <- .dml_offset(offset, index)
+  off <- .dml_offset(G$offset, index)
   object$deviance <- -2 * object$l
   object$null.deviance <- .dirmult_null(counts, w, as.list(as.data.frame(off)))
   attr(object, "gratia.default_residual_type") <- "quantile"
   eta <- object$linear.predictors
-  colnames(eta) <- c("logit", "log.concentration")
+  colnames(eta) <- object$family$gratia_predictors
   object$linear.predictors <- object$fitted.values <- eta
-  if (any(eta[, 2L] > log(1e6)))
-    warning("Large dirmult_long concentration. The multinomial boundary may be weakly identified.")
+  informative <- w > 0 & rowSums(counts) > 1
+  logphi <- eta[index$row[informative, 1L], 2L]
+  pure <- rowSums(counts[informative, , drop = FALSE] > 0) == 1L
+  lower <- all(pure) || any(logphi < log(1e-6))
+  upper <- any(logphi > log(1e6))
+  if (lower)
+    warning("Near the zero concentration boundary in dirmult_long(). ",
+            "Concentration may be weakly identified and Gaussian draws unreliable.",
+            call. = FALSE)
+  if (upper)
+    warning("Large dirmult_long concentration near the multinomial boundary. ",
+            "Concentration may be weakly identified and Gaussian draws unreliable.",
+            call. = FALSE)
+  if (!lower && !upper) {
+    # A nearly flat likelihood can stop the optimiser well below 1e6.
+    # Return the group design to the coefficient basis of Vp before
+    # checking the central Gaussian interval on the log scale.
+    k <- attr(G$X, "lpi")[[2L]]
+    Z <- mgcv::Sl.initial.repara(G$Sl, G$X[index$row[informative, 1L], , drop = FALSE],
+                                  inverse = TRUE, both.sides = FALSE, cov = FALSE)
+    Z <- Z[, k, drop = FALSE]
+    se <- sqrt(pmax(0, rowSums((Z %*% object$Vp[k, k, drop = FALSE]) * Z)))
+    width <- stats::qnorm(0.975) * se
+    if (any(!is.finite(exp(logphi + width)) | exp(logphi - width) == 0))
+      warning("Weakly identified concentration in dirmult_long(). ",
+              "A 95% Gaussian interval extends outside the numerical range ",
+              "of positive concentrations. Gaussian draws may be unreliable.",
+              call. = FALSE)
+  }
   object
 }
 
