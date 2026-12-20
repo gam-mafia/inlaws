@@ -75,7 +75,7 @@
 
 # Observation derivatives are packed in mgcv's lexicographic order. The
 # counting constant contributes to l0 and l, and only l0 is unweighted.
-.multinomial_deriv <- function(y, eta, wt = NULL, order = 2L) {
+.multinomial_deriv <- function(y, eta, wt = NULL, order = 2L, native = FALSE) {
   n <- nrow(y)
   K <- ncol(eta)
   wt <- if (is.null(wt)) rep(1, n) else rep_len(wt, n)
@@ -107,6 +107,12 @@
   if (order == 1L) return(ret)
 
   wt_total <- wt * total
+  if (native && order %in% 2:3) {
+    packed <- .Call(C_mln_multinomial, p, complement, wt_total, as.integer(order))
+    ret$l2 <- packed[[1L]]
+    if (order == 3L) ret$l3 <- packed[[2L]]
+    return(ret)
+  }
   l2 <- matrix(0, n, choose(K + 1L, 2L))
   col <- 0L
   for (i in seq_len(K)) for (j in i:K) {

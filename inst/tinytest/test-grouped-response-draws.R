@@ -14,7 +14,9 @@ zero <- runif(n) < 0.3
 dat$x[4] <- NA_real_
 kept <- which(!is.na(dat$x))
 
-for (f in list(betabinomial(), zibeta_binomial(), dirmult(2), multinomial(2))) {
+for (f in list(betabinomial(), zibeta_binomial(), dirmult(2), multinomial(2),
+               multinomial_logistic_normal(2, refcat = "three"),
+               multinomial_logistic_normal(2, sigma = c(0.35, 0, 0.2), refcat = 2))) {
   label <- f$family
   grouped <- label %in% c("betabinomial", "zibeta_binomial")
   y <- if (label == "zibeta_binomial") hits * !zero else hits
@@ -75,17 +77,18 @@ for (f in list(betabinomial(), zibeta_binomial(), dirmult(2), multinomial(2))) {
   }
 }
 
-# The two-category multinomial also accepts a single formula. Neither a
-# single draw nor a single observation should drop a dimension.
-bin <- gam(cbind(hits, m - hits) ~ x, data = dat, family = multinomial(1),
-           method = "REML")
-one <- rbind(coef(bin))
-draw <- grouped_response_draws(bin, one, nd[1, , drop = FALSE], 11)
-expect_identical(dim(draw), c(1L, 2L, 1L))
-expect_equal(sum(draw), 11)
-expect_error(grouped_response_draws(bin, one * Inf), "finite matrix")
-colnames(one)[1] <- "other"
-expect_error(grouped_response_draws(bin, one), "names")
+# With two categories and fixed dispersion, a single formula suffices.
+# Neither a single draw nor a single observation should drop a dimension.
+for (f in list(multinomial(1), multinomial_logistic_normal(1, sigma = 0.3))) {
+  bin <- gam(cbind(hits, m - hits) ~ x, data = dat, family = f, method = "REML")
+  one <- rbind(coef(bin))
+  draw <- grouped_response_draws(bin, one, nd[1, , drop = FALSE], 11)
+  expect_identical(dim(draw), c(1L, 2L, 1L))
+  expect_equal(sum(draw), 11)
+  expect_error(grouped_response_draws(bin, one * Inf), "finite matrix")
+  colnames(one)[1] <- "other"
+  expect_error(grouped_response_draws(bin, one), "names")
+}
 
 # A thin-plate basis cannot be evaluated once every prediction row is
 # omitted. Keep output dimensions and validate the supplied totals first.

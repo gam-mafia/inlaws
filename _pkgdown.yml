@@ -63,6 +63,8 @@ reference:
       - dirmult
       - logistic_normal
       - multinomial
+      - multinomial_logistic_normal
+      - multinomial_logistic_normal_pool
   - title: Circular families
     contents:
       - von_mises

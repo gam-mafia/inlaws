@@ -2,10 +2,28 @@
 
 ## New features
 
+* Added `multinomial_logistic_normal()` for grouped counts with Gaussian
+  variation in the underlying logits. Estimate a standard deviation for
+  all categories, each category or groups of categories, or supply fixed
+  values. `multinomial_logistic_normal_pool()` partially pools log standard
+  deviations across all categories or within groups. The family supports
+  REML, NCV and QNCV in `gam()`, marginal mean proportions, joint simulation
+  and gratia diagnostics with quantile residuals by default. Set `rank = 1`
+  or `rank = 2` to estimate residual factors jointly with the GAM. The
+  two-factor model chooses anchors automatically or accepts a supplied
+  pair. `multinomial_logistic_normal_loadings()` and
+  `multinomial_logistic_normal_scores()` support principal axes, varimax
+  and Procrustes alignment, including rotation of the conditional score
+  covariance. `multinomial_logistic_normal_covariance()` includes the
+  factor contribution. Compiled quadrature and derivative calculations
+  speed up fitting. Set `ncv_block_size` to control how many rows of third
+  derivatives to process together for REML with BFGS, NCV and QNCV.
+
 * Added `grouped_response_draws()` for predictive simulation from
-  beta-binomial, zero-inflated beta-binomial, multinomial and
-  Dirichlet-multinomial models at supplied coefficient draws. New data
-  require their own group totals, independent of the case weights.
+  beta-binomial, zero-inflated beta-binomial, multinomial, multinomial
+  logistic-normal and Dirichlet-multinomial models at supplied coefficient
+  draws. New data require their own group totals, independent of the case
+  weights.
 
 * Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
   models with an additive location predictor and optional log-discrimination

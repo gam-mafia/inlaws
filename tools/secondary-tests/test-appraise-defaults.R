@@ -12,12 +12,13 @@ responses <- list(
   dirichlet = cbind(a = p, b = 1 - p),
   logistic_normal = cbind(a = p, b = 1 - p),
   dirmult = cbind(a = counts, b = 12 - counts),
+  multinomial_logistic_normal = cbind(a = counts, b = 12 - counts),
   `zoibetals (both)` = zoibetals()$rd(cbind(x, 2, -1, -1))
 )
 have_appraise <- requireNamespace("gratia", quietly = TRUE) &&
   utils::packageVersion("gratia") >= "0.12.1"
 for (family in list(bgevlss(), egpdlss(), dirichlet(), logistic_normal(2),
-                    dirmult(), zoibetals())) {
+                    dirmult(), multinomial_logistic_normal(), zoibetals())) {
   label <- family$family
   dat <- data.frame(x = x)
   dat$y <- responses[[label]]

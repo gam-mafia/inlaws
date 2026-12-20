@@ -12,5 +12,6 @@
 #' @importFrom stats coef fitted median model.matrix na.omit predict quantile
 #'   residuals sd setNames var weighted.mean
 #' @importFrom utils getFromNamespace
+#' @useDynLib inlaws, .registration = TRUE, .fixes = "C_"
 #' @keywords internal
 "_PACKAGE"

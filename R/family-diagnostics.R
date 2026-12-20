@@ -44,8 +44,9 @@
 #'   variance is infinite. Probability and simulation checks also work
 #'   in that case.
 #'
-#'   For [bgevlss()], [egpdlss()], [dirichlet()], [dirmult()], [logistic_normal()]
-#'   and [zoibetals()], `gratia::appraise(fit)` uses quantile residuals by default.
+#'   For [bgevlss()], [egpdlss()], [dirichlet()], [dirmult()], [logistic_normal()],
+#'   [multinomial_logistic_normal()] and [zoibetals()], `gratia::appraise(fit)`
+#'   uses quantile residuals by default.
 #'   A deviance contribution for a whole row cannot provide a separate
 #'   residual for each component.
 #'
@@ -57,7 +58,12 @@
 #'   Pearson residuals. Its existing native row-level deviance remains available
 #'   through `residuals()`.
 #'
-#'   Logistic-normal diagnostics provide arithmetic response means, marginal
+#'   For [multinomial_logistic_normal()], diagnostics use marginal count means,
+#'   variances and CDFs that account for variation in the latent proportions
+#'   and multinomial sampling. Joint simulations draw new proportions and
+#'   preserve the observed row totals.
+#'
+#'   For [logistic_normal()], diagnostics provide arithmetic response means, marginal
 #'   variances and CDFs, and joint simulation. The moments and CDFs for three
 #'   or more parts use deterministic numerical integration; two-part CDFs are
 #'   evaluated on the logit scale. Componentwise response and Pearson

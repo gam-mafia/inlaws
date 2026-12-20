@@ -15,3 +15,4 @@
 ^tools/run-tests[.]R$
 ^tools/check-family-coverage[.]R$
 ^tools/secondary-tests$
+^tools/benchmark-mln$

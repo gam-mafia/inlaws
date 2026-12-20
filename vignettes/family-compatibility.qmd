@@ -48,6 +48,7 @@ distinguish the criterion used from the request and assess convergence.
 | `log_logisticls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `logistic_normal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `multinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `multinomial_logistic_normal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `mvt()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `nbls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `ordbeta()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
@@ -120,6 +121,7 @@ restrictions on `gpoisson()` deletion scores still apply.
 |:--|:--|:--|
 | `zoibetals()` | EFS even for a Newton or BFGS request | EFS only |
 | `logistic_normal()`, `mvt()` | BFGS even for a Newton request | No |
+| `multinomial_logistic_normal()` | BFGS even for a Newton request | Yes |
 | `bgevlss()`, `dirmult()`, `egpdlss()`, `hyper_poissonls()`, `multinomial()`, `nbls()`, `weibulls()`, `zanb()`, `zinb()` | Newton | Yes |
 | Remaining general families | Newton | No |
 
@@ -264,7 +266,7 @@ argument for log output. Use named arguments as the order varies.
 | `hurdle_cumulative()` | Category probabilities | Grade starting at 0 | Both | `log.p` or `logp` |
 | `dirichlet()`, `logistic_normal()`, `mvt()` | All link predictors | Joint response matrix | Marginal via factory | — |
 | `betabinomial()`, `zibeta_binomial()` | Factory with trial totals | Success counts | Both via factory | — |
-| `dirmult()`, `multinomial()` | Factory with row totals | Joint count matrix | Marginal via factory | — |
+| `dirmult()`, `multinomial()`, `multinomial_logistic_normal()` | Factory with row totals | Joint count matrix | Marginal via factory | — |
 
 For the last three rows use the fitted diagnostic factory described in
 `?family_diagnostics` for marginal probabilities. Its probability
@@ -311,6 +313,39 @@ and worm references.
   shared coefficients. EFS requires all smoothing parameters free and
   unlinked, or all fixed. On mgcv 1.9-3 and 1.9-4, fully unpenalized NCV and
   QNCV require `nei` with `jackknife = FALSE`. Tests are in `inst/tinytest/test-dirmult*.R`.
+- **Multinomial logistic-normal counts** use independent Gaussian deviations
+  for all category logits, including the reference. Set `rank = 1` or
+  `rank = 2` to integrate over one or two standard normal factors per
+  sample. The formula helper appends one intercept per free loading.
+  Two factors need `2 * K - 1` loading intercepts. Automatic or specified
+  anchors orient the two axes. The loading and score helpers support
+  principal axes, varimax and Procrustes alignment. The reported rotation
+  preserves the fitted log-ratio covariance. In
+  `multinomial_logistic_normal()`, use `dispersion = "common"` for one log
+  SD predictor or `"category"` for one per category. A vector of group
+  numbers assigns categories to log SD predictors. With only two categories,
+  fix `sigma` for a one-factor fit. Two factors require at least three
+  categories, or four with a common estimated SD. Each row may contain
+  zeros and must have a positive total. To estimate dispersion at least
+  one positive-weight row must have a total above one. Rare categories
+  can give poorly determined individual SDs even when fitting converges.
+  For partial pooling, use `multinomial_logistic_normal_pool()` on a
+  `gam(..., fit = FALSE)` setup with separate log SD intercepts. The
+  pooling penalty shrinks them towards a common value or within pools
+  defined by `by`. Fit the resulting setup via `gam(G = ...)`. For many
+  categories, estimating all smoothing parameters with REML,
+  `optimizer = "efs"` and no `nei` avoids storing third derivatives.
+  REML supports BFGS and EFS. ML is unavailable. NCV and QNCV use BFGS and
+  delete complete count vectors. On mgcv 1.9-3 and 1.9-4, fully unpenalized
+  NCV and QNCV require `nei` with `jackknife = FALSE`.
+  The marginal likelihood uses adaptive Gauss–Hermite quadrature. Increase
+  `nodes` and, with factors, `factor_nodes` to check accuracy. The latter
+  gives the node count per axis, so the two-factor rule has
+  `factor_nodes^2` points. Response predictions average the proportions
+  over the Gaussian deviations. Use
+  `multinomial_logistic_normal_center()` for the proportions at the mean log
+  ratios and `multinomial_logistic_normal_covariance()` for the residual
+  covariance on log-ratio contrasts. Simulated counts preserve each row total.
 - **Logistic-normal compositions:** `logistic_normal()` estimates separate
   additive log-ratio mean and scale predictors and an unrestricted residual
   correlation matrix. REML, NCV and QNCV use outer BFGS. NCV deletes whole

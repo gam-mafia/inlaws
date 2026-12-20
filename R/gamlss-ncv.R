@@ -49,9 +49,15 @@
       drop(X[rows, jj[[j]], drop = FALSE] %*% beta[jj[[j]]]) + off[[j]][rows], numeric(m))
     dim(eta) <- c(m, length(predictors))
     delta <- held_out - eta
-    h_delta <- matrix(0, m, length(predictors))
-    for (j in predictors) for (k in predictors) {
-      h_delta[, j] <- h_delta[, j] + llf$l2[rows, family$tri$i2[j, k]] * delta[, k]
+    native <- identical(family$family, "multinomial_logistic_normal") && .mln_stage() >= 3L
+    if (native) {
+      h_delta <- .Call(C_mln_hdelta, llf$l2, delta, as.integer(rows))
+      if (deriv > 0) third_delta <- .Call(C_mln_qcv, llf$l3, delta, as.integer(rows))
+    } else {
+      h_delta <- matrix(0, m, length(predictors))
+      for (j in predictors) for (k in predictors) {
+        h_delta[, j] <- h_delta[, j] + llf$l2[rows, family$tri$i2[j, k]] * delta[, k]
+      }
     }
     score <- -sum(llf$l0[rows]) -
       gamma * sum((llf$l1[rows, , drop = FALSE] + h_delta / 2) * delta)
@@ -76,9 +82,13 @@
       contributions <- contributions - (1 - gamma) * llf$l1[rows, j] * d0
       if (quadratic) {
         contributions <- contributions - gamma * (llf$l1[rows, j] + h_delta[, j]) * dc
-        third <- numeric(m)
-        for (k in predictors) for (l in predictors) {
-          third <- third + llf$l3[rows, family$tri$i3[j, k, l]] * delta[, k] * delta[, l]
+        if (native) {
+          third <- third_delta[, j]
+        } else {
+          third <- numeric(m)
+          for (k in predictors) for (l in predictors) {
+            third <- third + llf$l3[rows, family$tri$i3[j, k, l]] * delta[, k] * delta[, l]
+          }
         }
         contributions <- contributions - (gamma / 2) * third * d0
       } else {

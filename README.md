@@ -46,6 +46,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Sequential ratio ordinal | `continuation_ratio()`, `stopping_ratio()` |
 | Dirichlet | `dirichlet()` |
 | Multinomial | `multinomial()` |
+| Multinomial logistic-normal | `multinomial_logistic_normal()` |
 | Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
 | Logistic-normal | `logistic_normal()` |
 | Generalized Poisson | `gpoisson()` |
@@ -74,6 +75,79 @@ predict(fit, type = "response")
 fit$family$rd(fitted(fit))
 fit$family$qf(0.95, fitted(fit))
 ```
+
+Use `multinomial_logistic_normal()` for grouped counts when the underlying
+proportions vary between observations with the same predictors. Each row
+has its own total and may include zero counts. The formula helper
+`multinomial_logistic_normal_formula()` repeats a model for the mean log
+ratios and by default adds an intercept for the shared log standard deviation.
+To estimate separate standard deviations, use `dispersion = "category"`.
+To pool them for selected categories, supply group numbers in response
+column order. For example, `dispersion = c(1, 2, 1)` lets the first and third
+categories share an SD while retaining their separate mean predictors.
+For partial pooling, pass a `gam(..., fit = FALSE)` setup with separate log
+SD intercepts to `multinomial_logistic_normal_pool()`. Fit the result with
+`gam(G = pooled, method = "REML")`. This estimates the strength of shrinkage
+towards a common log SD, or towards group means when `by` is supplied.
+`multinomial_logistic_normal_covariance(fit)` returns the residual covariance
+of the log ratios for each prediction row.
+
+Set `rank = 1` to allow categories to vary together after accounting for
+the mean predictors. Each sample has an independent standard normal score.
+The likelihood integrates over that score and estimates the loadings as
+coefficients of the model. For example, with a matrix of counts in
+`dat$counts` and predictor `dat$x`, fit a separate smooth for each mean log
+ratio, a common residual SD and one factor.
+
+```r
+fam <- multinomial_logistic_normal(ncol(dat$counts) - 1L, rank = 1)
+forms <- multinomial_logistic_normal_formula(counts ~ s(x, k = 5), fam)
+fit <- mgcv::gam(forms, data = dat, family = fam,
+                 method = "REML", optimizer = "efs")
+multinomial_logistic_normal_loadings(fit)
+head(multinomial_logistic_normal_scores(fit))
+```
+
+The scores describe the observed samples. A simultaneous sign reversal of
+the scores and loadings represents the same model.
+
+For a two-dimensional residual ordination, set `rank = 2`. A preliminary
+fit selects two categories to orient the axes. To specify them yourself,
+supply `anchors` as a pair of column indices or names excluding the
+reference. Here the two factors share the model with a common independent
+SD, which requires at least four categories.
+
+```r
+two <- multinomial_logistic_normal(ncol(dat$counts) - 1L, rank = 2)
+forms <- multinomial_logistic_normal_formula(counts ~ s(x, k = 5), two)
+ord <- mgcv::gam(forms, data = dat, family = two,
+                 method = "REML", optimizer = "efs")
+ord$family$anchor.categories
+B <- multinomial_logistic_normal_loadings(ord, rotation = "principal")
+u <- multinomial_logistic_normal_scores(ord, rotation = "principal")
+plot(u$mean, asp = 1, xlab = "Factor 1", ylab = "Factor 2")
+u$covariance[1, , ]
+```
+
+Use the same rotation for the loadings and scores. The score covariance
+describes uncertainty for one sample conditional on the fitted coefficients.
+To compare with another fit in the same category order, use
+`rotation = "procrustes", target = B` in both helpers. With two factors
+the integration cost grows quadratically with `factor_nodes`. Check
+sensitivity to this setting when interpreting weak factors.
+
+For REML with BFGS, NCV and QNCV the family processes third derivatives
+in blocks, targeting 64 MiB per array. For example, with 70 categories,
+two factors and a common SD, the default is five observations per block.
+NCV and QNCV recompute these derivatives in a second pass that keeps each
+neighbourhood intact. If memory allows, increase `ncv_block_size` or set
+it to `Inf` for one pass. REML with EFS avoids the third derivatives.
+
+`predict(fit, type = "response")` averages proportions over fresh residuals.
+Multiply each row by its total for expected counts. For the composition at
+the mean log ratios, use `multinomial_logistic_normal_center(fit)`. To score
+observed count vectors at new predictor values, use
+`multinomial_logistic_normal_log_mass(fit, y, newdata)`.
 
 `ordbeta()` response predictions now return a matrix ordered `mu`, `p0`, `pI`,
 `p1`, `mean`: the conditional interior beta mean, probabilities of zero/interior/one,

@@ -1,0 +1,815 @@
+#' Multinomial logistic-normal additive models for grouped counts
+#'
+#' @description
+#' `r lifecycle::badge("experimental")`
+#'
+#' Model how a total is divided among categories with [mgcv::gam()]. The
+#' underlying proportions can vary between samples with identical predictors.
+#' For example, two sites with the same habitat and elevation may have
+#' different species compositions even before counting error is considered.
+#'
+#' @param K Number of categories minus one.
+#' @param sigma With `NULL`, estimate the standard deviations (SDs) of the
+#'   Gaussian logit deviations using `dispersion`. Supply a nonnegative number
+#'   to fix it, or one fixed standard deviation per category in response
+#'   column order, including the reference. Zero removes the independent
+#'   deviations. With positive `rank` the shared factors remain.
+#'   For numerical integration, SDs must be below 10,000. Accuracy can
+#'   deteriorate at much smaller values, so check the quadrature order.
+#' @param refcat Index or unique name of the reference category. The
+#'   default is the first column. Use `K + 1` for the last column. The
+#'   covariance and loading helpers use the fitted reference unless you
+#'   specify another.
+#' @param nodes Number of nodes per quadrature rule for the likelihood,
+#'   between 7 and 60. Increase this to assess numerical accuracy.
+#' @param dispersion How to pool the estimated SDs. Use `"common"` for
+#'   one shared SD, `"category"` for one per category, or a vector of
+#'   group numbers in response column order, including the reference.
+#'   Use consecutive integers starting at 1. For example, `c(2, 1, 2)`
+#'   assigns the first and last categories to the second SD predictor.
+#'   Omit this argument for fixed `sigma`.
+#' @param rank Number of shared residual factors, `0`, `1` or `2`. The
+#'   default retains only independent Gaussian deviations on the logits.
+#' @param factor_nodes Number of adaptive quadrature nodes per factor
+#'   dimension, between 5 and 80. The default uses 11 for one factor. For
+#'   two factors it uses 7 per dimension, or 15 when all independent SDs
+#'   are fixed below 0.05. Increase to check accuracy.
+#' @param anchors Optional pair of distinct non-reference categories for
+#'   `rank = 2`. Give response column indices or names in pivot order.
+#'   By default the preliminary fit selects both. See *Residual factors*.
+#' @param ncv_block_size Target number of rows per block of third
+#'   derivatives for NCV, QNCV and REML with BFGS. By default, aim for
+#'   at most 64 MiB per array. Use a positive integer to set the number
+#'   of rows, or `Inf` to process all rows together. See below.
+#' @param rotation Orientation of the reported loadings and scores. Use the
+#'   same option in both helpers. Choose `"triangular"` (default),
+#'   `"principal"`, `"varimax"`, `"procrustes"` or `"raw"`.
+#' @param target For `rotation = "procrustes"`, a finite matrix with
+#'   one row per category in original response order, including the
+#'   reference, and one column per factor. For example, supply the
+#'   two-factor loadings from another model.
+#' @param formula Two-sided formula with a matrix response and terms to
+#'   repeat for each mean log ratio.
+#' @param family A family returned by `multinomial_logistic_normal()`.
+#' @param scale One-sided formula repeated for each estimated log SD, or
+#'   a list of one-sided formulas in group number order. The default
+#'   fits a separate intercept for each estimated log SD.
+#' @param object A fitted multinomial logistic-normal GAM.
+#' @param newdata Prediction data frame. The default uses the original data.
+#' @param y Matrix of counts to score, one row per prediction and one column
+#'   per category in the original order. Its row sums give the new totals.
+#' @param ... Additional link prediction arguments for [mgcv::predict.gam()].
+#'   Omit `type` and `se.fit`.
+#'
+#' @section Response and formulas:
+#' Each row gives the counts from a single sample. Entries must be finite
+#' nonnegative integers. Totals must be positive and may differ between rows.
+#' Each category must occur in a positive-weight sample. To estimate SDs or loadings
+#' at least one such sample must have a total above one. Zeros require no
+#' adjustment. Prior weights multiply the integrated row log probabilities.
+#'
+#' The first `K` formulas model the means of the latent log ratios against
+#' `refcat`, in the order of the remaining columns. Put the matrix response
+#' on the first formula. With `sigma = NULL` supply one additional formula
+#' per log SD. For example, `list(y ~ s(x), ~ z, ~ 1)` under the default fits
+#' two different effects for three categories and constant dispersion.
+#' The formula helper repeats the same terms with separate coefficients
+#' and smoothing parameters. It appends `K` loading formulas for one factor
+#' or `2 * K - 1` for two. Each must be a separate intercept (`~ 1`)
+#' without offsets. Loadings are ordered by factor, then by mean log ratio,
+#' skipping the fixed zero on the second axis. Use a single formula
+#' or a one-element list for two categories with fixed SDs and `rank = 0`.
+#'
+#' @section Model:
+#' Insert a zero at the reference position in the vector of fitted log-ratio
+#' means. Add independent mean-zero Gaussian deviations to **all** logits,
+#' including the reference. Add the optional factor contribution described
+#' below. Apply softmax and draw one multinomial vector
+#' given these probabilities and the observed total. Deviations are
+#' independent between samples.
+#'
+#' Without a factor, for common SD `s`, every pairwise log ratio has residual variance
+#' `2 * s^2`. Two distinct log ratios against the same reference have
+#' covariance `s^2` because both subtract the reference deviation.
+#' With unequal SDs, the variance of a log ratio is the sum of its
+#' two logit variances. Off-diagonal entries of the log-ratio covariance
+#' matrix equal the reference logit variance. Changing the reference
+#' leaves the SDs attached to the original categories. The covariance
+#' helper expresses this matrix using any reference without refitting.
+#' It describes variation in the latent log ratios before counting error.
+#'
+#' Two categories provide only one log ratio, so only a common SD can
+#' be estimated. Even with many categories, few observations of a rare
+#' category can give very uncertain SD estimates or estimates near zero.
+#' Check the fitted log SDs and their standard errors. Consider grouping
+#' categories with similar dispersion while retaining their separate means.
+#' For partial pooling of log SD intercepts use [multinomial_logistic_normal_pool()].
+#' Setting `sigma = 0` with `rank = 0` recovers the [multinomial()] likelihood.
+#'
+#' @section Residual factors:
+#' Each sample has `rank` independent standard normal scores, independent
+#' also of the Gaussian logit deviations. For score vector `u` add
+#' `B %*% u` to the mean logits. Loadings in the reference row of `B`
+#' are zero. With this row removed, the factor contribution to the
+#' log-ratio covariance is `tcrossprod(B[-refcat, , drop = FALSE])`.
+#' A single call to `gam()` estimates the loadings jointly with the mean
+#' and SD predictors. Both fitting and held-out scoring integrate out
+#' the scores. Avoid duplicating them with sample-specific random effects.
+#'
+#' An orthogonal rotation of the loading columns leaves the model unchanged.
+#' For two factors, fix the second loading of the first anchor to zero.
+#' The default selects two linearly independent contrasts by pivoted QR
+#' of preliminary loadings, after removing fitted trends and adjusting
+#' for counting variation. They stay fixed during smoothing selection.
+#' Inspect `fit$family$anchor.categories` for the chosen categories.
+#' A near-zero diagonal loading can make the orientation unstable.
+#' Check other anchors, particularly when categories are rare.
+#'
+#' The number of free loadings plus log SD predictors must not exceed
+#' the number of distinct log-ratio covariance entries. With two factors
+#' this requires at least three categories for fixed SDs, four for a
+#' common estimated SD and six for separate category SDs. With one factor
+#' and two categories fix `sigma`. This count alone cannot guarantee
+#' identifiability. Compare with lower ranks and check the stability
+#' of the fitted covariance and held-out joint probabilities.
+#'
+#' @section Reporting loadings and scores:
+#' The default orientation for two factors chooses the sign of each
+#' column so that the corresponding anchor's diagonal loading is
+#' nonnegative. One factor keeps its fitted sign. Use `"raw"` for
+#' the original fitted signs. Changing the reporting reference subtracts
+#' its loadings from every row after rotation.
+#'
+#' Other rotations use loadings centred across all categories, so
+#' choosing a different reporting reference leaves the axes unchanged.
+#' `"principal"` orders orthogonal axes by decreasing squared singular
+#' value. `"varimax"` uses [stats::varimax()] without row normalisation.
+#' `"procrustes"` aligns the centred loadings to a centred target by
+#' an orthogonal transformation. These operations only affect reporting.
+#' If the two principal values are close, the individual axes may
+#' vary substantially between fits even with stable covariance.
+#'
+#' The score helper gives empirical Bayes means and uncertainty for
+#' the observed samples, conditional on their counts and the fitted
+#' coefficients. It rotates means and their full conditional covariance
+#' together. These summaries omit coefficient uncertainty. For new
+#' samples, the log mass helper averages over fresh Gaussian scores.
+#'
+#' @section Fitting and integration:
+#' The joint count mass integrates the multinomial mass over the latent
+#' Gaussian variation. For total `N` and unnormalised rates `r[j]`,
+#' integrate the product of Poisson masses with rates `exp(h) * r[j]`
+#' over the real line in `h`, then multiply by `N`. This gamma integral
+#' includes the counting constant. Independence lets each Gaussian
+#' deviation be integrated separately inside this one-dimensional integral.
+#' See [Murray, section 3.1](https://arxiv.org/abs/1701.01503).
+#'
+#' Adaptive Gauss-Hermite quadrature approximates both levels. With factors,
+#' an additional rule averages the conditional joint probabilities over
+#' the Gaussian scores. With all independent SDs fixed to zero, only this
+#' last integral is needed. The two-factor rule uses `factor_nodes^2`
+#' points per sample, centred at the conditional mode and scaled using
+#' its curvature. A finite rule can introduce small differences between
+#' equivalent rotations. The family
+#' integrates derivatives through third order using the same nodes.
+#' At the fitted coefficients it checks the log masses with a second
+#' quadrature order and warns if a row changes by more than 0.0001.
+#' This check cannot guarantee derivative accuracy. For large dispersion
+#' or very small totals compare fits, smoothness and predictions at
+#' increasing `nodes` and, for positive rank, `factor_nodes`. For near-zero
+#' independent dispersion compare with a fit using `sigma = 0`.
+#'
+#' REML uses outer BFGS. Extended Fellner-Schall (`optimizer = "efs"`)
+#' avoids third derivatives and can help with many categories. For EFS,
+#' omit `nei` and estimate all smoothing parameters independently or
+#' fix them all. For example, with 70 categories, two factors, a common
+#' SD and 105 observations, the full third derivative array takes about
+#' 1.17 GiB. By default the family processes five rows at a time in this
+#' example. It accumulates derivatives of the coefficient Hessian across
+#' blocks, then recomputes third derivatives for whole neighbourhoods
+#' when evaluating NCV or QNCV gradients. Smaller blocks can trade time
+#' for memory. Each block accommodates at least one whole neighbourhood,
+#' including its deletion and prediction rows. The target applies only
+#' to this array. The fit also needs memory for quadrature, the design,
+#' the coefficient Hessian and its derivatives.
+#'
+#' NCV and QNCV use BFGS and delete complete count vectors. Supply
+#' neighbourhoods indexed by rows of the analysis data after exclusions.
+#' For unpenalised NCV on mgcv 1.9-3 and 1.9-4 use
+#' `nei = list(jackknife = FALSE)`. ML smoothing selection is unavailable.
+#'
+#' @section Prediction and diagnostics:
+#' Response predictions average the proportions over fresh Gaussian
+#' deviations, in response column order. Multiply by a total to get
+#' expected counts. Standard errors use the delta method. The compositional
+#' centre applies softmax to the fitted means with deviations set to zero.
+#' These two quantities generally differ. Link predictions and `fitted()`
+#' retain the log-ratio means and, when estimated, the log SDs in group
+#' number order. For `dispersion = "category"`, the log SDs follow the
+#' original response column order, including the reference. The free
+#' loading predictors follow the mean and log SD predictors.
+#'
+#' To score a new count vector, use the joint log mass helper. It integrates
+#' the count probability at the fitted coefficients over new deviations.
+#' A multinomial evaluated at the mean probabilities would miss this source
+#' of variation. Use [grouped_response_draws()] to simulate fresh compositions
+#' and counts at supplied coefficient draws.
+#'
+#' Deviance is minus twice the weighted log likelihood. Deviance residuals
+#' are the nonnegative square roots of row contributions. Response and
+#' Pearson residuals use the marginal count means and variances.
+#' [gratia::appraise()] defaults to randomised quantile residuals based
+#' on numerically integrated binomial margins. For larger sets of categories
+#' these use deterministic antithetic Halton points. Extreme tail probabilities
+#' may be less accurate. The likelihood's `nodes` setting does not control
+#' the CDF approximation. Joint simulations preserve each row total.
+#' The marginal residuals within a row are dependent.
+#'
+#' @return `multinomial_logistic_normal()` returns a `general.family`.
+#'   The formula helper returns a list of formulas. The centre helper
+#'   returns a matrix of proportions. The covariance helper returns an
+#'   array indexed by prediction row and the two non-reference categories,
+#'   in response order. The loading helper returns a named vector for one
+#'   factor or a category-by-factor matrix for two, with zeros at the
+#'   requested reference. The score helper returns a matrix with columns
+#'   `mean` and `sd` for one factor. For two factors it returns a list
+#'   with sample-by-factor matrices `mean` and `sd` and a `covariance`
+#'   array indexed by sample, factor and factor. Rows follow analysis
+#'   order. Zero-weight samples have missing scores.
+#'   The log mass helper returns one unweighted joint log probability per row.
+#' @seealso [multinomial()], [dirmult()], [logistic_normal()], [family_diagnostics]
+#' @template likelihood-scale
+#' @template list-offsets
+#' @template ncv-jackknife
+#' @export
+#' @examples
+#' set.seed(78)
+#' n <- 65L
+#' sites <- data.frame(x = runif(n), z = runif(n))
+#' mu <- cbind(0, sin(2 * pi * sites$x), 2 * sites$z - 1)
+#' rates <- exp(mu + matrix(rnorm(n * 3, sd = 0.45), n, 3))
+#' sites$counts <- t(vapply(seq_len(n), function(i) {
+#'   drop(rmultinom(1, size = 15 + i %% 22, prob = rates[i, ]))
+#' }, integer(3)))
+#' fam <- multinomial_logistic_normal(K = 2)
+#' fit <- mgcv::gam(list(counts ~ s(x, k = 5), ~ z, ~ 1),
+#'                  data = sites, family = fam, method = "REML")
+#' head(predict(fit, type = "response"))
+#' head(multinomial_logistic_normal_center(fit))
+#' multinomial_logistic_normal_covariance(fit, sites[1, ], refcat = 3)[1, , ]
+#' head(multinomial_logistic_normal_log_mass(fit, sites$counts))
+#' multinomial_logistic_normal_formula(counts ~ s(x, k = 5), fam)
+#'
+#' # The first and third categories share an SD that depends on z.
+#' grouped <- multinomial_logistic_normal(K = 2, dispersion = c(2, 1, 2))
+#' multinomial_logistic_normal_formula(counts ~ x, grouped, scale = list(~ 1, ~ z))
+#'
+#' # Use a single shared factor with no independent logit deviations.
+#' latent <- multinomial_logistic_normal(2, sigma = 0, rank = 1)
+#' forms <- multinomial_logistic_normal_formula(counts ~ x + z, latent)
+#' one <- mgcv::gam(forms, data = sites, family = latent, method = "REML")
+#' multinomial_logistic_normal_loadings(one)
+#' head(multinomial_logistic_normal_scores(one))
+#' multinomial_logistic_normal_covariance(one, sites[1, ])[1, , ]
+#'
+#' # Use the same orientation for the loadings and sample scores.
+#' two <- multinomial_logistic_normal(2, sigma = 0, rank = 2)
+#' forms <- multinomial_logistic_normal_formula(counts ~ x + z, two)
+#' ord <- mgcv::gam(forms, data = sites, family = two, method = "REML")
+#' ord$family$anchor.categories
+#' multinomial_logistic_normal_loadings(ord, rotation = "principal")
+#' scores <- multinomial_logistic_normal_scores(ord, rotation = "principal")
+#' head(scores$mean)
+#' scores$covariance[1, , ]
+multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes = 15L,
+                                        dispersion = "common", rank = 0L,
+                                        factor_nodes = NULL,
+                                        anchors = NULL, ncv_block_size = NULL) {
+  integer_scalar <- function(x) is.numeric(x) && length(x) == 1L &&
+    is.finite(x) && x == floor(x)
+  if (!integer_scalar(K) || K < 1L || K >= .Machine$integer.max)
+    stop("K must be a positive integer", call. = FALSE)
+  K <- as.integer(K)
+  if (is.character(refcat)) {
+    if (length(refcat) != 1L || is.na(refcat) || !nzchar(refcat))
+      stop("refcat must name a response column", call. = FALSE)
+  } else {
+    refcat <- .mln_reference(refcat, NULL, K + 1L)
+  }
+  if (!is.null(sigma) && (!is.numeric(sigma) || !is.null(dim(sigma)) ||
+      !length(sigma) %in% c(1L, K + 1L) || any(!is.finite(sigma) | sigma < 0)))
+    stop("sigma must be NULL, a nonnegative SD or K + 1 nonnegative SDs", call. = FALSE)
+  if (any(sigma >= 1e4))
+    stop("sigma is too large for numerical integration", call. = FALSE)
+  if (!integer_scalar(nodes) || nodes < 7L || nodes > 60L)
+    stop("nodes must be an integer between 7 and 60", call. = FALSE)
+
+  if (!integer_scalar(rank) || !rank %in% 0:2 || rank > K)
+    stop("rank must be 0, 1 or 2 and no greater than K", call. = FALSE)
+  rank <- as.integer(rank)
+  if (is.null(factor_nodes)) {
+    factor_nodes <- if (rank < 2L) 11L else if (!is.null(sigma) && max(sigma) < 0.05) 15L else 7L
+  }
+  if (!integer_scalar(factor_nodes) || factor_nodes < 5L || factor_nodes > 80L)
+    stop("factor_nodes must be an integer between 5 and 80", call. = FALSE)
+  if (!is.null(sigma) && !missing(dispersion))
+    stop("Omit dispersion when sigma is fixed", call. = FALSE)
+  J <- K + 1L
+  group <- if (is.null(sigma)) .mln_groups(dispersion, J)
+  n.sd <- if (is.null(group)) 0L else max(group)
+  if (!is.null(anchors)) {
+    if (rank < 2L || length(anchors) != rank || !is.null(dim(anchors)) ||
+        anyNA(anchors) || anyDuplicated(anchors) ||
+        !(is.character(anchors) || is.numeric(anchors)) ||
+        (is.numeric(anchors) && any(!is.finite(anchors) | anchors != floor(anchors) |
+                                    anchors < 1L | anchors > J)) ||
+        (is.character(anchors) && any(!nzchar(anchors))))
+      stop("For rank = 2 supply two distinct category indices or names in anchors")
+  }
+  pivot <- seq_len(rank)
+  if (!is.null(anchors) && is.numeric(anchors) && is.numeric(refcat))
+    pivot <- .mln_resolve_anchors(anchors, refcat, NULL, J)
+  loading.map <- .mln_loading_map(K, rank, pivot)
+  if (rank && nrow(loading.map) + n.sd > choose(K + 1L, 2L))
+    stop("Too many loadings and SDs for the log-ratio covariance. ",
+         "Use fewer dispersion groups or fix sigma.", call. = FALSE)
+  p <- K + n.sd + nrow(loading.map)
+  if (is.null(ncv_block_size)) {
+    ncv_block_size <- max(1, floor(64 * 1024^2 / (8 * choose(p + 2, 3))))
+  } else if (!is.null(dim(ncv_block_size)) || !is.numeric(ncv_block_size) ||
+             length(ncv_block_size) != 1L || is.na(ncv_block_size) ||
+             ncv_block_size < 1 || ncv_block_size != floor(ncv_block_size)) {
+    stop("ncv_block_size must be a positive integer, Inf or NULL", call. = FALSE)
+  }
+  family <- structure(list(
+    family = "multinomial_logistic_normal", K = K, sigma = sigma,
+    n.sd = n.sd, sd.group = group, refcat = refcat, nodes = nodes, rule = .mln_rule(nodes),
+    rank = rank, factor_nodes = as.integer(factor_nodes),
+    anchor.request = anchors, anchors = pivot, loading.map = loading.map,
+    base.tri = if (rank) .dirmult_tri(K + n.sd),
+    nlp = p, link = rep("identity", p),
+    linfo = replicate(p, stats::make.link("identity"), simplify = FALSE),
+    ll = .mln_ll, ncv = .mln_ncv, ncv.block = ncv_block_size, tri = .dirmult_tri(p),
+    available.derivs = 1L, d2link = 1, d3link = 1, d4link = 1, ls = 1,
+    discrete.ok = FALSE, no.r.sq = TRUE,
+    preinitialize = .mln_prepare, initial = .mln_initial, null.deviance = .mln_null,
+    check.integration = .mln_accuracy,
+    presetup = expression({
+      if (exists("method", inherits = FALSE) && identical(method, "ML"))
+        stop("multinomial_logistic_normal requires REML, NCV or QNCV in gam()", call. = FALSE)
+    }),
+    initialize = expression({
+      nobs <- nrow(y)
+      n <- rep(1, nobs)
+      if (exists("penalized", inherits = FALSE) && !penalized &&
+          identical(scoreType, "NCV") && nei$jackknife > 2 &&
+          utils::packageVersion("mgcv") < "1.9.5")
+        stop("Unpenalized NCV/QNCV requires mgcv 1.9-5 or nei with jackknife = FALSE")
+      if (is.null(offset)) offset <- family$training.offset
+      if (is.null(start)) start <- family$initial(y, x, weights, offset, E, family)
+    }),
+    postproc = expression({
+      attr(object, "gratia.default_residual_type") <- "quantile"
+      object$deviance <- -2 * object$l
+      object$null.deviance <- object$family$null.deviance(
+        object$y, object$prior.weights, object$family$training.offset, object$family)
+      object$family$training.offset <- NULL
+      object$family$check.integration(object)
+    }),
+    predict = .mln_predict, residuals = .mln_residuals),
+    class = c("general.family", "extended.family", "family"))
+  .inlaws_general_family(.mln_callbacks(family))
+}
+
+.mln_groups <- function(dispersion, J) {
+  if (identical(dispersion, "common")) return(rep.int(1L, J))
+  if (identical(dispersion, "category")) dispersion <- seq_len(J)
+  if (!is.numeric(dispersion) || !is.null(dim(dispersion)) ||
+      length(dispersion) != J || any(!is.finite(dispersion)) ||
+      any(dispersion < 1 | dispersion > J | dispersion != floor(dispersion)) ||
+      length(unique(dispersion)) != max(dispersion))
+    stop('dispersion must be "common", "category" or consecutive group numbers ',
+         'starting at 1, one per category', call. = FALSE)
+  if (J == 2L && max(dispersion) > 1L)
+    stop("Two categories identify only one dispersion. Use a common SD or fixed sigma.",
+         call. = FALSE)
+  as.integer(dispersion)
+}
+
+.mln_callbacks <- function(family) {
+  family$gratia_diagnostics <- .mln_diagnostic_factory(
+    family[c("K", "refcat", "sigma", "sd.group", "n.sd", "category.names",
+             "nodes", "rule", "rank", "factor_nodes", "loading.map", "nlp")])
+  family
+}
+
+# Capture only the distribution parameters, never the setup or training data.
+.mln_diagnostic_factory <- function(pars) {
+  force(pars)
+  function(mu, wt, scale, y, eta = NULL)
+    .mln_diagnostics(mu, wt, scale, y, eta, pars)
+}
+
+.mln_reference <- function(refcat, labels, J) {
+  if (is.character(refcat) && length(refcat) == 1L) {
+    ref <- which(labels == refcat)
+    if (length(ref) != 1L) stop("refcat must name a unique response column")
+    return(ref)
+  }
+  if (!is.numeric(refcat) || length(refcat) != 1L || !is.finite(refcat) ||
+      refcat < 1L || refcat > J || refcat != floor(refcat))
+    stop("refcat must name or index a response column", call. = FALSE)
+  as.integer(refcat)
+}
+
+.mln_prepare <- function(G) {
+  # When gam(G = ...) reuses a setup it skips presetup. estimate.gam()
+  # has already changed ML to REML before the two preparation hooks run.
+  # Check only the original gam() call, never a method in a user's frame.
+  caller <- sys.parent(3L)
+  if (caller > 0L && identical(sys.function(caller), mgcv::gam) &&
+      identical(get0("method", parent.frame(3L), inherits = FALSE), "ML"))
+    stop("multinomial_logistic_normal requires REML, NCV or QNCV in gam()")
+  family <- G$family
+  y <- G$y
+  wt <- G$w
+  if (!is.numeric(y) || !is.matrix(y) || ncol(y) != family$K + 1L)
+    stop("multinomial_logistic_normal requires a count matrix with K + 1 columns")
+  if (any(!is.finite(y) | y < 0 | y != floor(y)))
+    stop("Counts must be finite nonnegative integers")
+  totals <- rowSums(y)
+  if (any(!is.finite(totals) | totals <= 0))
+    stop("Row totals must be finite and positive")
+  if (any(!is.finite(wt) | wt < 0) || !any(wt > 0))
+    stop("Weights must be finite, nonnegative and not all zero")
+  if (any(colSums(y[wt > 0, , drop = FALSE]) == 0))
+    stop("Every category must occur in positive-weight observations")
+  if (family$rank && all(totals[wt > 0] == 1))
+    stop("To estimate factor loadings include totals greater than one")
+  if (is.null(family$sigma) && all(totals[wt > 0] == 1))
+    stop("To estimate dispersion include totals greater than one or supply fixed sigma")
+  family$refcat <- .mln_reference(family$refcat, colnames(y), family$K + 1L)
+  family$category.names <- colnames(y)
+  if (is.null(family$category.names))
+    family$category.names <- paste0("p", seq_len(ncol(y)))
+  X <- G$X
+  offset <- G$offset
+  if (family$nlp == 1L && is.null(attr(X, "lpi"))) {
+    attr(X, "lpi") <- list(seq_len(ncol(X)))
+    offset <- list(offset)
+  }
+  if (length(attr(X, "lpi")) != family$nlp)
+    stop("Supply ", family$K, " log-ratio formulas followed by ",
+         family$n.sd, " log SD formulas and ", nrow(family$loading.map),
+         " loading intercepts")
+  if (family$rank) {
+    jj <- attr(X, "lpi")
+    for (j in family$K + family$n.sd + seq_len(nrow(family$loading.map))) {
+      ix <- jj[[j]]
+      if (length(ix) != 1L || sum(unlist(jj) == ix) != 1L ||
+          !identical(as.integer(G$assign[[j]]), 0L) || any(X[, ix] != 1) ||
+          (length(offset) >= j && any(offset[[j]] != 0)))
+        stop("Each factor loading needs a separate intercept (~ 1) without an offset")
+    }
+  }
+  if (family$rank > 1L) {
+    # Fix the pivot rows for the entire fit, including neighbourhood
+    # deletions and the null comparison. All loading blocks have the same
+    # intercept design, so the pilot can choose their order at this point.
+    B <- .mln_factor_pilot_matrix(y, wt, family, X, offset)
+    pivot <- if (is.null(family$anchor.request)) .mln_factor_anchors(B) else
+      .mln_resolve_anchors(family$anchor.request, family$refcat, colnames(y), ncol(y))
+    family$anchors <- pivot
+    family$anchor.categories <- family$category.names[-family$refcat][pivot]
+    family$loading.map <- .mln_loading_map(family$K, family$rank, pivot)
+    family$loading.start <- .mln_factor_triangular(B, pivot)[family$loading.map]
+  }
+  # A single packed third derivative can occupy hundreds of MiB. Check
+  # the resolved optimizer here because mgcv can override an EFS request.
+  rows <- if (.mln_stage() >= 4L) min(nrow(y), family$ncv.block) else nrow(y)
+  bytes <- 8 * rows * choose(family$nlp + 2L, 3L)
+  if (length(G$sp) && !identical(G$optimizer[1L], "efs") && bytes > 256 * 1024^2)
+    warning("One array of third derivatives needs ", ceiling(bytes / 1024^2),
+            " MiB. Reduce ncv_block_size or use REML with optimizer = 'efs' ",
+            "and no neighbourhood argument.", call. = FALSE)
+  family$training.offset <- offset
+  out <- list(X = X, offset = offset, family = .mln_callbacks(family))
+  if (!is.null(family$sd.pool)) out$Sl <- .mln_pool_penalties(G)
+  out
+}
+
+.mln_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0,
+                    d1b = 0, d2b = 0, Hp = NULL, rank = 0, fh = NULL,
+                    D = NULL, eta = NULL, ncv = FALSE, sandwich = FALSE) {
+  if (deriv > 3L) stop("Use outer BFGS or EFS for multinomial_logistic_normal")
+  supplied <- !is.null(eta)
+  if (!supplied) eta <- .dirichlet_eta(X, coef, offset)
+  if (is.null(wt)) wt <- rep(1, nrow(y))
+  order <- if (supplied && deriv == 1L) 1L else c(0L, 2L, 3L, 3L)[deriv + 1L]
+  stage <- .mln_stage()
+  if (stage >= 4L && order == 3L && !supplied && !sandwich &&
+      !is.null(family$ncv.block) && nrow(y) > family$ncv.block)
+    return(.mln_block_ll(y, X, eta, wt, family, d1b, deriv, fh, D, ncv))
+  z <- .mln_deriv(y, eta, wt, family, order)
+  l0 <- numeric(nrow(y))
+  active <- wt > 0
+  l0[active] <- wt[active] * z$l0[active]
+  out <- list(l = z$l, l0 = l0)
+  if (!is.finite(z$l) || !deriv) return(out)
+  if (!supplied && stage >= 3L) {
+    out <- c(out, .mln_gh(X, z, family, d1b, deriv - 1L, fh, D, sandwich))
+  } else if (!supplied) {
+    tri <- family$tri
+    out <- c(out, .inlaws_gamlss_gh(X, attr(X, "lpi"), z$l1, z$l2, tri$i2,
+      l3 = z$l3, i3 = tri$i3, d1b = d1b, deriv = deriv - 1L,
+      fh = fh, D = D, sandwich = sandwich))
+  }
+  if (ncv) out[c("l1", "l2", "l3")] <- list(z$l1, z$l2, z$l3)
+  out
+}
+
+# Pooled counts are positive after validation. No transformation of
+# individual sample proportions is needed, even for the starting values.
+.mln_intercepts <- function(y, wt, family) {
+  pooled <- log(colSums(wt * y))
+  ref <- family$refcat
+  c(pooled[-ref] - pooled[ref], rep(log(0.5), family$n.sd))
+}
+
+.mln_initial <- function(y, X, wt, offset, E, family) {
+  jj <- attr(X, "lpi")
+  if (is.null(wt)) wt <- rep(1, nrow(y))
+  target <- .mln_intercepts(y, wt, family)
+  if (family$rank)
+    target <- c(target, .mln_factor_start(y, wt, family, X, offset, E))
+  H <- if (is.null(E)) matrix(0, ncol(X), ncol(X)) else crossprod(E)
+  rhs <- numeric(ncol(X))
+  for (j in seq_along(jj)) {
+    ix <- jj[[j]]
+    part <- X[, ix, drop = FALSE]
+    value <- target[j]
+    if (length(offset) >= j && !is.null(offset[[j]])) value <- value - offset[[j]]
+    H[ix, ix] <- H[ix, ix] + crossprod(part, wt * part)
+    rhs[ix] <- rhs[ix] + drop(crossprod(part, wt * value))
+  }
+  eig <- eigen(H, symmetric = TRUE)
+  keep <- eig$values > max(eig$values) * .Machine$double.eps^0.75
+  basis <- eig$vectors[, keep, drop = FALSE]
+  drop(basis %*% (crossprod(basis, rhs) / eig$values[keep]))
+}
+
+.mln_deviance <- function(y, eta, wt, family) {
+  if (is.null(wt)) wt <- rep(1, nrow(y))
+  l0 <- .mln_deriv(y, eta, wt, family, 0L)$l0
+  ifelse(wt > 0, pmax(0, -2 * wt * l0), 0)
+}
+
+.mln_null <- function(y, wt, offset, family) {
+  b <- .mln_intercepts(y, wt, family)
+  if (family$rank) b <- c(b, .mln_factor_start(y, wt, family, offset = offset))
+  X <- matrix(0, nrow(y), 0L)
+  attr(X, "lpi") <- rep(list(integer()), length(b))
+  off <- .dirichlet_eta(X, numeric(), offset)
+  # Cache the score when optim requests it immediately after the value.
+  last <- z <- NULL
+  fn <- function(par) {
+    if (!identical(par, last)) {
+      eta <- sweep(off, 2L, par, "+")
+      z <<- .mln_deriv(y, eta, wt, family, 1L)
+      last <<- par
+    }
+    -z$l
+  }
+  gr <- function(par) {
+    fn(par)
+    -colSums(z$l1)
+  }
+  ctrl <- list(fnscale = sum(wt), maxit = 100L, reltol = 1e-9)
+  if (family$n.sd > 1L || family$rank) {
+    # Information about a rare category's log SD can be orders of
+    # magnitude smaller than for a common category's log ratio. Scale
+    # the BFGS steps using local curvature, limiting the largest step.
+    initial <- .mln_deriv(y, sweep(off, 2L, b, "+"), wt, family, 2L)
+    info <- -colSums(initial$l2[, diag(family$tri$i2), drop = FALSE]) / sum(wt)
+    ctrl$parscale <- 1 / sqrt(pmax(0.03, info))
+    ctrl$maxit <- max(150L, 2L * length(b))
+    ctrl$reltol <- 1e-11
+  }
+  fit <- stats::optim(b, fn, gr, method = "BFGS", control = ctrl)
+  if (fit$convergence) {
+    warning("multinomial_logistic_normal intercept-only fit did not converge")
+    return(NA_real_)
+  }
+  2 * fit$value
+}
+
+#' @rdname multinomial_logistic_normal
+#' @export
+multinomial_logistic_normal_formula <- function(formula, family, scale = ~ 1) {
+  if (!inherits(formula, "formula") || length(formula) != 3L)
+    stop("formula must be a two-sided formula with a matrix response")
+  if (!inherits(family, "general.family") ||
+      !identical(family$family, "multinomial_logistic_normal"))
+    stop("family must be a multinomial_logistic_normal family")
+  if (!is.null(family$sigma) && !missing(scale))
+    stop("Omit scale when sigma is fixed")
+  if (inherits(scale, "formula")) scale <- rep(list(scale), family$n.sd)
+  if (!is.list(scale) || length(scale) != family$n.sd ||
+      !all(vapply(scale, function(x) inherits(x, "formula") && length(x) == 2L,
+                  logical(1L))))
+    stop("scale must be a one-sided formula or a list of one such formula per SD")
+  rhs <- stats::as.formula(as.call(list(as.name("~"), formula[[3L]])),
+                           env = environment(formula))
+  loading <- stats::as.formula("~ 1", env = environment(formula))
+  c(list(formula), rep(list(rhs), family$K - 1L), unname(scale),
+    rep(list(loading), nrow(family$loading.map)))
+}
+
+# Re-evaluate the marginal mass with a different rule at the fitted
+# coefficients. Agreement is a sensitivity check, not an error bound.
+.mln_accuracy <- function(object) {
+  fam <- object$family
+  if (!fam$rank && !is.null(fam$sigma) && all(fam$sigma == 0)) return(invisible(NULL))
+  eta <- as.matrix(object$linear.predictors)
+  keep <- object$prior.weights > 0
+  if (fam$n.sd > 0L) {
+    near <- colSums(eta[keep, fam$K + seq_len(fam$n.sd), drop = FALSE] >= log(1e-4)) == 0L
+    if (all(near)) {
+      alternative <- if (fam$rank) "fixing sigma = 0" else "fitting multinomial()"
+      warning("Fitted dispersion is near zero. Consider ", alternative, ".", call. = FALSE)
+    } else if (any(near)) {
+      warning("Fitted SD near zero for dispersion group(s) ",
+              paste(which(near), collapse = ", "), ". Consider pooling groups.",
+              call. = FALSE)
+    }
+  }
+  y <- object$y[keep, , drop = FALSE]
+  eta <- eta[keep, , drop = FALSE]
+  if (fam$rank) {
+    b <- matrix(0, fam$K, fam$rank)
+    b[fam$loading.map] <- eta[1L, fam$K + fam$n.sd + seq_len(nrow(fam$loading.map))]
+    if (max(abs(b)) < 1e-4) {
+      warning("Factor loadings are near zero. Compare with rank = 0.", call. = FALSE)
+    } else if (fam$rank > 1L) {
+      if (min(svd(b, nu = 0, nv = 0)$d) < 1e-4)
+        warning("Nearly dependent loading directions. Compare with rank = 1.", call. = FALSE)
+      if (min(abs(diag(b[fam$anchors, , drop = FALSE]))) < 1e-4)
+        warning("A diagonal loading is near zero. Check the choice of anchors.", call. = FALSE)
+    }
+  }
+  coarse <- .mln_deriv(y, eta, NULL, fam, 0L)$l0
+  fam$nodes <- if (fam$nodes <= 50L) fam$nodes + 10L else fam$nodes - 10L
+  fam$rule <- .mln_rule(fam$nodes)
+  if (fam$rank)
+    fam$factor_nodes <- fam$factor_nodes + if (fam$factor_nodes <= 70L) {
+      if (fam$rank > 1L) 4L else 10L
+    } else -10L
+  check <- .mln_deriv(y, eta, NULL, fam, 0L)$l0
+  if (any(!is.finite(coarse)) || any(!is.finite(check)) || any(abs(check - coarse) > 1e-4) || any(coarse > 1e-5))
+    warning("Multinomial logistic-normal quadrature is sensitive to node count. ",
+            if (fam$rank) "Increase nodes and factor_nodes before interpreting the fit." else
+              "Check dispersion and refit with more nodes before interpreting the fit.",
+            call. = FALSE)
+  invisible(NULL)
+}
+
+.mln_link <- function(object, newdata, ...) {
+  eta <- if (is.null(newdata)) stats::predict(object, type = "link", ...) else
+    stats::predict(object, newdata = newdata, type = "link", ...)
+  as.matrix(eta)
+}
+
+#' @rdname multinomial_logistic_normal
+#' @export
+multinomial_logistic_normal_covariance <- function(object, newdata = NULL,
+                                                   refcat = object$family$refcat, ...) {
+  family <- object$family
+  if (!inherits(object, "gam") || !identical(family$family, "multinomial_logistic_normal"))
+    stop("Expected a multinomial_logistic_normal GAM", call. = FALSE)
+  K <- family$K
+  ref <- .mln_reference(refcat, family$category.names, K + 1L)
+  eta <- .mln_link(object, newdata, ...)
+  pars <- .mln_parameters(eta, family)
+  v <- pars$sd^2
+  labels <- family$category.names[-ref]
+  out <- array(v[, ref], c(nrow(eta), K, K),
+               dimnames = list(rownames(eta), labels, labels))
+  for (j in seq_len(K)) out[, j, j] <- v[, ref] + v[, j + (j >= ref)]
+  for (axis in seq_len(family$rank)) {
+    a <- if (family$rank == 1L) pars$loading else matrix(pars$loading[, , axis], nrow(eta))
+    b <- a[, -ref, drop = FALSE] - a[, ref]
+    for (j in seq_len(K)) out[, j, ] <- out[, j, ] + b * b[, j]
+  }
+  out[!stats::complete.cases(eta), , ] <- NA_real_
+  out
+}
+
+# A simultaneous orthogonal change of axes acts on the right of both
+# the category loadings and row scores. Keep the rank-one fitted signs.
+.mln_reporting_axes <- function(object, rotation, target) {
+  f <- object$family
+  if (!inherits(object, "gam") || !identical(f$family, "multinomial_logistic_normal") ||
+      !isTRUE(f$rank > 0L))
+    stop("Expected a multinomial_logistic_normal GAM with positive rank", call. = FALSE)
+  if (rotation != "procrustes" && !is.null(target))
+    stop("Use target only with rotation = 'procrustes'", call. = FALSE)
+  B <- matrix(.mln_loading_array(object$linear.predictors[1L, , drop = FALSE], f),
+              f$K + 1L, f$rank, dimnames = list(f$category.names, NULL))
+  Q <- diag(f$rank)
+  if (rotation != "raw") {
+    if (f$rank > 1L) {
+      pivot <- B[-f$refcat, , drop = FALSE][f$anchors, , drop = FALSE]
+      diag(Q) <- ifelse(diag(pivot) < 0, -1, 1)
+    }
+    Q <- Q %*% .mln_factor_rotation(B %*% Q, rotation, target)
+  }
+  colnames(Q) <- paste0("factor", seq_len(f$rank))
+  list(loadings = B %*% Q, Q = Q)
+}
+
+#' @rdname multinomial_logistic_normal
+#' @export
+multinomial_logistic_normal_loadings <- function(
+    object, refcat = object$family$refcat,
+    rotation = c("triangular", "principal", "varimax", "procrustes", "raw"),
+    target = NULL) {
+  B <- .mln_reporting_axes(object, match.arg(rotation), target)$loadings
+  f <- object$family
+  ref <- .mln_reference(refcat, f$category.names, f$K + 1L)
+  B <- sweep(B, 2L, B[ref, ], "-")
+  if (f$rank == 1L) return(B[, 1L])
+  B
+}
+
+#' @rdname multinomial_logistic_normal
+#' @export
+multinomial_logistic_normal_scores <- function(
+    object, rotation = c("triangular", "principal", "varimax", "procrustes", "raw"),
+    target = NULL) {
+  Q <- .mln_reporting_axes(object, match.arg(rotation), target)$Q
+  f <- object$family
+  y <- object$y
+  keep <- object$prior.weights > 0
+  # Each observed count vector updates its own factor distribution once.
+  # Prior weights multiply the log mass after marginalisation.
+  z <- .mln_factor_deriv(y[keep, , drop = FALSE],
+                         object$linear.predictors[keep, , drop = FALSE],
+                         rep(1, sum(keep)), f, 0L, scores = TRUE)$scores
+  if (f$rank == 1L) {
+    out <- matrix(NA_real_, nrow(y), 2L, dimnames = list(rownames(y), c("mean", "sd")))
+    out[keep, ] <- z
+    out[, 1L] <- out[, 1L] * Q[1L, 1L]
+    return(out)
+  }
+  labels <- colnames(Q)
+  mean <- sd <- matrix(NA_real_, nrow(y), f$rank, dimnames = list(rownames(y), labels))
+  V <- array(NA_real_, c(nrow(y), f$rank, f$rank),
+             dimnames = list(rownames(y), labels, labels))
+  mean[keep, ] <- z$mean %*% Q
+  rows <- which(keep)
+  for (i in seq_along(rows)) {
+    v <- crossprod(Q, z$covariance[i, , ] %*% Q)
+    V[rows[i], , ] <- v
+    sd[rows[i], ] <- sqrt(pmax(0, diag(v)))
+  }
+  list(mean = mean, sd = sd, covariance = V)
+}
+
+#' @rdname multinomial_logistic_normal
+#' @export
+multinomial_logistic_normal_center <- function(object, newdata = NULL, ...) {
+  family <- object$family
+  if (!inherits(object, "gam") || !identical(family$family, "multinomial_logistic_normal"))
+    stop("Expected a multinomial_logistic_normal GAM", call. = FALSE)
+  eta <- .mln_link(object, newdata, ...)
+  p <- .logistic_normal_center(eta[, seq_len(family$K), drop = FALSE], family$refcat)
+  dimnames(p) <- list(rownames(eta), family$category.names)
+  p
+}
+
+#' @rdname multinomial_logistic_normal
+#' @export
+multinomial_logistic_normal_log_mass <- function(object, y, newdata = NULL, ...) {
+  family <- object$family
+  if (!inherits(object, "gam") || !identical(family$family, "multinomial_logistic_normal"))
+    stop("Expected a multinomial_logistic_normal GAM", call. = FALSE)
+  if (!is.matrix(y) || !is.numeric(y) || ncol(y) != family$K + 1L ||
+      any(!is.finite(y) | y < 0 | y != floor(y)) ||
+      any(!is.finite(rowSums(y)) | rowSums(y) <= 0))
+    stop("Supply a matrix of nonnegative integer counts with positive row totals")
+  if (!is.null(colnames(y)) && !is.null(colnames(object$y)) &&
+      !identical(colnames(y), colnames(object$y)))
+    stop("Count columns must be in the original response order")
+  eta <- .mln_link(object, newdata, ...)
+  if (nrow(y) != nrow(eta)) stop("Supply one count vector per prediction row")
+  result <- rep(NA_real_, nrow(y))
+  ok <- stats::complete.cases(eta)
+  if (any(!is.finite(eta[ok, , drop = FALSE])) ||
+      any(eta[ok, family$K + seq_len(family$n.sd), drop = FALSE] >= log(1e4)))
+    stop("Link predictions are outside the numerical range for integration")
+  if (any(ok)) {
+    result[ok] <- .mln_deriv(y[ok, , drop = FALSE], eta[ok, , drop = FALSE],
+                             NULL, family, 0L)$l0
+  }
+  result
+}
