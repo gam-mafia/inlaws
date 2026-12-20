@@ -31,7 +31,7 @@ from a two-column response in \code{y} that gives successes and failures. For
 \code{zibeta_binomial()}, the chance of observing zero includes zeros from both
 parts of the model. The cumulative probability just below zero is zero.
 CDFs and quantiles use bounded blocks of beta-binomial probabilities,
-including for \code{\link[=dirmult]{dirmult()}} margins. A tail sum requiring more than
+including for \code{\link[=dirmult]{dirmult()}} and \code{\link[=dirmult_long]{dirmult_long()}} margins. A tail sum requiring more than
 one million terms raises an error. Short tails remain available for
 larger groups with integer totals up to \code{2^53}.
 
@@ -61,6 +61,14 @@ variances. Dirichlet deviance residuals are undefined; the componentwise
 Dirichlet-multinomial interface also requires PIT, quantile, response or
 Pearson residuals. Its existing native row-level deviance remains available
 through \code{residuals()}.
+
+For \code{\link[=multinomial_long]{multinomial_long()}} and \code{\link[=dirmult_long]{dirmult_long()}}, each group contributes
+a single deviance residual to \code{residuals(fit)}. Diagnostic plots use
+one value per category in the original row order. The margins are
+binomial for multinomial counts and beta-binomial for Dirichlet-multinomial
+counts. The former supply signed marginal deviance residuals. The latter
+default to randomised quantile residuals in gratia. Both simulate all
+categories together at the observed total, preserving dependence.
 
 Logistic-normal diagnostics provide arithmetic response means, marginal
 variances and CDFs, and joint simulation. The moments and CDFs for three

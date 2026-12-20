@@ -4,7 +4,14 @@
 \alias{grouped_response_draws}
 \title{Simulate grouped counts at coefficient draws}
 \usage{
-grouped_response_draws(object, draws, newdata = NULL, totals = NULL)
+grouped_response_draws(
+  object,
+  draws,
+  newdata = NULL,
+  totals = NULL,
+  group = NULL,
+  category = NULL
+)
 }
 \arguments{
 \item{object}{A fitted \code{gam} using one of these families.}
@@ -15,26 +22,35 @@ columns in the order of \code{coef(object)} or name them by coefficient.}
 \item{newdata}{Optional prediction data frame. Without it, predictions use
 the fitted rows, excluding observations omitted during fitting.}
 
-\item{totals}{Nonnegative integer counts, one per prediction row. Required
+\item{totals}{Nonnegative integer counts, one per prediction row or, for
+long families, one per group in order of first appearance. Required
 with \code{newdata}. Otherwise the observed totals are used unless overridden.}
+
+\item{group, category}{For long families, identifiers for each row of
+\code{newdata}. Supply every category once in each group.}
 }
 \value{
 For beta-binomial families, a matrix of successes with observations
 in rows and draws in columns. For multinomial and Dirichlet-multinomial
 families, an array indexed by observation, category and draw. Missing
-predictor values give missing draws for that row.
+predictor values give missing draws for that row. Long families require
+complete predictions and return a matrix with a row per input row and
+a column per draw. Each group sums to its specified total.
 }
 \description{
 Draw responses from \code{\link[=betabinomial]{betabinomial()}}, \code{\link[=zibeta_binomial]{zibeta_binomial()}}, \code{\link[=multinomial]{multinomial()}}
-or \code{\link[=dirmult]{dirmult()}} with one trial total per prediction row.
+or \code{\link[=dirmult]{dirmult()}} with one trial total per prediction row. For
+\code{\link[=multinomial_long]{multinomial_long()}} and \code{\link[=dirmult_long]{dirmult_long()}} supply one total per group.
 }
 \details{
 Use posterior coefficient draws for posterior predictive samples.
 Repeating the fitted coefficients instead isolates response variability.
 Case weights affect estimation only. The raw generator interface used by
 gratia 0.12.1 cannot pass trial totals separately from case weights.
-This function uses the \link[=family_diagnostics]{family diagnostics} for each
-draw and applies formula offsets once. Set the random seed before calling.
+This function uses the joint generators from the
+\link[=family_diagnostics]{family diagnostics} and applies formula offsets
+once. Predictions condition on the effects represented in each
+coefficient vector. Set the random seed before calling.
 }
 \examples{
 set.seed(522)
@@ -44,4 +60,15 @@ fit <- mgcv::gam(list(cbind(y, 10 - y) ~ x, ~ 1),
                  family = betabinomial(), method = "REML", data = d)
 draws <- rbind(coef(fit), coef(fit))
 grouped_response_draws(fit, draws, d[3:1, ], totals = c(5, 10, 20))
+
+# Interleave two samples and draw counts at new totals.
+x <- data.frame(site = rep(1:4, 3), taxon = factor(rep(letters[1:3], each = 4)),
+                count = c(2, 1, 3, 0, 0, 2, 1, 3, 4, 1, 2, 2))
+m <- mgcv::gam(count ~ taxon, family = multinomial_long(x$site, x$taxon),
+               data = x, method = "REML")
+nd <- x[x$site <= 2, c("site", "taxon")]
+sim <- grouped_response_draws(m, rbind(coef(m), coef(m)), newdata = nd,
+                              group = nd$site, category = nd$taxon,
+                              totals = c(15, 20))
+rowsum(sim, nd$site, reorder = FALSE)
 }

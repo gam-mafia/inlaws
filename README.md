@@ -48,6 +48,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Multinomial | `multinomial()` |
 | Multinomial with one row per category | `multinomial_long()` |
 | Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
+| Dirichlet-multinomial with one row per category | `dirmult_long()` |
 | Logistic-normal | `logistic_normal()` |
 | Generalized Poisson | `gpoisson()` |
 | Zero-inflated Poisson | `zipoisson()` |
@@ -233,6 +234,19 @@ distribution at fitted parameters, including response moments and count or
 endpoint masses. Multivariate families retain response-column dependence in
 joint draws. Constructing and fitting inlaws families does not require gratia.
 See `?family_diagnostics` for moment conditions and componentwise checks.
+
+For `multinomial_long()` and `dirmult_long()`, each sample contributes one
+deviance residual to `residuals(fit)`. Diagnostic plots use the count margins,
+one per category row. Simulating the entire sample preserves its total.
+Use `grouped_response_draws()` for joint draws at supplied coefficients.
+With new data, supply all categories and a total for each sample in order
+of first appearance.
+
+With a version of gratia that supports the `gratia_grouped()` callback,
+`gratia::fitted_values(fit)` returns category probabilities and
+`gratia::fitted_values(fit, quantity = "expectation")` returns expected counts.
+`gratia::posterior_samples(fit)` and `gratia::appraise(fit, ppcheck = TRUE)`
+draw counts jointly. These predictions condition on fitted random effects.
 
 Censored families use observed intervals for PIT and quantile residuals.
 Traditional simulated QQ or worm references need the known observation rule:

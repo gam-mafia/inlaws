@@ -5,7 +5,9 @@
 * Added `grouped_response_draws()` for predictive simulation from
   beta-binomial, zero-inflated beta-binomial, multinomial and
   Dirichlet-multinomial models at supplied coefficient draws. New data
-  require their own group totals, independent of the case weights.
+  require their own group totals, independent of the case weights. For
+  long-format counts, supply group and category identifiers and one total
+  per group in order of first appearance.
 
 * Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
   models with an additive location predictor and optional log-discrimination
@@ -42,8 +44,18 @@
   `gratia::appraise()` simulates counts at the observed totals for each group.
 
 * Added `multinomial_long()` for grouped counts in a single formula with one
-  row per category. Fit by REML and use `predict_multinomial_long()` for
-  probabilities and standard errors in the original row order.
+  row per category. Fit by REML, NCV or QNCV. Both cross-validation criteria
+  leave out complete groups. Use `long_nei()` to expand custom
+  neighbourhoods or request whole-group jackknife covariance. Use
+  `predict_multinomial_long()` for probabilities and standard errors in
+  the original row order. Diagnostic plots use signed marginal residuals
+  and joint simulations at the observed totals.
+
+* Added `dirmult_long()` for overdispersed counts with one row per category.
+  A second formula models the log concentration shared by a group.
+  `predict_dirmult_long()` returns probabilities and concentrations with
+  optional standard errors. As with `multinomial_long()`, NCV, QNCV and
+  jackknife covariance operate on complete groups.
 
 * Added `zipoisson()` for zero-inflated Poisson counts with separate additive
   predictors for the Poisson mean and the structural-zero probability. It

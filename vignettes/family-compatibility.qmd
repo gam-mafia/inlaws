@@ -34,7 +34,7 @@ distinguish the criterion used from the request and assess convergence.
 | `continuation_ratio()`, `stopping_ratio()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `cumulative_link()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
 | `dirichlet()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `dirmult()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `dirmult()`, `dirmult_long()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `egpdlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `extended_beta()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `gen_gammalss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
@@ -48,7 +48,7 @@ distinguish the criterion used from the request and assess convergence.
 | `log_logisticls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `logistic_normal()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `multinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `multinomial_long()` | General | Tested / — | — / — | — / — / — | — / — |
+| `multinomial_long()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `mvt()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `nbls()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `ordbeta()` | Extended | Tested / Tested | Tested / Tested | Tested / Tested / Tested | Tested / Tested |
@@ -120,7 +120,7 @@ restrictions on `gpoisson()` deletion scores still apply.
 | Families | Default optimizer for free smoothing parameters | Weekly coverage of EFS in `gam()` |
 |:--|:--|:--|
 | `zoibetals()` | EFS even for a Newton or BFGS request | EFS only |
-| `logistic_normal()`, `multinomial_long()`, `mvt()` | BFGS even for a Newton request | No |
+| `dirmult_long()`, `logistic_normal()`, `multinomial_long()`, `mvt()` | BFGS even for a Newton request | No |
 | `bgevlss()`, `dirmult()`, `egpdlss()`, `hyper_poissonls()`, `multinomial()`, `nbls()`, `weibulls()`, `zanb()`, `zinb()` | Newton | Yes |
 | Remaining general families | Newton | No |
 
@@ -266,16 +266,18 @@ argument for log output. Use named arguments as the order varies.
 | `dirichlet()`, `logistic_normal()`, `mvt()` | All link predictors | Joint response matrix | Marginal via factory | — |
 | `betabinomial()`, `zibeta_binomial()` | Factory with trial totals | Success counts | Both via factory | — |
 | `dirmult()`, `multinomial()` | Factory with row totals | Joint count matrix | Marginal via factory | — |
-| `multinomial_long()` | Factory with group totals | Joint counts in input order | Marginal via factory | — |
+| `dirmult_long()`, `multinomial_long()` | Factory with group totals | Joint counts in input order | Marginal via factory | — |
 
 For the last four rows use the fitted diagnostic factory described in
 `?family_diagnostics` for marginal probabilities. Its probability
 callbacks use `log_p` and `lower_tail`. For grouped data use
 `grouped_response_draws()` to supply totals in prediction order for matrix
-responses. For `multinomial_long()`, use `predict_multinomial_long()`
-to keep all categories together and the diagnostic factory for joint
-simulations at the observed totals. For
-censored data the raw callbacks describe the underlying measurement.
+responses or in order of first appearance of the groups for long responses.
+Use `predict_multinomial_long()` or `predict_dirmult_long()` for conditional
+category probabilities. The latter also returns the concentration.
+Diagnostic plots use count margins, with joint simulations at the observed
+totals. For `dirmult_long()` the default is randomised quantile residuals.
+For censored data the raw callbacks describe the underlying measurement.
 Use `censoring_process()` to reproduce fixed detection limits for QQ
 and worm references.
 
@@ -310,6 +312,18 @@ and worm references.
   component and the probability of zero. Regression tests for both
   families are in `inst/tinytest/test-hurdle-positive.R` and the weekly
   `tools/secondary-tests/test-hurdle-positive-selection.R`.
+- **Long-format counts** use one category formula in `multinomial_long()`.
+  `dirmult_long()` adds a second formula for log concentration, shared by
+  all rows in a group.
+  NCV and QNCV delete complete groups and score each held-out count vector
+  once per neighbourhood. Use `long_nei()` for custom deletions
+  and whenever reusing `gam(G = ...)`. The helper takes group positions in
+  order of first appearance and returns long row indices. Set
+  `jackknife = TRUE` in the helper for whole-group jackknife covariance.
+  Tests in `inst/tinytest/test-multinomial-long*.R` and
+  `inst/tinytest/test-dirmult-long*.R` compare fixed-penalty
+  refits, smoothing gradients, covariance and prediction standard errors
+  with independent calculations and the equivalent matrix-response fits.
 - **Dirichlet-multinomial counts:** `dirmult()` supports REML with Newton, BFGS
   and EFS, and NCV/QNCV with BFGS. Neighbourhoods delete complete count
   vectors. The tests cover grouped deletions, offsets, case weights and
@@ -507,6 +521,23 @@ directly. With larger deletion sets, mgcv can instead rescale the
 leave-one-out changes by the ratio of held-out to full-data residuals.
 This second calculation takes place after smoothing parameter selection.
 An accurate NCV score can therefore accompany incorrect standard errors.
+
+For `multinomial_long()` and `dirmult_long()`, use
+`long_nei(group, category, nei, jackknife = TRUE)` to request direct jackknife covariance. Each
+neighbourhood must score one focal composition and every composition
+must be scored once. The neighbourhoods can omit additional compositions.
+The helper disables mgcv's row-level jackknife and requests the family
+calculation separately. The default is the usual model covariance unless
+the group-level list already requests a jackknife.
+
+For $n$ compositions and $k_i$ compositions deleted in neighbourhood $i$,
+the direct estimate sums the outer products of the one-step coefficient
+changes with weights $(n-k_i)/(n k_i)$. Whole compositions count once
+regardless of the number of categories. As in mgcv, case weights enter
+the fit and deletion steps, and zero-weight observations remain in the
+sample count. The family then applies mgcv's correction for smoothing
+bias. This calculation uses the supplied deletions directly and does
+not rescale leave-one-out changes by residual ratios.
 
 Use unnamed row indices in `nei$a` and `nei$d`. The comparisons in
 mgcv can treat named deletion indices as a different neighbourhood

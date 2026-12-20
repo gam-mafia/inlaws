@@ -1,0 +1,320 @@
+# Map positions in unique(group) into blocks of long design rows. Do this
+# before estimate.gam() fills in any missing fields with single-row LOO.
+.ml_expand_nei <- function(index, nei = NULL, jackknife = NULL) {
+  n <- nrow(index$row)
+  J <- ncol(index$row)
+  if (is.null(nei)) nei <- list(a = seq_len(n), ma = seq_len(n))
+  if (!is.list(nei) || is.null(nei$a) || is.null(nei$ma) ||
+      xor(is.null(nei$d), is.null(nei$md)))
+    stop("Supply group indices a and ma, and both d and md for custom predictions",
+         call. = FALSE)
+  if (length(setdiff(names(nei), c("a", "ma", "d", "md", "jackknife"))))
+    stop("Supply only a, ma, d, md and optional jackknife", call. = FALSE)
+  .inlaws_check_ncv_nei(nei, NULL, n)
+  if (is.null(nei$d)) nei$d <- nei$md <- seq_len(n)
+  expand <- function(i) as.vector(t(index$row[i, , drop = FALSE]))
+  out <- list(a = expand(nei$a), ma = J * nei$ma,
+              d = expand(nei$d), md = J * nei$md, jackknife = FALSE)
+  # mgcv's automatic jackknife and residual ratios assume a response per
+  # design row. Keep that route off, even for the composition jackknife.
+  if (is.null(jackknife)) jackknife <- nei$jackknife
+  if (!is.null(jackknife) && !isTRUE(jackknife) && !isFALSE(jackknife))
+    stop("Supply TRUE or FALSE for jackknife", call. = FALSE)
+  if (isTRUE(jackknife)) out$group.jackknife <- TRUE
+  .ml_check_groups(out, index)
+  out
+}
+
+# A sample can recur in different neighbourhoods. Its predictions must
+# then be normalised and scored separately, even for identical deletions.
+.ml_check_groups <- function(nei, index) {
+  n <- length(index$id)
+  ng <- nrow(index$row)
+  J <- ncol(index$row)
+  if (is.null(nei$a) || is.null(nei$d) || length(nei$ma) < 2L)
+    stop("Supply at least two whole-group neighbourhoods with multinomial_long_nei()",
+         call. = FALSE)
+  if (!is.null(nei$jackknife) && !isTRUE(nei$jackknife %in% c(0, -1)))
+    stop("Request the whole-group jackknife via multinomial_long_nei(..., ",
+         "jackknife = TRUE). Leave the row jackknife disabled.", call. = FALSE)
+  .inlaws_check_ncv_nei(nei, NULL, n)
+  keys <- function(rows, end) {
+    fold <- rep.int(as.double(seq_along(end)) - 1, diff(c(0, end)))
+    key <- index$id[rows] + ng * fold
+    if (anyDuplicated(rows + n * fold) || length(unique(key)) * J != length(rows))
+      stop("NCV requires whole-group deletions and predictions without duplicates. ",
+           "Use multinomial_long_nei() for the long rows.", call. = FALSE)
+    key
+  }
+  deleted <- keys(nei$a, nei$ma)
+  predicted <- keys(nei$d, nei$md)
+  if (!all(predicted %in% deleted))
+    stop("Every predicted group must be deleted in the same neighbourhood", call. = FALSE)
+  if (isTRUE(nei$group.jackknife) &&
+      (length(nei$md) != ng || any(diff(c(0, nei$md)) != J) ||
+       anyDuplicated(index$id[nei$d[nei$md]])))
+    stop("The whole-group jackknife requires one neighbourhood per group ",
+         "with each group scored exactly once. Use jackknife = FALSE ",
+         "for other designs.", call. = FALSE)
+  category <- (index$cell[nei$d] - 1L) %/% ng + 1L
+  .ml_index(predicted, category, seq_len(J))
+}
+
+# The likelihood is additive over complete samples. One Newton step gives
+# beta.cv = beta - c, with (H - D) c = g at convergence. D and g are the
+# information and score of the deleted groups, H includes the penalty.
+
+.ml_ncv <- function(X, y, wt, nei, beta, family, llf, H = NULL, Hi = NULL,
+                    R = NULL, offset = NULL, dH = NULL, db = NULL,
+                    deriv = FALSE, nt = 1) {
+  index <- family$index
+  # Recheck at the point of use. Reusing gam(G = ...) skips presetup.
+  pred <- .ml_check_groups(nei, index)
+  if (!is.null(R)) H <- crossprod(R)
+  if (is.null(wt)) wt <- rep(1, length(y))
+  support <- .ml_matrix(wt > 0 & y > 0, index)
+  occurrences <- colSums(support)
+  # Subtracting nearly equal information matrices can leave a spurious
+  # positive pivot. Compare pivots with the full fit on each column's scale.
+  tol <- sqrt(100 * ncol(H) * .Machine$double.eps * diag(H))
+  jackknife <- isTRUE(nei$group.jackknife)
+  if (jackknife) {
+    n <- as.double(nrow(index$row))
+    changes <- matrix(0, length(nei$ma), length(beta))
+  }
+  dm <- family$nlp == 2L
+  jj <- if (dm) attr(X, "lpi") else list(seq_along(beta))
+  if (dm) {
+    informative <- wt[index$row[, 1L]] > 0 & rowSums(.ml_matrix(y, index)) > 1
+    n_info <- sum(informative)
+  }
+  m <- length(nei$d)
+  held <- matrix(0, m, length(jj))
+  lp <- as.matrix(llf$lp)
+  d_held <- if (deriv) matrix(0, length(held), ncol(db))
+  pa <- pd <- 0L
+  for (i in seq_along(nei$ma)) {
+    a <- nei$a[seq.int(pa + 1L, nei$ma[i])]
+    ix <- seq.int(pd + 1L, nei$md[i])
+    d <- nei$d[ix]
+    pa <- nei$ma[i]
+    pd <- nei$md[i]
+    groups <- unique(index$id[a])
+    if (any(colSums(support[groups, , drop = FALSE]) == occurrences))
+      stop("NCV neighbourhood ", i, " leaves a category without positive-weight counts",
+           call. = FALSE)
+    if (dm) {
+      if (sum(informative[groups]) == n_info)
+        stop("NCV neighbourhood ", i, " leaves no information on concentration",
+             call. = FALSE)
+      deleted <- .dml_deletion(groups, llf, family$tri)
+      D <- deleted$D
+      g <- deleted$g
+    } else {
+      Z <- llf$Z[a, , drop = FALSE]
+      mass <- llf$mass[a]
+      D <- crossprod(Z, mass * Z)
+      g <- crossprod(Z, llf$score[a])
+    }
+    U <- tryCatch(chol(H - D), error = function(e) NULL)
+    if (is.null(U) || any(diag(U) <= tol))
+      stop("Singular NCV deletion in neighbourhood ", i, call. = FALSE)
+    solve_deleted <- function(rhs)
+      backsolve(U, backsolve(U, rhs, transpose = TRUE))
+    # Solve for beta.cv directly using the retained likelihood. This
+    # includes any small full-fit score left at convergence. Otherwise a
+    # weak penalty can amplify that error for a deleted sample effect.
+    retained <- (-llf$lbb - D) %*% beta + (llf$lb - g)
+    beta_cv <- solve_deleted(retained)
+    change <- beta - beta_cv
+    if (jackknife) {
+      # mgcv's direct delete-k convention, with groups as observations.
+      # Omitting entirely zero-weight groups cannot perturb the fit.
+      k <- length(groups)
+      if (any(wt[a] > 0)) changes[i, ] <- sqrt((n - k) / (n * k)) * change
+    }
+    if (deriv) {
+      # gam.fit5 supplies the derivative of -H, including the penalty.
+      # dg = -D db. For multinomial counts dD uses the third central moment.
+      dD <- if (dm) deleted$dD(change, db) else
+        crossprod(Z, (mass * drop(Z %*% change)) * (Z %*% db))
+      rhs <- -D %*% db + dD
+      for (j in seq_len(ncol(db)))
+        rhs[, j] <- rhs[, j] + drop(dH[[j]] %*% change)
+      db_cv <- db - solve_deleted(rhs)
+    }
+    for (j in seq_along(jj)) {
+      k <- jj[[j]]
+      Xd <- X[d, k, drop = FALSE]
+      held[ix, j] <- lp[d, j] - drop(Xd %*% change[k])
+      if (deriv)
+        d_held[ix + (j - 1L) * m, ] <- Xd %*% db_cv[k, , drop = FALSE]
+    }
+  }
+  if (any(!is.finite(held)) || any(!is.finite(d_held)))
+    stop("Non-finite ", family$family, " NCV prediction or derivative", call. = FALSE)
+
+  if (!dm) held <- as.vector(held)
+  score <- if (dm)
+    .dml_cv_score(llf, family, pred, held, d_held, y, wt, nei$d, db) else
+    .ml_cv_score(llf, family, pred, held, d_held, y, wt, nei$d, db, X)
+  value <- score$value
+  grad <- Vg <- NULL
+  if (deriv) {
+    grad <- colSums(score$joint)
+    Vg <- crossprod(score$joint)
+    attr(value, "deta.cv") <- d_held
+  }
+  if (!is.finite(value) || any(!is.finite(grad)))
+    stop("Non-finite ", family$family, " NCV criterion or gradient", call. = FALSE)
+  if (jackknife) attr(value, "group.jackknife") <- crossprod(changes)
+  attr(value, "eta.cv") <- held
+  list(NCV = value, NCV1 = grad, error = 0L, Vg = Vg)
+}
+
+.ml_cv_score <- function(llf, family, pred, held, d_held, y, wt, d, db, X) {
+  index <- family$index
+  deriv <- !is.null(d_held)
+  joint <- NULL
+  gamma <- if (is.null(llf$gamma)) 1 else llf$gamma
+  first <- d[pred$row[, 1L]]
+  full <- sum(llf$l0[index$id[first]])
+  quadratic <- isTRUE(family$qapprox)
+  if (quadratic) {
+    delta <- held - llf$lp[d]
+    centre <- rowsum(llf$p[d] * delta, pred$id, reorder = FALSE)
+    centred <- delta - centre[pred$id]
+    value <- -full - gamma * sum(llf$score[d] * delta - llf$mass[d] * centred^2 / 2)
+    cv_score <- llf$score[d] - llf$mass[d] * centred
+  } else {
+    counts <- .ml_matrix(y[d], pred)
+    logits <- .ml_logits(held, pred)
+    cv <- .multinomial_deriv(counts, logits, wt[first], order = 0L)
+    value <- -gamma * cv$l - (1 - gamma) * full
+    if (deriv) {
+      p <- .multinomial_prob(logits)$p[pred$cell]
+      cv_score <- wt[d] * (y[d] - rowSums(counts)[pred$id] * p)
+    }
+  }
+  if (deriv) {
+    contributions <- -gamma * cv_score * d_held -
+      (1 - gamma) * llf$score[d] * (X[d, , drop = FALSE] %*% db)
+    if (quadratic) {
+      # Differentiate the full-fit curvature as well as the held logits.
+      contributions <- contributions + (gamma / 2 * llf$mass[d] * centred^2) *
+        (llf$Z[d, , drop = FALSE] %*% db)
+    }
+    joint <- rowsum(contributions, pred$id, reorder = FALSE)
+  }
+  list(value = value, joint = joint)
+}
+
+# Group g contributes T' l1 to the score and -T' l2 T to the information,
+# where T maps the coefficients to log ratios and one log concentration.
+.dml_deletion <- function(groups, llf, tri) {
+  J <- length(llf$design)
+  P <- ncol(llf$design[[1L]])
+  g <- numeric(P)
+  D <- matrix(0, P, P)
+  matrices <- lapply(groups, function(i)
+    do.call(rbind, lapply(llf$design, function(x) x[i, , drop = FALSE])))
+  for (j in seq_along(groups)) {
+    i <- groups[j]
+    T <- matrices[[j]]
+    g <- g + drop(crossprod(T, llf$l1[i, ]))
+    h <- matrix(llf$l2[i, tri$i2], J, J)
+    D <- D - crossprod(T, h %*% T)
+  }
+  # Contract the third derivative with the deletion change first. This
+  # avoids forming a third-order array on the coefficient scale.
+  dD <- function(change, db) {
+    out <- matrix(0, P, ncol(db))
+    for (j in seq_along(groups)) {
+      T <- matrices[[j]]
+      third <- matrix(llf$l3[groups[j], tri$i3], J * J, J)
+      h <- matrix(third %*% (T %*% change), J, J)
+      out <- out - crossprod(T, h %*% (T %*% db))
+    }
+    out
+  }
+  list(g = g, D = D, dD = dD)
+}
+
+# Each complete count vector occurs exactly once within its neighbourhood.
+# Evaluate on the scale of log ratios and log concentration, even though
+# mgcv stores both predictors on every long row.
+.dml_cv_score <- function(llf, family, pred, held, d_held, y, wt, d, db) {
+  first <- d[pred$row[, 1L]]
+  i <- family$index$id[first]
+  full <- sum(llf$l0[i])
+  eta <- .dml_eta(held, pred)
+  gamma <- if (is.null(llf$gamma)) 1 else llf$gamma
+  quadratic <- isTRUE(family$qapprox)
+  deriv <- !is.null(d_held)
+  if (quadratic) {
+    delta <- eta - llf$eta[i, , drop = FALSE]
+    h_delta <- matrix(0, nrow(delta), ncol(delta))
+    for (j in seq_len(ncol(delta))) for (k in seq_len(ncol(delta))) {
+      h_delta[, j] <- h_delta[, j] + llf$l2[i, family$tri$i2[j, k]] * delta[, k]
+    }
+    l1 <- llf$l1[i, , drop = FALSE]
+    value <- -full - gamma * sum((l1 + h_delta / 2) * delta)
+    cv_score <- l1 + h_delta
+  } else {
+    cv <- .dirmult_deriv(.ml_matrix(y[d], pred), eta, wt[first], order = as.integer(deriv))
+    value <- -gamma * cv$l - (1 - gamma) * full
+    cv_score <- cv$l1
+  }
+  joint <- NULL
+  if (deriv) {
+    # Gradient of the criterion with respect to the full-fit predictors.
+    # For QNCV the curvature varies with the smoothing parameters too.
+    score0 <- (1 - gamma) * llf$l1[i, , drop = FALSE]
+    if (quadratic) for (j in seq_len(ncol(delta))) for (k in seq_len(ncol(delta))) {
+      for (l in seq_len(ncol(delta))) {
+        score0[, j] <- score0[, j] + gamma / 2 *
+          llf$l3[i, family$tri$i3[j, k, l]] * delta[, k] * delta[, l]
+      }
+    }
+    joint <- matrix(0, length(i), ncol(db))
+    for (j in seq_len(ncol(db))) {
+      dc <- .dml_eta(matrix(d_held[, j], ncol = 2L), pred)
+      joint[, j] <- -gamma * rowSums(cv_score * dc)
+    }
+    for (j in seq_along(llf$design)) {
+      d0 <- llf$design[[j]][i, , drop = FALSE] %*% db
+      joint <- joint - score0[, j] * d0
+    }
+  }
+  list(value = value, joint = joint)
+}
+
+# gam.outer has already restored the fitted coefficient basis and the usual
+# covariance matrices. Restore the deletion covariance to the same basis
+# before applying mgcv's direct jackknife correction for smoothing bias.
+.ml_jackknife <- function(object, Sl) {
+  if (!object$method %in% c("NCV", "QNCV"))
+    stop("The whole-group jackknife requires method = 'NCV' or 'QNCV'", call. = FALSE)
+  V <- attr(object$NCV, "group.jackknife", exact = TRUE)
+  if (is.null(V)) stop("Missing whole-group jackknife covariance", call. = FALSE)
+  attr(object$NCV, "group.jackknife") <- NULL
+  attr(object$gcv.ubre, "group.jackknife") <- NULL
+  if (any(object$bdrop)) {
+    keep <- !object$bdrop
+    padded <- matrix(0, length(keep), length(keep))
+    padded[keep, keep] <- V
+    V <- padded
+  }
+  V <- mgcv::Sl.repara(object$rp, V, inverse = TRUE)
+  V <- mgcv::Sl.initial.repara(Sl, V, inverse = TRUE)
+  V <- utils::getFromNamespace("pdef", "mgcv")(V)
+  alpha <- sum(diag(V)) / sum(diag(object$Ve))
+  if (!is.finite(alpha))
+    stop("Cannot scale the whole-group jackknife covariance", call. = FALSE)
+  adjusted <- V + alpha * (object$Vp - object$Ve)
+  attr(object$Ve, "Vp") <- object$Vp
+  attr(object$Ve, "inv.learn") <- alpha
+  if (!is.null(object$Vc)) object$Vc <- object$Vc - object$Vp + adjusted
+  object$Vp <- adjusted
+  object
+}

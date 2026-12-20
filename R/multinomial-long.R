@@ -1,5 +1,7 @@
 #' Multinomial counts with one row per category in each group
 #'
+#' @name multinomial_long
+#' @order 1
 #' @description
 #' `r lifecycle::badge("experimental")`
 #'
@@ -13,6 +15,16 @@
 #'   for `newdata`. Each group needs one row for every category, including
 #'   zeros. Rows may be interleaved. Use a factor for the category in the
 #'   formula and pass the same column to the family.
+#' @param nei Optional list of neighbourhoods indexed by position in
+#'   `unique(group)`, in order of first appearance. Supply the group
+#'   indices to delete in `a` and their cumulative end positions in `ma`.
+#'   Use `d` and `md` for the groups to score. Omit both to score group
+#'   `i` in neighbourhood `i` when there is one neighbourhood per group.
+#'   The default leaves out each group in turn.
+#' @param jackknife Set to `TRUE` for direct whole-group jackknife covariance
+#'   with NCV or QNCV. The default `NULL` uses `nei$jackknife` if supplied
+#'   and otherwise uses the usual model covariance. An explicit `TRUE`
+#'   or `FALSE` overrides the setting in the group-level list.
 #' @param object A model fitted using `multinomial_long()`.
 #' @param newdata A complete data frame to predict on, or `NULL` for the
 #'   original observations.
@@ -20,7 +32,7 @@
 #'   on the fitted smoothing parameters and any supplied loadings.
 #'
 #' @details
-#' Use `method = "REML"`. The family drops the common intercept. With treatment
+#' The family drops the common intercept. With treatment
 #' contrasts the first category level is the reference for the remaining
 #' category coefficients. Adding the same value to every logit in a group
 #' leaves its probabilities unchanged. Include predictors that vary between
@@ -30,10 +42,9 @@
 #' constructing the family. Subsetting or omitting rows during the fit would
 #' break the mapping between rows and groups.
 #'
-#' The fitting criterion uses all categories together. The experimental
-#' implementation supports BFGS for REML. NCV and QNCV would require deletion
-#' and scoring of whole groups. For those criteria use the matrix response
-#' in [multinomial()]. For offsets on new data use `offset()` in the formula.
+#' Fit with `method = "REML"`, `"NCV"` or `"QNCV"`. All three use BFGS
+#' for smoothing selection. For offsets on new data use `offset()` in the
+#' formula.
 #'
 #' Use `predict_multinomial_long()` for probabilities. It normalises the
 #' logits after collecting all rows, even when [mgcv::predict.gam()] splits
@@ -43,10 +54,63 @@
 #' Deviance residuals are square roots of group deviances in order of first
 #' appearance. Response and Pearson residuals are per category row.
 #'
+#' For graphical checks the diagnostic factory returns signed binomial
+#' deviance residuals per row and simulates each composition jointly.
+#' [grouped_response_draws()] also accepts new groups and their totals.
+#' See [family_diagnostics] for the distinction between joint and marginal
+#' residuals.
+#'
+#' @section Neighbourhood cross-validation:
+#' With a formula, `gam()` defaults to leaving out one complete group at
+#' a time for NCV and QNCV. For custom neighbourhoods, build a list on one
+#' row per group, then pass the result of `long_nei()` as the
+#' `nei` argument to `gam()`. When reusing a setup with `gam(G = ...)`,
+#' always supply the expanded list, even for leave-one-group-out fits.
+#' This route skips the family setup that supplies the default.
+#'
+#' Use at least two neighbourhoods. In each, delete all rows of every
+#' omitted group and score each selected count vector exactly once.
+#' Every scored group must be among those deleted. A group can be scored
+#' again in another neighbourhood. Each category must retain positive
+#' counts in at least one positive-weight group outside each deletion.
+#'
+#' Both criteria use a one-step approximation to refitting without the
+#' deleted groups. NCV evaluates the joint multinomial log mass. QNCV
+#' uses its quadratic expansion about the full fit. Check influential
+#' deletions against explicit refits at the same smoothing parameters.
+#' The attribute `attr(fit$NCV, "eta.cv")` for either selection method
+#' gives the held-out logits including offsets in expanded `d` order.
+#' These conditional criteria do not integrate over new random effects.
+#' For a new independent sample effect, predictive scoring requires
+#' integrating the joint count mass over its distribution.
+#'
+#' @section Whole-group jackknife covariance:
+#' Request `jackknife = TRUE` in `long_nei()` before fitting.
+#' Each neighbourhood must score one focal group, and every group must be
+#' scored exactly once. Neighbourhoods can delete additional groups and
+#' may overlap. Leave the jackknife off for repeated or partial coverage
+#' and folds that score several groups.
+#'
+#' The family uses the one-step coefficient changes for the supplied
+#' deletions at the selected smoothing parameters. It applies the direct
+#' jackknife correction used by mgcv, counting whole groups. The helper
+#' keeps mgcv's row-level `jackknife` flag off and passes the group request
+#' separately. Do not change the flag on the expanded list.
+#'
+#' The adjustment affects `vcov()` and standard errors from
+#' `predict_multinomial_long()`. The fitted probabilities and smoothing
+#' criterion stay the same. The original covariance is available as
+#' `attr(fit$Ve, "Vp")` and `vcov(fit, freq = TRUE)` is unchanged.
+#'
 #' @return `multinomial_long()` returns a `general.family` object.
+#'   `long_nei()` and its alias `multinomial_long_nei()` return a
+#'   neighbourhood list for [mgcv::gam()]
+#'   expanded to row indices in the original data. Within each group the
+#'   indices follow the family category order.
 #'   `predict_multinomial_long()` returns a probability per row in input
 #'   order, or a list of vectors `fit` and `se.fit` when `se.fit = TRUE`.
-#' @seealso [multinomial()] for one row per sampling unit.
+#' @seealso [multinomial()] for one row per sampling unit and
+#'   [dirmult_long()] for extra variation in category probabilities.
 #' @examples
 #' library("mgcv")
 #' d <- data.frame(site = rep(1:4, each = 3),
@@ -57,89 +121,37 @@
 #' predict_multinomial_long(m)
 #' nd <- d[6:1, ]
 #' predict_multinomial_long(m, nd, nd$site, nd$species, se.fit = TRUE)
+#'
+#' # Omit all samples within one year and score only the focal sample.
+#' # The ages follow unique(d$site). The window defines the validation
+#' # design and leaves the fitted model's time structure unchanged.
+#' age <- c(1, 2, 6, 9)
+#' omit <- lapply(age, function(t) which(abs(age - t) <= 1))
+#' groups <- list(a = unlist(omit), ma = cumsum(lengths(omit)))
+#' rows <- long_nei(d$site, d$species, groups, jackknife = TRUE)
+#' cv <- gam(count ~ species, data = d, method = "NCV", nei = rows,
+#'           family = multinomial_long(d$site, d$species))
+#' as.numeric(cv$NCV)
+#' vcov(cv)
 #' @export
 multinomial_long <- function(group, category) {
-  index <- .ml_index(group, category)
-  family <- structure(c(list(
-    family = "multinomial_long", index = index, nlp = 1L, drop.intercept = TRUE,
-    ll = .ml_ll, available.derivs = 1L,
-    presetup = expression({
-      if (!is.null(cl$subset) || !is.null(attr(mf, "na.action")))
-        stop("Filter complete groups before constructing multinomial_long", call. = FALSE)
-      if (method %in% c("NCV", "QNCV") || !is.null(nei))
-        stop("multinomial_long requires whole-group deletion. Use REML.", call. = FALSE)
-    }),
-    preinitialize = .ml_prepare,
-    ncv = function(...) stop("multinomial_long requires whole-group deletion. Use REML.",
-                             call. = FALSE),
+  .long_family(.ml_index(group, category), c(list(
+    family = "multinomial_long", nlp = 1L, drop.intercept = TRUE,
+    ll = .ml_ll, preinitialize = .ml_prepare,
     initialize = expression({
       nobs <- length(y)
       n <- rep(1, nobs)
       if (is.null(start)) start <- numeric(ncol(x))
     }),
-    postproc = expression({
-      object <- object$family$finish(object, G$offset)
-    }),
-    finish = .ml_finish,
-    predict = function(...) stop("Use predict_multinomial_long() to keep groups intact.",
-                                 call. = FALSE),
-    residuals = .multinomial_long_residuals,
-    gratia_diagnostics = .multinomial_long_diagnostics(index),
-    d2link = 1, d3link = 1, d4link = 1, ls = 1, discrete.ok = FALSE
-  ), stats::make.link("identity")),
-  class = c("general.family", "extended.family", "family"))
-  .inlaws_general_family(family)
-}
-
-# Keep both permutations. row takes long data to group x category matrices.
-# cell reverses that operation, including for non-contiguous groups.
-.ml_index <- function(group, category, categories = NULL) {
-  if (!is.atomic(group) || !is.atomic(category) || !is.null(dim(group)) ||
-      !is.null(dim(category)) || !length(group) || length(group) != length(category) ||
-      anyNA(group) || anyNA(category))
-    stop("Supply complete group and category vectors of equal length", call. = FALSE)
-  if (is.null(categories))
-    categories <- if (is.factor(category)) levels(category) else unique(as.character(category))
-  groups <- unique(group)
-  id <- match(group, groups)
-  j <- match(as.character(category), categories)
-  cell <- id + (j - 1L) * length(groups)
-  if (length(categories) < 2L || anyNA(j) ||
-      length(cell) != length(groups) * length(categories) || anyDuplicated(cell))
-    stop("Each group needs exactly one row per category, including zeros", call. = FALSE)
-  row <- matrix(order(cell), nrow = length(groups),
-                dimnames = list(as.character(groups), categories))
-  list(row = row, cell = cell, id = id)
-}
-
-.ml_matrix <- function(x, index) {
-  if (length(x) != length(index$cell))
-    stop("The supplied rows do not match the group and category vectors", call. = FALSE)
-  matrix(x[index$row], nrow(index$row), dimnames = dimnames(index$row))
-}
-
-.ml_logits <- function(x, index) {
-  eta <- .ml_matrix(x, index)
-  eta[, -1L, drop = FALSE] - eta[, 1L]
+    finish = .ml_finish
+  ), stats::make.link("identity")))
 }
 
 .ml_prepare <- function(G) {
-  if (identical(G$method, "NCV"))
-    stop("multinomial_long requires whole-group deletion. Use REML.", call. = FALSE)
   if (!is.null(attr(G$X, "lpi")) || is.list(G$offset))
     stop("Use a single formula with multinomial_long", call. = FALSE)
   index <- G$family$index
-  if (!is.numeric(G$y) || !is.null(dim(G$y)) ||
-      any(!is.finite(G$y) | G$y < 0 | G$y != floor(G$y)))
-    stop("Supply one finite non-negative integer count per row", call. = FALSE)
-  counts <- .ml_matrix(G$y, index)
-  if (any(!is.finite(rowSums(counts)) | rowSums(counts) <= 0))
-    stop("Every group needs a positive finite count total", call. = FALSE)
-  w <- G$w[index$row[, 1L]]
-  if (any(!is.finite(G$w) | G$w < 0) || any(G$w != w[index$id]))
-    stop("Use the same finite non-negative weight within each group", call. = FALSE)
-  if (any(colSums(counts[w > 0, , drop = FALSE]) == 0))
-    stop("Every category must occur in a positive-weight group", call. = FALSE)
+  .long_validate(G)
   # A shared intercept or a main effect constant within each group cancels
   # completely in the softmax. Fail before starting a singular optimisation.
   ref <- index$row[index$id, 1L]
@@ -151,8 +163,8 @@ multinomial_long <- function(group, category) {
 .ml_ll <- function(y, X, coef, wt, family, offset = NULL, deriv = 0L,
                    d1b = NULL, fh = NULL, eta = NULL, ncv = FALSE,
                    sandwich = FALSE, ...) {
-  if (ncv || sandwich || !is.null(eta) || !deriv %in% 0:2)
-    stop("multinomial_long supports REML with BFGS", call. = FALSE)
+  if (sandwich || !is.null(eta) || !(deriv %in% 0:2 || (ncv && deriv == 3L)))
+    stop("multinomial_long supports REML, NCV and QNCV with BFGS", call. = FALSE)
   index <- family$index
   if (is.null(wt)) wt <- rep(1, length(y))
   w <- wt[index$row[, 1L]]
@@ -171,11 +183,26 @@ multinomial_long <- function(group, category) {
   mu <- rowSums(counts)[index$id] * p
   centre <- rowsum(p * X, index$id, reorder = FALSE)
   Z <- X - centre[index$id, , drop = FALSE]
-  z$lb <- drop(crossprod(Z, wt * (y - mu)))
-  z$lbb <- -crossprod(Z, (wt * mu) * Z)
-  if (deriv == 2L) {
+  score <- wt * (y - mu)
+  mass <- wt * mu
+  z$lb <- drop(crossprod(Z, score))
+  z$lbb <- -crossprod(Z, mass * Z)
+  if (ncv) {
+    # All rows of a group must be used together for these contractions.
+    z$Z <- Z
+    z$score <- score
+    z$mass <- mass
+    z$p <- p
+    z$lp <- lp
+    if (deriv == 3L) {
+      # gam.fit5 needs the full derivative of the Hessian for each
+      # smoothing direction. The trace alone suffices only for REML.
+      z$d1H <- lapply(seq_len(ncol(d1b)), function(j)
+        -crossprod(Z, (mass * drop(Z %*% d1b[, j])) * Z))
+    }
+  } else if (deriv == 2L) {
     h <- rowSums((Z %*% fh) * Z)
-    z$d1H <- -colSums((wt * mu * h) * (Z %*% d1b))
+    z$d1H <- -colSums((mass * h) * (Z %*% d1b))
   }
   z
 }
@@ -193,28 +220,10 @@ multinomial_long <- function(group, category) {
 
 #' @rdname multinomial_long
 #' @export
-predict_multinomial_long <- function(object, newdata = NULL, group = NULL,
-                                     category = NULL, se.fit = FALSE) {
-  if (!inherits(object, "gam") || !identical(object$family$family, "multinomial_long"))
-    stop("Supply a fitted multinomial_long model", call. = FALSE)
-  index <- object$family$index
-  if (is.null(newdata)) {
-    if (!is.null(group) || !is.null(category))
-      stop("Only supply group and category with newdata", call. = FALSE)
-    lp <- object$linear.predictors
-    if (se.fit) X <- stats::predict(object, type = "lpmatrix")
-  } else {
-    index <- .ml_index(group, category, colnames(index$row))
-    if (!is.data.frame(newdata) || nrow(newdata) != length(group))
-      stop("Supply identifiers for every newdata row", call. = FALSE)
-    lp <- stats::predict(object, newdata, type = "link", na.action = stats::na.pass)
-    if (se.fit) X <- stats::predict(object, newdata, type = "lpmatrix", na.action = stats::na.pass)
-  }
-  if (any(!is.finite(lp)))
-    stop("Prediction requires complete groups and finite predictors", call. = FALSE)
-  p <- .multinomial_prob(.ml_logits(lp, index))$p[index$cell]
-  if (!se.fit) return(p)
-  centre <- rowsum(p * X, index$id, reorder = FALSE)
-  gradient <- p * (X - centre[index$id, , drop = FALSE])
-  list(fit = p, se.fit = sqrt(pmax(0, rowSums((gradient %*% object$Vp) * gradient))))
+long_nei <- function(group, category, nei = NULL, jackknife = NULL) {
+  .ml_expand_nei(.ml_index(group, category), nei, jackknife)
 }
+
+#' @rdname multinomial_long
+#' @export
+multinomial_long_nei <- long_nei

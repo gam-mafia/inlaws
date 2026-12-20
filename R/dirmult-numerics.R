@@ -108,7 +108,7 @@
 # Observation derivatives are packed in the lexicographic order used by
 # mgcv::trind.generator(). Only the likelihood contributions l0 are unweighted.
 .dirmult_deriv <- function(y, eta, wt = NULL, deriv = TRUE,
-                           order = if (deriv) 2L else 0L) {
+                           order = if (deriv) 2L else 0L, shape_order = 0L) {
   n <- nrow(y); C <- ncol(y)
   wt <- if (is.null(wt)) rep.int(1, n) else rep_len(wt, n)
   defined <- rowSums(!is.finite(eta)) == 0L
@@ -116,12 +116,16 @@
   pr <- .dirmult_prob(eta)
   total <- rowSums(y)
   logshape <- pr$lp + pr$logphi
-  a0 <- .dirmult_rising(pr$logphi, total, order)
-  a <- .dirmult_rising(as.vector(logshape), as.vector(y), order)
+  # The long design contracts log-shape derivatives directly. Only NCV
+  # also needs packed derivatives with respect to the grouped predictors.
+  rising_order <- max(order, shape_order)
+  a0 <- .dirmult_rising(pr$logphi, total, rising_order)
+  a <- .dirmult_rising(as.vector(logshape), as.vector(y), rising_order)
   l0 <- .dirmult_log_mass(y, pr, total, logshape, a, a0)
   l0[!defined | is.nan(l0)] <- -Inf
   active <- wt > 0
   ret <- list(l = sum(wt[active] * l0[active]), l0 = l0)
+  if (shape_order) ret$shape <- list(a = a, a0 = a0, p = pr$p)
   if (!order) return(ret)
 
   p <- pr$p[, -1L, drop = FALSE]
