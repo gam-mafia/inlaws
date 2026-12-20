@@ -551,9 +551,23 @@ the fit and deletion steps, and zero-weight observations remain in the
 sample count. The family then applies mgcv's correction for smoothing
 bias. Use `long_jackknife_covariance()` to inspect the matrix before
 regularisation and bias correction. The multiplier for the correction
-is a ratio of covariance traces on the coefficient scale. Changing
-predictor units or the reference category can change adjusted standard
-errors for identical probability contrasts.
+defaults to a ratio of covariance traces on the coefficient scale.
+Changing predictor units or the reference category can change adjusted
+standard errors for identical probability contrasts.
+
+The experimental `jackknife_scale = "probability"` option in `long_nei()`
+compares the total variance of fitted category probabilities under
+the raw deletion covariance and the model-based sampling covariance.
+It uses every positive-weight group once. The same multiplier applies
+to the whole correction, including any concentration effects. This
+choice depends on the fitted design and can leave the covariance
+singular. See `long_jackknife_covariance()` for the calculation.
+
+For either correction, set `se.fit = TRUE, unconditional = TRUE` in
+`predict_multinomial_long()` or `predict_dirmult_long()` to include
+mgcv's approximation to smoothing parameter uncertainty. If unavailable,
+the helpers warn and use the conditional covariance. The fitted means
+stay the same. Neither correction reverses bias from oversmoothing.
 
 Use unnamed row indices in `nei$a` and `nei$d`. The comparisons in
 mgcv can treat named deletion indices as a different neighbourhood

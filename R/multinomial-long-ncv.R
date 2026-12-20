@@ -1,6 +1,7 @@
 # Map positions in unique(group) into blocks of long design rows. Do this
 # before estimate.gam() fills in any missing fields with single-row LOO.
-.ml_expand_nei <- function(index, nei = NULL, jackknife = NULL) {
+.ml_expand_nei <- function(index, nei = NULL, jackknife = NULL,
+                           jackknife_scale = "coefficient") {
   n <- nrow(index$row)
   J <- ncol(index$row)
   if (is.null(nei)) nei <- list(a = seq_len(n), ma = seq_len(n))
@@ -21,6 +22,7 @@
   if (!is.null(jackknife) && !isTRUE(jackknife) && !isFALSE(jackknife))
     stop("Supply TRUE or FALSE for jackknife", call. = FALSE)
   if (isTRUE(jackknife)) out$group.jackknife <- TRUE
+  if (jackknife_scale == "probability") out$group.scale <- jackknife_scale
   .ml_check_groups(out, index)
   out
 }
@@ -37,6 +39,10 @@
   if (!is.null(nei$jackknife) && !isTRUE(nei$jackknife %in% c(0, -1)))
     stop("Request the whole-group jackknife via multinomial_long_nei(..., ",
          "jackknife = TRUE). Leave the row jackknife disabled.", call. = FALSE)
+  if (!is.null(nei$group.scale) &&
+      (!identical(nei$group.scale, "probability") || !isTRUE(nei$group.jackknife)))
+    stop("Use jackknife_scale = 'probability' with jackknife = TRUE in long_nei()",
+         call. = FALSE)
   .inlaws_check_ncv_nei(nei, NULL, n)
   keys <- function(rows, end) {
     fold <- rep.int(as.double(seq_along(end)) - 1, diff(c(0, end)))
@@ -327,10 +333,45 @@
   list(value = value, joint = joint)
 }
 
+# Compare the two covariances on the scale of fitted category probabilities.
+# Undo the initial change of basis on X to match V and Ve. In a two-formula
+# model, only columns used by the logit predictor have nonzero derivatives.
+.ml_probability_scale <- function(object, G, V) {
+  index <- object$family$index
+  lp <- as.matrix(object$linear.predictors)[, 1L]
+  p <- .multinomial_prob(.ml_logits(lp, index))$p[index$cell]
+  k <- if (object$family$nlp == 2L) attr(G$X, "lpi")[[1L]] else seq_len(ncol(G$X))
+  rows <- index$row[object$prior.weights[index$row[, 1L]] > 0, , drop = FALSE]
+
+  # Accumulate D'D on blocks of complete groups. Never form the covariance
+  # of all fitted probabilities, which is quadratic in the number of rows.
+  gram <- matrix(0, length(k), length(k))
+  size <- max(1L, 8192L %/% ncol(rows))
+  for (start in seq.int(1L, nrow(rows), by = size)) {
+    block <- rows[start:min(start + size - 1L, nrow(rows)), , drop = FALSE]
+    i <- as.vector(block)
+    id <- rep(seq_len(nrow(block)), ncol(block))
+    X <- mgcv::Sl.initial.repara(G$Sl, G$X[i, , drop = FALSE],
+                                  inverse = TRUE, both.sides = FALSE, cov = FALSE)
+    X <- X[, k, drop = FALSE]
+    centre <- rowsum(p[i] * X, id, reorder = FALSE)
+    D <- p[i] * (X - centre[id, , drop = FALSE])
+    gram <- gram + crossprod(D)
+  }
+  numerator <- sum(gram * V[k, k, drop = FALSE])
+  denominator <- sum(gram * object$Ve[k, k, drop = FALSE])
+  if (!is.finite(denominator) || denominator <= 0 ||
+      !is.finite(numerator) || numerator < 0)
+    stop("Cannot scale the jackknife on fitted probabilities. ",
+         "Check the probability variances or use jackknife_scale = 'coefficient'.",
+         call. = FALSE)
+  numerator / denominator
+}
+
 # gam.outer has already restored the fitted coefficient basis and the usual
 # covariance matrices. Restore the deletion covariance to the same basis
 # before applying mgcv's direct jackknife correction for smoothing bias.
-.ml_jackknife <- function(object, Sl) {
+.ml_jackknife <- function(object, G, scale) {
   if (!object$method %in% c("NCV", "QNCV"))
     stop("The whole-group jackknife requires method = 'NCV' or 'QNCV'", call. = FALSE)
   V <- attr(object$NCV, "group.jackknife", exact = TRUE)
@@ -344,11 +385,19 @@
     V <- padded
   }
   V <- mgcv::Sl.repara(object$rp, V, inverse = TRUE)
-  V <- mgcv::Sl.initial.repara(Sl, V, inverse = TRUE)
+  V <- mgcv::Sl.initial.repara(G$Sl, V, inverse = TRUE)
   # Keep the actual deletion covariance, including any null directions.
   object$long.jackknife <- V
-  V <- utils::getFromNamespace("pdef", "mgcv")(V)
-  alpha <- sum(diag(V)) / sum(diag(object$Ve))
+  if (identical(scale, "probability")) {
+    # A coefficient-scale eigenvalue floor would reintroduce dependence
+    # on the choice of units, especially for singular deletion matrices.
+    alpha <- .ml_probability_scale(object, G, V)
+    object$jackknife.scale <- "probability"
+  } else {
+    V <- utils::getFromNamespace("pdef", "mgcv")(V)
+    alpha <- sum(diag(V)) / sum(diag(object$Ve))
+    object$jackknife.scale <- "coefficient"
+  }
   if (!is.finite(alpha))
     stop("Cannot scale the whole-group jackknife covariance", call. = FALSE)
   adjusted <- V + alpha * (object$Vp - object$Ve)
@@ -377,16 +426,35 @@
 #' The deletion sizes and \eqn{n} count all groups, including those with
 #' zero weight. Deleting only zero-weight groups contributes zero.
 #'
-#' This matrix can be singular. To construct the adjusted covariance,
+#' This matrix can be singular. With the default `jackknife_scale = "coefficient"` in [long_nei()],
 #' mgcv's direct jackknife convention first puts a small positive floor
 #' on eigenvalues. Write \eqn{V_j} for that result, \eqn{V_p} for the
 #' original Bayesian coefficient covariance and \eqn{V_e} for the
 #' frequentist covariance. The default `vcov(object)` returns
 #' \deqn{V_j + a (V_p - V_e), \quad a =
 #'       \mathrm{tr}(V_j) / \mathrm{tr}(V_e).}
-#' Inspect the multiplier with `attr(object$Ve, "inv.learn")`.
+#' The experimental `jackknife_scale = "probability"` uses the raw
+#' deletion covariance \eqn{V_j} without the eigenvalue floor. Let
+#' \eqn{D} be the Jacobian of the fitted category probabilities at all
+#' positive-weight groups. The adjustment uses the same formula with
+#' \deqn{a = \mathrm{tr}(D V_j D^T) / \mathrm{tr}(D V_e D^T).}
+#' Each group contributes once. The weights and count totals have
+#' already entered the fit and deletion steps. Concentration alone has
+#' no effect on a mean probability in [dirmult_long()]. The same
+#' multiplier applies to the correction for all coefficients.
 #'
-#' The ratio of traces depends on the units and coding of the
+#' This ratio is invariant to invertible linear changes of coefficient
+#' basis that preserve the model and penalty. It depends on the fitted
+#' design and can leave the adjusted covariance singular. Neither
+#' correction moves the fitted curve or guarantees coverage when the
+#' penalty oversmooths it. Both retain mgcv's additional covariance for
+#' smoothing parameter uncertainty when requested with
+#' `vcov(object, unconditional = TRUE)`.
+#'
+#' Inspect the chosen scale with `object$jackknife.scale` and the
+#' multiplier with `attr(object$Ve, "inv.learn")`.
+#'
+#' The default ratio of traces depends on the units and coding of the
 #' coefficients. Changing predictor units or the reference category can
 #' change adjusted standard errors even for the same fitted probabilities.
 #' To compare the raw covariance across codings, transform each matrix to
@@ -404,6 +472,12 @@
 #'          data = d, method = "NCV",
 #'          nei = long_nei(d$site, d$taxon, jackknife = TRUE))
 #' long_jackknife_covariance(m)
+#' # Use fitted probabilities to compare variances across codings.
+#' rows <- long_nei(d$site, d$taxon, jackknife = TRUE,
+#'                  jackknife_scale = "probability")
+#' fit <- gam(count ~ taxon, family = multinomial_long(d$site, d$taxon),
+#'            data = d, method = "NCV", nei = rows)
+#' attr(fit$Ve, "inv.learn")
 #' @export
 long_jackknife_covariance <- function(object) {
   if (!inherits(object, "gam") ||

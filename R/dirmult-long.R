@@ -41,14 +41,19 @@
 #' with a total greater than one. The held-out predictors in
 #' `attr(fit$NCV, "eta.cv")` are logits and log concentrations in expanded
 #' prediction row order. See [multinomial_long()] for how repeated targets
-#' affect the score and smoothing uncertainty. The direct jackknife
-#' correction depends on coefficient coding. Extract the unadjusted
-#' matrix with [long_jackknife_covariance()]. Use [n_compositions()]
+#' affect the score and smoothing uncertainty. The default jackknife
+#' correction depends on coefficient coding. The experimental option
+#' `jackknife_scale = "probability"` in [long_nei()] uses the mean category
+#' probabilities to estimate one multiplier for the entire correction,
+#' including concentration effects. See [long_jackknife_covariance()]
+#' for details and the unadjusted covariance. Use [n_compositions()]
 #' and [composition_bic()] for comparisons based on independent groups.
 #'
 #' `predict(object, type = "link")` and `fitted(object)` give logits and
 #' log concentrations. Use `predict_dirmult_long()` for mean category
-#' probabilities and concentrations. Predictions condition on any fitted
+#' probabilities and concentrations. With `se.fit = TRUE`, set
+#' `unconditional = TRUE` to include smoothing parameter uncertainty in
+#' both sets of standard errors. Predictions condition on any fitted
 #' random effects. As for [dirmult()], deviance is minus twice the weighted
 #' joint log likelihood and the null model retains the formula offsets.
 #' Deviance residuals are the square roots of these group contributions.

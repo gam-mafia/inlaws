@@ -28,16 +28,35 @@ groups the returned matrix is
 The deletion sizes and \eqn{n} count all groups, including those with
 zero weight. Deleting only zero-weight groups contributes zero.
 
-This matrix can be singular. To construct the adjusted covariance,
+This matrix can be singular. With the default \code{jackknife_scale = "coefficient"} in \code{\link[=long_nei]{long_nei()}},
 mgcv's direct jackknife convention first puts a small positive floor
 on eigenvalues. Write \eqn{V_j} for that result, \eqn{V_p} for the
 original Bayesian coefficient covariance and \eqn{V_e} for the
 frequentist covariance. The default \code{vcov(object)} returns
 \deqn{V_j + a (V_p - V_e), \quad a =
       \mathrm{tr}(V_j) / \mathrm{tr}(V_e).}
-Inspect the multiplier with \code{attr(object$Ve, "inv.learn")}.
+The experimental \code{jackknife_scale = "probability"} uses the raw
+deletion covariance \eqn{V_j} without the eigenvalue floor. Let
+\eqn{D} be the Jacobian of the fitted category probabilities at all
+positive-weight groups. The adjustment uses the same formula with
+\deqn{a = \mathrm{tr}(D V_j D^T) / \mathrm{tr}(D V_e D^T).}
+Each group contributes once. The weights and count totals have
+already entered the fit and deletion steps. Concentration alone has
+no effect on a mean probability in \code{\link[=dirmult_long]{dirmult_long()}}. The same
+multiplier applies to the correction for all coefficients.
 
-The ratio of traces depends on the units and coding of the
+This ratio is invariant to invertible linear changes of coefficient
+basis that preserve the model and penalty. It depends on the fitted
+design and can leave the adjusted covariance singular. Neither
+correction moves the fitted curve or guarantees coverage when the
+penalty oversmooths it. Both retain mgcv's additional covariance for
+smoothing parameter uncertainty when requested with
+\code{vcov(object, unconditional = TRUE)}.
+
+Inspect the chosen scale with \code{object$jackknife.scale} and the
+multiplier with \code{attr(object$Ve, "inv.learn")}.
+
+The default ratio of traces depends on the units and coding of the
 coefficients. Changing predictor units or the reference category can
 change adjusted standard errors even for the same fitted probabilities.
 To compare the raw covariance across codings, transform each matrix to
@@ -53,4 +72,10 @@ m <- gam(count ~ taxon, family = multinomial_long(d$site, d$taxon),
          data = d, method = "NCV",
          nei = long_nei(d$site, d$taxon, jackknife = TRUE))
 long_jackknife_covariance(m)
+# Use fitted probabilities to compare variances across codings.
+rows <- long_nei(d$site, d$taxon, jackknife = TRUE,
+                 jackknife_scale = "probability")
+fit <- gam(count ~ taxon, family = multinomial_long(d$site, d$taxon),
+           data = d, method = "NCV", nei = rows)
+attr(fit$Ve, "inv.learn")
 }

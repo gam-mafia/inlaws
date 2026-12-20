@@ -14,12 +14,25 @@ predict_multinomial_long(
   newdata = NULL,
   group = NULL,
   category = NULL,
-  se.fit = FALSE
+  se.fit = FALSE,
+  unconditional = FALSE
 )
 
-long_nei(group, category, nei = NULL, jackknife = NULL)
+long_nei(
+  group,
+  category,
+  nei = NULL,
+  jackknife = NULL,
+  jackknife_scale = c("coefficient", "probability")
+)
 
-multinomial_long_nei(group, category, nei = NULL, jackknife = NULL)
+multinomial_long_nei(
+  group,
+  category,
+  nei = NULL,
+  jackknife = NULL,
+  jackknife_scale = c("coefficient", "probability")
+)
 }
 \arguments{
 \item{group, category}{Vectors in data row order identifying the sampling
@@ -33,8 +46,15 @@ formula and pass the same column to the family.}
 \item{newdata}{A complete data frame to predict on, or \code{NULL} for the
 original observations.}
 
-\item{se.fit}{If true, compute delta-method standard errors conditional
-on the fitted smoothing parameters and any supplied loadings.}
+\item{se.fit}{If true, compute delta-method standard errors, conditional
+on any supplied loadings.}
+
+\item{unconditional}{With \code{se.fit = TRUE}, include mgcv's approximation
+to smoothing parameter uncertainty using
+\code{vcov(object, unconditional = TRUE)}? If that covariance is unavailable,
+the function warns and uses the conditional covariance. The default
+\code{FALSE} conditions on the fitted smoothing parameters. Both choices
+retain any whole-group jackknife adjustment.}
 
 \item{nei}{Optional list of neighbourhoods indexed by position in
 \code{unique(group)}, in order of first appearance. Supply the group
@@ -47,6 +67,11 @@ The default leaves out each group in turn.}
 with NCV or QNCV. The default \code{NULL} uses \code{nei$jackknife} if supplied
 and otherwise uses the usual model covariance. An explicit \code{TRUE}
 or \code{FALSE} overrides the setting in the group-level list.}
+
+\item{jackknife_scale}{Scale used to calculate the multiplier for the
+jackknife correction. The default \code{"coefficient"} follows mgcv.
+The experimental \code{"probability"} uses the category probabilities at
+the fitted groups and requires \code{jackknife = TRUE}.}
 }
 \value{
 \code{multinomial_long()} returns a \code{general.family} object.
@@ -175,9 +200,12 @@ The adjustment affects \code{vcov()} and standard errors from
 \code{predict_multinomial_long()}. The fitted probabilities and smoothing
 criterion stay the same. The original covariance is available as
 \code{attr(fit$Ve, "Vp")} and \code{vcov(fit, freq = TRUE)} is unchanged.
-The bias correction depends on coefficient units and can change
-when the reference category changes. \code{\link[=long_jackknife_covariance]{long_jackknife_covariance()}}
-gives the unadjusted deletion covariance and describes the correction.
+The default correction depends on coefficient units and can change
+when the reference category changes. To compare variances on the
+probability scale instead, use \code{jackknife_scale = "probability"} in
+\code{long_nei()}. This uses each positive-weight group once, regardless
+of the magnitude of the weight or the count total. See
+\code{\link[=long_jackknife_covariance]{long_jackknife_covariance()}} for both calculations and limitations.
 }
 
 \examples{

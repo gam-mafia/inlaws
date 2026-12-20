@@ -143,6 +143,15 @@ expect_error(helper(list(a = c(1.5, 2:5), ma = 1:5)), "integer")
 expect_error(helper(list(a = c(1:5, 1), ma = 1:5)), "boundaries")
 group_jk <- list(a = 1:5, ma = 1:5, jackknife = TRUE)
 expect_equal(helper(group_jk), jk)
+expect_identical(long_nei(b$id, b$taxon, group_jk, jackknife_scale = "coefficient"), jk)
+expect_identical(long_nei(b$id, b$taxon, group_jk, jackknife_scale = "probability"),
+                 multinomial_long_nei(b$id, b$taxon, jackknife = TRUE,
+                                      jackknife_scale = "probability"))
+expect_error(long_nei(b$id, b$taxon, jackknife_scale = "probability"), "jackknife = TRUE")
+expect_error(long_nei(b$id, b$taxon, group_jk, jackknife = FALSE,
+                      jackknife_scale = "probability"), "jackknife = TRUE")
+expect_error(long_nei(b$id, b$taxon, jackknife = TRUE, jackknife_scale = "other"),
+             "coefficient")
 expect_equal(multinomial_long_nei(b$id, b$taxon, group_jk, jackknife = FALSE),
              multinomial_long_nei(b$id, b$taxon))
 expect_error(helper(list(a = 1:5, ma = 1:5, jackknife = 1)), "jackknife")

@@ -82,6 +82,17 @@ expected <- raw + alpha * (Vp - fit$Ve)
 expect_max_error(fit$Vp, expected, 1e-7)
 expect_numeric_equal(attr(fit$Ve, "inv.learn"), alpha, 1e-7)
 
+# On the probability scale, recover the original tensor design before
+# forming the trace ratio. Compare with full per-row quadratic forms.
+prob_nei <- long_nei(d$id, d$taxon, jackknife = TRUE, jackknife_scale = "probability")
+prob <- gam(G = G, method = "NCV", nei = prob_nei, sp = c(5, 1.5),
+            control = gam.control(epsilon = 1e-12))
+Z <- p * (G$X - rowsum(p * G$X, d$id)[d$id, ])
+Z <- Z[d$w > 0, ]
+ratio <- sum((Z %*% raw) * Z) / sum((Z %*% fit$Ve) * Z)
+expect_numeric_equal(attr(prob$Ve, "inv.learn"), ratio, 1e-7)
+expect_max_error(vcov(prob), raw + ratio * (Vp - fit$Ve), 1e-7)
+
 # Two fixed penalties, including one on the null space. Reuse prepared
 # setups and delete one complete group at a time in each design.
 wide_setup <- gam(form_wide, data = dat, weights = w, select = TRUE, fit = FALSE,

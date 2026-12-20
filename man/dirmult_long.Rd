@@ -12,7 +12,8 @@ predict_dirmult_long(
   newdata = NULL,
   group = NULL,
   category = NULL,
-  se.fit = FALSE
+  se.fit = FALSE,
+  unconditional = FALSE
 )
 }
 \arguments{
@@ -27,8 +28,15 @@ formula and pass the same column to the family.}
 \item{newdata}{A complete data frame to predict on, or \code{NULL} for the
 original observations.}
 
-\item{se.fit}{If true, compute delta-method standard errors conditional
-on the fitted smoothing parameters and any supplied loadings.}
+\item{se.fit}{If true, compute delta-method standard errors, conditional
+on any supplied loadings.}
+
+\item{unconditional}{With \code{se.fit = TRUE}, include mgcv's approximation
+to smoothing parameter uncertainty using
+\code{vcov(object, unconditional = TRUE)}? If that covariance is unavailable,
+the function warns and uses the conditional covariance. The default
+\code{FALSE} conditions on the fitted smoothing parameters. Both choices
+retain any whole-group jackknife adjustment.}
 }
 \value{
 \code{dirmult_long()} returns a \code{general.family} object.
@@ -75,14 +83,19 @@ jackknife covariance. Each deletion must leave a positive-weight group
 with a total greater than one. The held-out predictors in
 \code{attr(fit$NCV, "eta.cv")} are logits and log concentrations in expanded
 prediction row order. See \code{\link[=multinomial_long]{multinomial_long()}} for how repeated targets
-affect the score and smoothing uncertainty. The direct jackknife
-correction depends on coefficient coding. Extract the unadjusted
-matrix with \code{\link[=long_jackknife_covariance]{long_jackknife_covariance()}}. Use \code{\link[=n_compositions]{n_compositions()}}
+affect the score and smoothing uncertainty. The default jackknife
+correction depends on coefficient coding. The experimental option
+\code{jackknife_scale = "probability"} in \code{\link[=long_nei]{long_nei()}} uses the mean category
+probabilities to estimate one multiplier for the entire correction,
+including concentration effects. See \code{\link[=long_jackknife_covariance]{long_jackknife_covariance()}}
+for details and the unadjusted covariance. Use \code{\link[=n_compositions]{n_compositions()}}
 and \code{\link[=composition_bic]{composition_bic()}} for comparisons based on independent groups.
 
 \code{predict(object, type = "link")} and \code{fitted(object)} give logits and
 log concentrations. Use \code{predict_dirmult_long()} for mean category
-probabilities and concentrations. Predictions condition on any fitted
+probabilities and concentrations. With \code{se.fit = TRUE}, set
+\code{unconditional = TRUE} to include smoothing parameter uncertainty in
+both sets of standard errors. Predictions condition on any fitted
 random effects. As for \code{\link[=dirmult]{dirmult()}}, deviance is minus twice the weighted
 joint log likelihood and the null model retains the formula offsets.
 Deviance residuals are the square roots of these group contributions.

@@ -25,11 +25,21 @@
 #'   with NCV or QNCV. The default `NULL` uses `nei$jackknife` if supplied
 #'   and otherwise uses the usual model covariance. An explicit `TRUE`
 #'   or `FALSE` overrides the setting in the group-level list.
+#' @param jackknife_scale Scale used to calculate the multiplier for the
+#'   jackknife correction. The default `"coefficient"` follows mgcv.
+#'   The experimental `"probability"` uses the category probabilities at
+#'   the fitted groups and requires `jackknife = TRUE`.
 #' @param object A model fitted using `multinomial_long()`.
 #' @param newdata A complete data frame to predict on, or `NULL` for the
 #'   original observations.
-#' @param se.fit If true, compute delta-method standard errors conditional
-#'   on the fitted smoothing parameters and any supplied loadings.
+#' @param se.fit If true, compute delta-method standard errors, conditional
+#'   on any supplied loadings.
+#' @param unconditional With `se.fit = TRUE`, include mgcv's approximation
+#'   to smoothing parameter uncertainty using
+#'   `vcov(object, unconditional = TRUE)`? If that covariance is unavailable,
+#'   the function warns and uses the conditional covariance. The default
+#'   `FALSE` conditions on the fitted smoothing parameters. Both choices
+#'   retain any whole-group jackknife adjustment.
 #'
 #' @details
 #' The family drops the common intercept. With treatment
@@ -138,9 +148,12 @@
 #' `predict_multinomial_long()`. The fitted probabilities and smoothing
 #' criterion stay the same. The original covariance is available as
 #' `attr(fit$Ve, "Vp")` and `vcov(fit, freq = TRUE)` is unchanged.
-#' The bias correction depends on coefficient units and can change
-#' when the reference category changes. [long_jackknife_covariance()]
-#' gives the unadjusted deletion covariance and describes the correction.
+#' The default correction depends on coefficient units and can change
+#' when the reference category changes. To compare variances on the
+#' probability scale instead, use `jackknife_scale = "probability"` in
+#' `long_nei()`. This uses each positive-weight group once, regardless
+#' of the magnitude of the weight or the count total. See
+#' [long_jackknife_covariance()] for both calculations and limitations.
 #'
 #' @return `multinomial_long()` returns a `general.family` object.
 #'   `long_nei()` and its alias `multinomial_long_nei()` return a
@@ -275,8 +288,9 @@ multinomial_long <- function(group, category) {
 
 #' @rdname multinomial_long
 #' @export
-long_nei <- function(group, category, nei = NULL, jackknife = NULL) {
-  .ml_expand_nei(.ml_index(group, category), nei, jackknife)
+long_nei <- function(group, category, nei = NULL, jackknife = NULL,
+                     jackknife_scale = c("coefficient", "probability")) {
+  .ml_expand_nei(.ml_index(group, category), nei, jackknife, match.arg(jackknife_scale))
 }
 
 #' @rdname multinomial_long

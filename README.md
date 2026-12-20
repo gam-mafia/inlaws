@@ -247,7 +247,11 @@ with positive weight. Use `composition_bic(wide, long)` to compare models
 on that basis. The standard `BIC()` counts design rows, which depend on
 the layout. For whole-group jackknife fits, `long_jackknife_covariance(fit)`
 extracts the deletion covariance before the correction for smoothing bias.
-That correction depends on the units and coding of the coefficients.
+By default that correction depends on the units and coding of the
+coefficients. To base it on fitted category probabilities, try
+`long_nei(group, category, jackknife = TRUE, jackknife_scale = "probability")`.
+Both long-format prediction helpers accept `se.fit = TRUE, unconditional = TRUE`
+to include smoothing parameter uncertainty when available.
 
 With a version of gratia that supports the `gratia_grouped()` callback,
 `gratia::fitted_values(fit)` returns category probabilities and

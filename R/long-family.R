@@ -19,7 +19,7 @@
       if (!is.null(nei) && !is.null(object$NCV))
         object <- object$family$sum.ncv(object, nei)
       if (isTRUE(nei$group.jackknife))
-        object <- object$family$group.jackknife(object, G$Sl)
+        object <- object$family$group.jackknife(object, G, nei$group.scale)
     }),
     sum.ncv = .ml_sum_ncv, group.jackknife = .ml_jackknife,
     predict = function(...) stop("Use predict_multinomial_long() or predict_dirmult_long() ",

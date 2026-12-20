@@ -58,6 +58,13 @@ single <- gam(y ~ taxon, family = multinomial_long(s$id, s$taxon),
 ev <- eigen(long_jackknife_covariance(single), symmetric = TRUE)$values
 expect_true(abs(ev[2]) < 5 * .Machine$double.eps * ev[1])
 
+# Avoid regularising this null direction on the coefficient scale.
+singular <- gam(y ~ taxon, family = multinomial_long(s$id, s$taxon), data = s,
+                method = "NCV", nei = long_nei(s$id, s$taxon, jackknife = TRUE,
+                                                jackknife_scale = "probability"))
+expect_max_error(vcov(singular), long_jackknife_covariance(single), 1e-15)
+expect_true(abs(eigen(vcov(singular), symmetric = TRUE)$values[2]) < 1e-15)
+
 # Older objects did not retain the unadjusted matrix. Its null space
 # cannot be reconstructed by subtracting the bias correction.
 m1$long.jackknife <- NULL

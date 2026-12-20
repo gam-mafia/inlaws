@@ -61,7 +61,12 @@
   predictions of the same group when calculating smoothing uncertainty.
   Use `long_jackknife_covariance()` to inspect the deletion covariance
   before the correction for smoothing bias, which depends on the units
-  and coding of the coefficients.
+  and coding of the coefficients. The experimental
+  `jackknife_scale = "probability"` option in `long_nei()` estimates the
+  multiplier using fitted category probabilities for both long families.
+  With `se.fit = TRUE`, `predict_multinomial_long()` and
+  `predict_dirmult_long()` now accept `unconditional = TRUE` to include
+  smoothing parameter uncertainty when available.
 
 * Added `dirmult_long()` for overdispersed counts with one row per category.
   A second formula models the log concentration shared by a group.

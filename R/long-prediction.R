@@ -113,26 +113,38 @@
   list(predict = predict, draw = draw, discrete = TRUE)
 }
 
+.long_vcov <- function(object, unconditional) {
+  if (!isTRUE(unconditional) && !isFALSE(unconditional))
+    stop("unconditional must be TRUE or FALSE", call. = FALSE)
+  if (unconditional && is.null(object$Vc))
+    warning("Smoothness uncertainty corrected covariance not available. ",
+            "Using conditional standard errors.", call. = FALSE)
+  if (unconditional) stats::vcov(object, unconditional = TRUE) else object$Vp
+}
+
 #' @rdname multinomial_long
 #' @export
 predict_multinomial_long <- function(object, newdata = NULL, group = NULL,
-                                     category = NULL, se.fit = FALSE) {
+                                     category = NULL, se.fit = FALSE,
+                                     unconditional = FALSE) {
   if (!inherits(object, "gam") || !identical(object$family$family, "multinomial_long"))
     stop("Supply a fitted multinomial_long model", call. = FALSE)
   context <- .long_context(object, newdata, group, category)
-  out <- context$predict(stats::coef(object), Vb = if (se.fit) object$Vp)
+  V <- if (se.fit) .long_vcov(object, unconditional)
+  out <- context$predict(stats::coef(object), Vb = V)
   if (se.fit) out[c("fit", "se.fit")] else out$fit
 }
 
 #' @rdname dirmult_long
 #' @export
 predict_dirmult_long <- function(object, newdata = NULL, group = NULL,
-                                 category = NULL, se.fit = FALSE) {
+                                 category = NULL, se.fit = FALSE,
+                                 unconditional = FALSE) {
   if (!inherits(object, "gam") || !identical(object$family$family, "dirmult_long"))
     stop("Supply a fitted dirmult_long model", call. = FALSE)
   context <- .long_context(object, newdata, group, category)
   b <- stats::coef(object)
-  V <- if (se.fit) object$Vp
+  V <- if (se.fit) .long_vcov(object, unconditional)
   p <- context$predict(b, Vb = V)
   phi <- context$predict(b, "concentration", V)
   fit <- cbind(probability = p$fit, concentration = phi$fit)

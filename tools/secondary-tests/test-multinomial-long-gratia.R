@@ -277,3 +277,50 @@ if (have_grouped) {
     expect_true(render(ppc))
   }
 }
+
+# Both covariance choices should reach grouped predictions and coefficient
+# draws unchanged. Use a smooth signal and unequal group totals so either
+# dropping the correction or treating counts as probabilities is detectable.
+if (have_grouped) {
+  source(system.file("tinytest", "helpers-dirmult-smoothing.R", package = "inlaws",
+                     mustWork = TRUE), local = TRUE)
+  d <- d[1:73, ]
+  rows <- data.frame(id = seq_len(nrow(d)), taxon = factor(rep(letters[1:3], each = nrow(d))),
+                     count = c(d$y), x = d$x, z = d$z, w = d$w, o = d$o)
+  rows$b <- as.numeric(rows$taxon == "b")
+  rows$off <- rows$o * (rows$b - (rows$taxon == "c")) + rows$z
+  rows <- rows[sample.int(nrow(rows)), ]
+  first <- count ~ taxon + s(x, by = b, k = 5, bs = "cr", pc = 0.5) + offset(off)
+  total <- ave(rows$count, rows$id, FUN = sum)
+  for (two in c(FALSE, TRUE)) {
+    f <- if (two) list(first, ~ z + offset(o / 2)) else first
+    fam <- if (two) dirmult_long else multinomial_long
+    predict_long <- if (two) predict_dirmult_long else predict_multinomial_long
+    for (scale in c("coefficient", "probability")) {
+      nei <- long_nei(rows$id, rows$taxon, jackknife = TRUE, jackknife_scale = scale)
+      fit <- gam(f, family = fam(rows$id, rows$taxon), weights = w, data = rows,
+                 method = "NCV", nei = nei)
+      expect_true(max(abs(fit$Vp - fit$Vc)) > 1e-7)
+      for (uc in c(FALSE, TRUE)) {
+        ref <- predict_long(fit, se.fit = TRUE, unconditional = uc)
+        p <- as.matrix(ref$fit)[, 1L]
+        se <- as.matrix(ref$se.fit)[, 1L]
+        prob <- gratia::fitted_values(fit, unconditional = uc)
+        counts <- gratia::fitted_values(fit, unconditional = uc, quantity = "expectation")
+        expect_numeric_equal(prob$.fitted, p, 1e-10)
+        expect_numeric_equal(prob$.se, se, 1e-10)
+        expect_numeric_equal(counts$.se, total * se, 1e-10)
+
+        set.seed(71)
+        beta <- mgcv::rmvn(4, coef(fit), vcov(fit, unconditional = uc))
+        X <- model.matrix(fit)
+        k <- if (two) attr(X, "lpi")[[1L]] else seq_along(coef(fit))
+        eta <- X[, k, drop = FALSE] %*% t(beta[, k, drop = FALSE]) + rows$off
+        expected <- apply(exp(eta), 2L, function(v) v / ave(v, rows$id, FUN = sum))
+        draws <- gratia::fitted_samples(fit, n_draws = 4, seed = 71,
+                                        mvn_method = "mgcv", unconditional = uc)
+        expect_numeric_equal(draws$.fitted, expected, 1e-9)
+      }
+    }
+  }
+}
