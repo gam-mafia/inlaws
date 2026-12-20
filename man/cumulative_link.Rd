@@ -47,10 +47,16 @@ and (with a sufficiently recent mgcv) NCV with \code{discrete = TRUE}.
 Discrete fitting supports fREML and NCV. As for \code{ocat()}, bam estimates
 thresholds conditionally within its fitting iteration, rather than by
 gam's outer smoothing criterion. Bam NCV uses the working linear model.
-Cauchit likelihoods are not globally concave: use care with convergence.
-In mgcv 1.9-4, cauchit \code{gam(method="ML")} fits with no penalized terms
-can fail in the native solver; \code{bam(method="ML")} is an alternative
-(tight convergence tolerances may be needed). Smooth-model ML is supported.
+
+The cauchit likelihood is not globally concave. Check convergence carefully.
+With \code{link = "cauchit"}, \code{gam(method = "ML")} requires strictly positive
+case weights because zero weights can cause mgcv to terminate R.
+Omit zero-weight rows before fitting or use REML. This applies to binary
+responses and to both fixed and estimated thresholds. Other cumulative
+links and \code{bam()} still allow zero weights.
+Even with positive weights, cauchit ML fits without penalized terms can
+fail in mgcv's native solver. For these models, consider
+\code{bam(method = "ML")} with tight convergence tolerances.
 \code{MASS::polr()} clips latent CDF arguments at +/-100 when fitting, which
 materially affects Cauchy tails, so its cauchit estimates can differ.
 

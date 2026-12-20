@@ -251,8 +251,12 @@
   and `nei$d` or explicitly disable the jackknife.
 
 * Stop before the mgcv ML penalty calculation can terminate R when
-  `gam()` fits `gpoisson()` or `weibull()` with zero case weights.
-  Omit zero-weight rows before using ML or use REML.
+  `gam()` fits `gpoisson()`, `weibull()` or `cumulative_link(link = "cauchit")`
+  with zero case weights. Omit zero-weight rows before using ML or use REML.
+
+* Preserve empty threshold derivative matrices for binary
+  `cumulative_link()` models with zero case weights. These fits could fail
+  even with REML.
 
 * With identity and square-root links, `nbls()` now returns `NA` for the
   predicted mean and its standard error outside the positive predictor

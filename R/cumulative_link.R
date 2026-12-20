@@ -30,10 +30,16 @@
 #' Discrete fitting supports fREML and NCV. As for `ocat()`, bam estimates
 #' thresholds conditionally within its fitting iteration, rather than by
 #' gam's outer smoothing criterion. Bam NCV uses the working linear model.
-#' Cauchit likelihoods are not globally concave: use care with convergence.
-#' In mgcv 1.9-4, cauchit `gam(method="ML")` fits with no penalized terms
-#' can fail in the native solver; `bam(method="ML")` is an alternative
-#' (tight convergence tolerances may be needed). Smooth-model ML is supported.
+#'
+#' The cauchit likelihood is not globally concave. Check convergence carefully.
+#' With `link = "cauchit"`, `gam(method = "ML")` requires strictly positive
+#' case weights because zero weights can cause mgcv to terminate R.
+#' Omit zero-weight rows before fitting or use REML. This applies to binary
+#' responses and to both fixed and estimated thresholds. Other cumulative
+#' links and `bam()` still allow zero weights.
+#' Even with positive weights, cauchit ML fits without penalized terms can
+#' fail in mgcv's native solver. For these models, consider
+#' `bam(method = "ML")` with tight convergence tolerances.
 #' `MASS::polr()` clips latent CDF arguments at +/-100 when fitting, which
 #' materially affects Cauchy tails, so its cauchit estimates can differ.
 #'
@@ -171,6 +177,7 @@ cumulative_link <- function(R = NULL,
     a <- c(a[1L] - 1, a, a[length(a)] + 1)
     mustart <- (a[y] + a[y + 1L])/2
   })
+  if (link == "cauchit") fam <- .inlaws_positive_ml_family(fam)
   fam$postproc <- function(family, y, prior.weights, fitted, linear.predictors,
                            offset, intercept) {
     null_dev <- utils::getFromNamespace("find.null.dev", "mgcv")
@@ -349,7 +356,13 @@ fix.family.link.cumulative_link.family <- function(fam) {
   h[which(is.infinite(hi) | dh_ratio == 0), ] <- 0
   r <- sweep(h - l, 2L, c(-1, 1, -1, 1), `*`)
   r1 <- r[, 1L]; r2 <- r[, 2L]; r3 <- r[, 3L]; r4 <- r[, 4L]
-  mul <- function(x) { z <- -2 * wt * x; z[wt == 0] <- 0; z }
+  mul <- function(x) {
+    z <- -2 * wt * x
+    # Binary responses have no threshold increments. Logical assignment
+    # would expand an n x 0 derivative matrix into a vector containing NAs.
+    if (length(z)) z[wt == 0] <- 0
+    z
+  }
   out <- list(D = mul(lp), Dmu = mul(r1), Dmu2 = mul(r2 - r1^2))
   out$EDmu2 <- out$Dmu2
   if (level < 1L) return(out)

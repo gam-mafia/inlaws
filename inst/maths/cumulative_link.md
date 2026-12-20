@@ -320,7 +320,7 @@ is positive so the squared residual retains its deviance contribution.
 
 | Engine | Supported smoothing selection |
 | --- | --- |
-| gam | REML, ML, NCV |
+| gam | REML, ML, NCV, QNCV |
 | bam, ordinary | REML, ML, fREML |
 | bam, discrete | fREML, NCV (mgcv 1.9-3 or later) |
 
@@ -331,9 +331,16 @@ linear model criterion, whereas gam NCV evaluates the ordinal model loss using
 approximate leave-neighbourhood-out updates. Neither is exact repeated refitting.
 Gam does not acquire bam's fast-REML algorithm by requesting `method="fREML"`.
 
-A specific limitation observed with mgcv 1.9-4 is a native solver failure for
-cauchit `gam(method="ML")` with **no penalized terms** and negative observation
-curvature. Smooth-model ML and NCV are tested. For purely parametric cauchit ML,
+For cauchit, some observations can have negative working weights even when
+all case weights are nonnegative. Combined with a zero case weight, this can
+cause the native ML penalty calculation in mgcv to terminate R. The family
+therefore requires positive case weights for cauchit `gam(method = "ML")`,
+including binary responses and fixed thresholds. Omit zero-weight rows or
+use REML. Ordinary `bam()` fits ML on its working Gaussian model separately.
+
+Even with positive case weights, cauchit `gam(method = "ML")` can fail in the
+native solver with **no penalized terms** and negative observation curvature.
+For purely parametric cauchit ML,
 use `bam(method="ML")` with tight iteration tolerances, or a dedicated optimizer.
 The family does not replace the observed likelihood Hessian by a positive
 surrogate to disguise this engine limitation.
@@ -358,7 +365,10 @@ against central differences and mgcv's logistic derivatives. They compare
 unpenalized ML probabilities and thresholds with `MASS::polr()` for four links
 and an independent exact-likelihood optimizer for cauchit. They also cover
 fixed thresholds, distribution boundaries, simulation, prediction standard
-errors, binary reductions, weighting and serialization. The weekly tests in
+errors, binary reductions, weighting and serialization.
+`inst/tinytest/test-cumulative-link-ml-weights.R` checks the cauchit weight
+restriction for direct fits and reused setups, alongside permitted fits.
+The weekly tests in
 `tools/secondary-tests/test-cumulative-link-fitting-methods.R` exercise the
 full set of GAM and BAM fitting methods and grouped NCV. Numerical
 agreement of small examples does not guarantee convergence for every dataset.
