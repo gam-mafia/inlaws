@@ -37,3 +37,41 @@ compare_factor(f, y[1, 1:2, drop = FALSE], rbind(c(0.2, 0.55)))
 f <- multinomial_logistic_normal(4, rank = 1, dispersion = "category")
 compare_factor(f, y, cbind(mu, log(0.4), log(0.5), log(0.2), log(0.3), log(0.6),
                            load[, 1:4]))
+
+# At each grid point the zero-SD calculation needs that composition's
+# own counts, log odds (including offsets), and loading multipliers.
+factor_grid <- getFromNamespace(".mln_factor_deriv", "inlaws")
+check_counts <- function(large) {
+  previous <- options(inlaws.mln.stage = 0L)
+  on.exit(options(previous))
+  f <- multinomial_logistic_normal(4, sigma = 0, rank = 3, refcat = 3,
+                                   sparse_level = 4, anchors = c(5, 2, 1))
+  y <- rbind(c(17L, 0L, 0L, 0L, 0L), c(0L, 3L, 5L, 0L, 2L),
+             c(7L, 1L, 0L, 3L, 0L))
+  offset <- c(0.1, -0.3, 0.4)
+  eta <- matrix(sin(seq_len(3L * f$nlp)) / 5, 3L)
+  eta[, 1L] <- c(40, -0.1, 0.5) + offset
+  # The total crosses 1e5 although no single category count does.
+  if (large) {
+    y[2L, ] <- c(25001L, 25002L, 25003L, 25004L, 0L)
+    eta[2L, ] <- eta[2L, ] / 100
+    eta[2L, 4L] <- -12
+  }
+  run <- function(d, limit) {
+    factor_grid(y, eta, c(1, 0.7, 0), f, d, scores = TRUE, max_entries = limit)
+  }
+  ref <- run(3L, Inf)
+  options(inlaws.mln.stage = 8L)
+  # Split the signed grid into slices with a short final slice.
+  for (d in 0:3) for (limit in c(Inf, 3000L)) {
+    z <- run(d, limit)
+    expect_identical(names(z), names(ref)[seq_along(z)])
+    expect_reference_equal(unlist(z), unlist(ref[names(z)]), 2e-9,
+                           info = paste(large, d, limit))
+    # A naive 1 - p loses the rare tail completely in this row.
+    if (d >= 1L) expect_true(abs(z$l1[1L, 1L] / ref$l1[1L, 1L] - 1) < 1e-10)
+    if (d >= 2L) expect_true(abs(z$l2[1L, 1L] / ref$l2[1L, 1L] - 1) < 1e-10)
+  }
+}
+check_counts(FALSE)
+check_counts(TRUE)

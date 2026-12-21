@@ -28,10 +28,20 @@ count_model <- local_copy(".multinomial_deriv",
 conditional <- local_copy(".mln_deriv",
     .multinomial_deriv = count_model,
     .mln_block = local_copy(".mln_block", .Call = wrap("quadrature", base::.Call)))
+# Stage 8h can compute conditional multinomial derivatives inside the
+# factor batch. Keep those calls out of the posterior moment clock.
+moments_call <- wrap("moments", base::.Call)
+counts_call <- wrap("conditional", base::.Call)
+batch_call <- function(entry, ...) {
+  if (identical(entry, ns$C_mln_factor_counts))
+    counts_call(entry, ...)
+  else
+    moments_call(entry, ...)
+}
 batch <- local_copy(".mln_factor_batch",
     .mln_factor_shift = wrap("shift", ns$.mln_factor_shift),
     .mln_deriv = wrap("conditional", conditional),
-    .Call = wrap("moments", base::.Call))
+    .Call = batch_call)
 integrate_factors <- local_copy(".mln_factor_deriv",
     .mln_product_grid = wrap("grid", ns$.mln_product_grid),
     .mln_product_points = wrap("points", ns$.mln_product_points),

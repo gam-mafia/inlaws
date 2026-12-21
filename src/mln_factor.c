@@ -7,6 +7,7 @@
 #include <R.h>
 #include <Rinternals.h>
 #include <limits.h>
+#include <math.h>
 #include <string.h>
 #include "mln_parallel.h"
 
@@ -51,6 +52,106 @@ static double *result_matrix(SEXP ans, int which, int n, int p)
     SET_VECTOR_ELT(ans, which, mat);
     UNPROTECT(1);
     return REAL(mat);
+}
+
+/* Exact conditional multinomial on the factor grid. Each row of counts
+   contains the reference count, the remaining counts in predictor order,
+   the total and the log multinomial coefficient. Row indices cycle once
+   per node. Work on one shifted composition at a time. */
+SEXP mln_factor_counts(SEXP counts, SEXP eta, SEXP loading, SEXP rows,
+                       SEXP nodes, SEXP ord)
+{
+    check_matrix(counts, REALSXP);
+    check_matrix(eta, REALSXP);
+    check_matrix(nodes, REALSXP);
+    const int n = Rf_nrows(eta), q = Rf_ncols(eta);
+    const int nm = Rf_nrows(nodes), rank = Rf_ncols(nodes);
+    if (TYPEOF(loading) != VECSXP || XLENGTH(loading) != rank || rank > MLN_MAX_RANK ||
+        Rf_nrows(counts) != n || Rf_ncols(counts) - 3 != q ||
+        TYPEOF(rows) != INTSXP || XLENGTH(rows) < 1 || nm % XLENGTH(rows) ||
+        TYPEOF(ord) != INTSXP || XLENGTH(ord) != 1)
+        Rf_error("Invalid multinomial factor grid");
+    const int d = INTEGER(ord)[0], len = LENGTH(rows);
+    if (d < 0 || d > 2) Rf_error("Invalid factor count derivative order");
+    const int *ix = INTEGER(rows);
+    for (int i = 0; i < len; ++i)
+        if (ix[i] < 1 || ix[i] > n) Rf_error("Invalid factor row");
+    const double *B[MLN_MAX_RANK];
+    for (int k = 0; k < rank; ++k) {
+        SEXP v = VECTOR_ELT(loading, k);
+        check_matrix(v, REALSXP);
+        if (Rf_nrows(v) != n || Rf_ncols(v) != q) Rf_error("Invalid factor loadings");
+        B[k] = REAL(v);
+    }
+
+    SEXP ans = PROTECT(Rf_allocVector(VECSXP, d + 1));
+    SET_VECTOR_ELT(ans, 0, Rf_allocVector(REALSXP, nm));
+    double *mass = REAL(VECTOR_ELT(ans, 0));
+    double *score = d ? result_matrix(ans, 1, nm, q) : NULL;
+    double *p = NULL, *comp = NULL, *total = NULL;
+    if (d == 2) {
+        /* Supply the diagonal and rank-one factors of the conditional
+           Hessian. Expand them only for the current 64-node block. */
+        SEXP parts = PROTECT(Rf_allocVector(VECSXP, 3));
+        SET_VECTOR_ELT(ans, 2, parts);
+        p = result_matrix(parts, 0, nm, q);
+        comp = result_matrix(parts, 1, nm, q);
+        total = result_matrix(parts, 2, len, 1);
+        UNPROTECT(1);
+    }
+    const double *y = REAL(counts), *mu = REAL(eta), *u = REAL(nodes);
+    double *z = (double *) R_alloc(q + 1, sizeof(double));
+    for (int i = 0; i < nm; ++i) {
+        if ((i & 4095) == 0) R_CheckUserInterrupt();
+        const int row = ix[i % len] - 1;
+        const double N = y[row + (R_xlen_t)(q + 1) * n];
+        if (total && i < len) total[i] = N;
+        z[0] = 0;
+        int top = 0, finite = 1;
+        for (int j = 0; j < q; ++j) {
+            const R_xlen_t a = row + (R_xlen_t)j * n;
+            double v = mu[a];
+            for (int k = 0; k < rank; ++k) {
+                double offset = B[k][a] * u[i + (R_xlen_t)k * nm];
+                v += offset;
+            }
+            if (!R_FINITE(v)) finite = 0;
+            z[j + 1] = v;
+            if (v > z[top]) top = j + 1;
+        }
+        /* Overflow in a trial shift puts zero mass on this node. */
+        if (!finite) {
+            mass[i] = R_NegInf;
+            if (d) for (int j = 0; j < q; ++j) {
+                const R_xlen_t a = i + (R_xlen_t)j * nm;
+                score[a] = 0;
+                if (p) { p[a] = 0; comp[a] = 1; }
+            }
+            continue;
+        }
+        /* Exclude one maximum so log1p and expm1 retain rare tails. */
+        long double tail = 0, lp = 0;
+        for (int j = 0; j <= q; ++j)
+            if (j != top) tail += exp(z[j] - z[top]);
+        const double norm = log1p((double)tail);
+        for (int j = 0; j <= q; ++j) {
+            const double logp = (z[j] - z[top]) - norm;
+            const double count = y[row + (R_xlen_t)j * n];
+            if (count > 0) {
+                double value = count * logp;
+                lp += value;
+            }
+            if (!j || !d) continue;
+            const R_xlen_t a = i + (R_xlen_t)(j - 1) * nm;
+            const double prob = exp(logp), complement = -expm1(logp);
+            const double yes = count * complement, no = (N - count) * prob;
+            score[a] = yes - no;
+            if (p) { p[a] = prob; comp[a] = complement; }
+        }
+        mass[i] = y[row + (R_xlen_t)(q + 2) * n] + (double)lp;
+    }
+    UNPROTECT(1);
+    return ans;
 }
 
 static void loading_map(SEXP map, int q, int rank, int *base, int *axis)
@@ -116,16 +217,33 @@ SEXP mln_factor_metric(SEXP metric, SEXP u, SEXP map, SEXP nq)
 
 /* A single posterior grid block. Workers share the conditional moments
    and own disjoint packed columns. Interleave first indices to balance
-   the decreasing lengths of the triangular slices. Each sum traverses
-   nodes in serial order, including across successive blocks. */
+   the decreasing lengths of the triangular slices. Each sum uses a
+   fixed order independent of the number of workers. */
 typedef struct {
     int n, nm, p, q, rank, block, len, row, first, workers, from, to;
+    int compact;
     double weight;
     const int *base, *axis;
     const double *w, *g, *H, *T;
     double (*mult)[64], (*monomial)[64];
     double *h, *d2, *d3;
 } FactorBlock;
+
+/* The exact multinomial Hessian for one observation and one block.
+   Its packed columns are contiguous even when several observations
+   are interleaved at successive nodes in the input. */
+static void count_hessian(double *out, const double *p, const double *comp,
+                          double total, int n, int nm, int q, int len, int block)
+{
+    for (int a = 0; a < q; ++a) {
+        const double *pa = p + (R_xlen_t)a * nm;
+        for (int b = a; b < q; ++b, out += block) {
+            const double *pb = (a == b ? comp : p) + (R_xlen_t)b * nm;
+            for (int t = 0; t < len; ++t)
+                out[t] = total * pa[t * n] * (a == b ? -pb[t * n] : pb[t * n]);
+        }
+    }
+}
 
 /* Marginal Hessian = E[H] + E[g g'], g centred. */
 static void factor_hessian(void *context, size_t worker)
@@ -139,11 +257,26 @@ static void factor_hessian(void *context, size_t worker)
         for (int b = a; b < p; ++b, ++pair) {
             const double *gb = x->g + (R_xlen_t)b * block;
             const double *ub = x->mult[x->axis[b]];
-            const double *partial = x->H + x->first +
-                x->nm * pair_id(x->q, x->base[a], x->base[b]);
+            const R_xlen_t col = pair_id(x->q, x->base[a], x->base[b]);
+            const double *partial = x->H + (x->compact ? col * block : x->first + x->nm * col);
             double sum = 0;
-            for (int t = 0; t < x->len; ++t) {
-                double hab = partial[t * x->n] * (ua[t] * ub[t]);
+            int t = 0;
+            if (x->compact) {
+                /* Independent lanes shorten the dependency chain. Keep
+                   the reduction tree fixed across worker counts. */
+                double lane[8] = {0};
+                for (; t + 8 <= x->len; t += 8) {
+                    for (int k = 0; k < 8; ++k) {
+                        const int j = t + k;
+                        double hab = partial[j] * (ua[j] * ub[j]);
+                        lane[k] += x->w[j] * (ga[j] * gb[j] + hab);
+                    }
+                }
+                for (int k = 0; k < 4; ++k) lane[k] += lane[k + 4];
+                sum = (lane[0] + lane[1]) + (lane[2] + lane[3]);
+            }
+            for (; t < x->len; ++t) {
+                double hab = partial[x->compact ? t : t * x->n] * (ua[t] * ub[t]);
                 if (x->h) x->h[pair * block + t] = hab;
                 sum += x->w[t] * (ga[t] * gb[t] + hab);
             }
@@ -221,10 +354,23 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
         XLENGTH(wt) != n || XLENGTH(post) != Rf_nrows(l1) || q > INT_MAX - count)
         Rf_error("Invalid dimensions for factor moments");
     const int p = q + count, nm = Rf_nrows(l1);
-    if (order >= 2) {
+    const int compact = order == 2 && !combine && TYPEOF(l2) == VECSXP;
+    const double *cp = NULL, *cc = NULL, *total = NULL;
+    if (order >= 2 && pairs(p) > INT_MAX) Rf_error("Too many factor derivatives");
+    if (compact) {
+        if (XLENGTH(l2) != 3) Rf_error("Invalid multinomial Hessian factors");
+        for (int j = 0; j < 3; ++j) {
+            SEXP v = VECTOR_ELT(l2, j);
+            check_matrix(v, REALSXP);
+            if (Rf_nrows(v) != (j == 2 ? n : nm) || Rf_ncols(v) != (j == 2 ? 1 : q))
+                Rf_error("Invalid multinomial Hessian dimensions");
+        }
+        cp = REAL(VECTOR_ELT(l2, 0));
+        cc = REAL(VECTOR_ELT(l2, 1));
+        total = REAL(VECTOR_ELT(l2, 2));
+    } else if (order >= 2) {
         check_matrix(l2, REALSXP);
-        if ((double)p * (p + 1.0) / 2 > INT_MAX ||
-            Rf_nrows(l2) != nm || Rf_ncols(l2) != pairs(q))
+        if (Rf_nrows(l2) != nm || Rf_ncols(l2) != pairs(q))
             Rf_error("Invalid conditional factor Hessian");
     }
     if (trace) {
@@ -249,12 +395,13 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
     double *d2 = order >= 2 ? result_matrix(ans, 1, n, (int)pairs(p)) : NULL;
     double *d3 = order >= 3 ? result_matrix(ans, 2, n, trace ? p : (int)triples(p)) : NULL;
     const double *prob = REAL(post), *nodes = combine ? NULL : REAL(u), *weight = REAL(wt);
-    const double *G = REAL(l1), *H = order >= 2 ? REAL(l2) : NULL;
+    const double *G = REAL(l1), *H = order >= 2 && !compact ? REAL(l2) : NULL;
     const double *T = order >= 3 ? REAL(l3) : NULL;
 
     /* For the third derivative all pairs are reused. Limit the workspace
        to 64 nodes per pair, even for fine product rules. */
     const int block = m < 64 ? m : 64;
+    double *curvature = compact ? (double *) R_alloc((size_t)pairs(q) * block, sizeof(double)) : NULL;
     double *mean = (double *) R_alloc(p, sizeof(double));
     double *g = order >= 2 ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
     double *h = order >= 3 ? (double *) R_alloc((size_t)pairs(p) * block, sizeof(double)) : NULL;
@@ -273,7 +420,8 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
         factor_workers(threads, span, triples(p), block) : 1;
     FactorBlock job = {
         .n = n, .nm = nm, .p = p, .q = q, .rank = rank, .block = block,
-        .base = base, .axis = axis, .w = w, .g = g, .H = H, .T = T,
+        .base = base, .axis = axis, .w = w, .g = g, .H = compact ? curvature : H, .T = T,
+        .compact = compact,
         .mult = mult, .monomial = monomial, .h = h, .d2 = d2, .d3 = d3
     };
     for (int i = 0; i < n; ++i) {
@@ -306,6 +454,8 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
                 for (int t = 0; t < len; ++t)
                     gj[t] = partial[t * n] * mult[axis[j]][t] - mean[j];
             }
+            if (compact)
+                count_hessian(curvature, cp + first, cc + first, total[i], n, nm, q, len, block);
             job.len = len;
             job.row = i;
             job.first = first;

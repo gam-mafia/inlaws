@@ -30,7 +30,9 @@ and numerical agreement after refining the intercept-only model.
 factors and separates the costs of likelihood, score and Hessian
 calculations at 30 and 70 categories.
 [Stage 8g](stage8g/README.md) reduces the cost of quadrature over
-independent logit variation.
+independent logit variation. [Stage 8h](stage8h/README.md) measures
+time and allocations for blocked multinomial derivatives with zero
+independent SDs.
 
 ## Results
 

@@ -71,7 +71,7 @@ write.csv(calls, paste0(prefix, "-calls.csv"), row.names = FALSE)
 stopifnot(g$outer.info$conv == "full convergence", is.finite(g$null.deviance),
           all(is.finite(coef(g))), all(is.finite(g$sp)), all(post > 0),
           sum(calls$moments) > 0, sum(calls$conditional) > 0,
-          if (large) sum(calls$packed) > 0 else sum(calls$quadrature) > 0)
+          if (large) sum(calls$quadrature) == 0 else sum(calls$quadrature) > 0)
 result <- list(case = label, rank = r, n = nrow(d), J = ncol(d$y), threads = threads,
                nodes = nrow(f$sparse.grid$nodes), time = time, post = post, calls = calls,
                predictors = predictors, final = g$linear.predictors, par = coef(g),

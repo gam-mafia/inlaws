@@ -301,6 +301,18 @@ before normalisation. Retain the log-Jacobian for counts above 100,000
 or a joint log mass at the inner mode below log(DBL_MIN), where rounding
 can affect the centred moments.
 
+With zero independent variation, the conditional model is multinomial.
+For totals up to 100,000, compute its counting constant once per sample.
+For each shifted logit vector, exclude a maximum before computing the
+log normaliser and use `-expm1(log p)` for the complement. The conditional
+Hessian is `N (p p' - diag(p))` on the non-reference coordinates. Retain
+probabilities and their complements and reconstruct its packed entries
+for at most 64 nodes at a time. This avoids an array with one column
+per pair and one row per sample and node. Eight independent sums within
+each block use the same reduction tree for all thread counts. Larger
+totals retain the conditional binomial calculation. Third derivatives
+continue to use the original packed or contracted kernels.
+
 ## Null deviance
 
 After smoothness selection, fit a separate unpenalised intercept for

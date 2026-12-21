@@ -33,7 +33,8 @@ probe <- function(J, r, mixed) {
     stopifnot(identical(z, ref$value, num.eq = FALSE),
               (totals["moments"] > 0) == (order > 0L),
               (totals["quadrature"] > 0) == mixed,
-              (totals["packed"] > 0) == (!mixed && order == 2L))
+              (totals["packed"] > 0) == (!mixed && order == 2L &&
+                 is.null(ns$C_mln_factor_counts)))
     ans[[length(ans) + 1L]] <- data.frame(J, rank = r, mixed, p = ncol(eta),
         rows = nrow(y), order, rep = i, seconds = elapsed, as.list(totals),
         allocated_mib = ref$mib, largest_mib = ref$largest)

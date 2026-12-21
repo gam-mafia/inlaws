@@ -6,6 +6,7 @@
 extern SEXP mln_parallel(void);
 extern SEXP mln_inner(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP mln_block(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP mln_factor_counts(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP mln_factor(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP mln_gh_accumulate(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP mln_gh(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -26,6 +27,7 @@ static const R_CallMethodDef call_methods[] = {
     {"mln_parallel", (DL_FUNC) &mln_parallel, 0},
     {"mln_inner",  (DL_FUNC) &mln_inner,  7},
     {"mln_block",  (DL_FUNC) &mln_block,  8},
+    {"mln_factor_counts", (DL_FUNC) &mln_factor_counts, 6},
     {"mln_factor", (DL_FUNC) &mln_factor, 9},
     {"mln_gh_accumulate", (DL_FUNC) &mln_gh_accumulate, 8},
     {"mln_gh",     (DL_FUNC) &mln_gh,     8},

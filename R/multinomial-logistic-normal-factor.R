@@ -248,12 +248,19 @@
   for (s in seq_along(starts)) {
     start <- starts[s]
     end <- ends[s]
-    at <- rep(ix, end - start + 1L)
     idx <- seq.int((start - 1L) * len + 1L, end * len)
     nodes <- if (chunk >= m) u else u[idx, , drop = FALSE]
-    shifted <- .mln_factor_shift(eta, loading, at, nodes)
-    A <- if (direct) .Call(C_mln_factor_metric, metric, nodes, map, as.integer(base$nlp))
-    z <- .mln_deriv(y[at, , drop = FALSE], shifted, NULL, base, order, metric = A)
+    if (!is.null(base$node.counts)) {
+      # l2 holds probabilities, tail complements and totals until mix().
+      z <- .Call(C_mln_factor_counts, base$node.counts, eta, loading, ix,
+                 nodes, as.integer(order))
+      names(z) <- c("l0", "l1", "l2")[seq_along(z)]
+    } else {
+      at <- rep(ix, end - start + 1L)
+      shifted <- .mln_factor_shift(eta, loading, at, nodes)
+      A <- if (direct) .Call(C_mln_factor_metric, metric, nodes, map, as.integer(base$nlp))
+      z <- .mln_deriv(y[at, , drop = FALSE], shifted, NULL, base, order, metric = A)
+    }
     logw[idx] <- logw[idx] + z$l0
     if (!native) next
     post <- .mln_normalise(logw[idx], len)
@@ -328,6 +335,17 @@
     product <- .mln_product_grid(y, conditional, loading, base, rule)
     if (!lazy) grid <- .mln_product_points(product, seq_len(n))
   }
+  # For ordinary totals the counting constant is shared by all nodes
+  # of a composition. Keep the stable binomial path for large totals.
+  if (order <= 2L && .mln_stage() >= 2L && !is.null(base$sigma) && all(base$sigma == 0)) {
+    total <- rowSums(y)
+    if (all(total <= 1e5)) {
+      counts <- y[, c(ref, seq_len(K + 1L)[-ref]), drop = FALSE]
+      constant <- lgamma(total + 1) - rowSums(lgamma(counts + 1))
+      base$node.counts <- cbind(counts, total, constant)
+      if (!is.double(conditional)) storage.mode(conditional) <- "double"
+    }
+  }
   native <- order > 0L && .mln_stage() >= 2L
   if (!native) map <- .mln_factor_map(family, order)
   l0 <- numeric(n)
@@ -349,6 +367,7 @@
   if (family$rank >= 3L && (native || !order)) {
     # Traces need only a conditional metric and Hessian at each node.
     width <- if (direct) choose(q + 1L, 2L) else entries
+    if (!is.null(base$node.counts) && order == 2L) width <- 3L * q
     if (is.null(max_entries)) {
       # A merge may hold two partials, their stacked copy and the result.
       # Keep the whole rule if that work would offset the storage saved.
