@@ -317,7 +317,7 @@ Run the following commands from the repository's parent directory.
 
 ```sh
 R CMD build inlaws
-R CMD check --no-manual inlaws_0.0.0.9000.tar.gz
+R CMD check --no-manual inlaws_0.0.0.9001.tar.gz
 ```
 
 Regenerate documentation with `roxygen2::roxygenise("inlaws")` after editing

@@ -1,39 +1,25 @@
-# inlaws 0.0.0.9000
+# inlaws 0.0.0.9001
 
 ## New features
 
-* Added `multinomial_logistic_normal()` for grouped counts with Gaussian
-  variation in the underlying logits. Estimate a standard deviation for
-  all categories, each category or groups of categories, or supply fixed
-  values. `multinomial_logistic_normal_pool()` partially pools log standard
-  deviations across all categories or within groups. The family supports
-  REML, NCV and QNCV in `gam()`, marginal mean proportions, joint simulation
-  and gratia diagnostics with quantile residuals by default. Set `rank`
-  to 1 through 5 to estimate residual factors jointly with the GAM. For
-  multiple factors the model chooses anchors automatically or uses the
-  supplied categories. With three to five factors, set `sparse_level`
-  to integrate the joint likelihood and its derivatives on an adaptive
-  nested sparse grid. `multinomial_logistic_normal_loadings()` and
-  `multinomial_logistic_normal_scores()` support principal axes, varimax
-  and Procrustes alignment, including rotation of the conditional score
-  covariance. `multinomial_logistic_normal_covariance()` includes the
-  factor contribution. Compiled quadrature and derivative calculations
-  speed up fitting. With zero independent dispersion, the family can
-  compute the conditional Hessian in small blocks of factor nodes.
-  Factor models can initialise the null fit on a smaller grid before
-  refining it on the requested rule. With four or five factors and free
-  smoothing parameters, EFS automatically tries a smaller grid for
-  initialisation unless you supply `start` to `gam()`. REML with BFGS
-  computes traces during integration, avoiding storage of all third
-  derivatives. Set `ncv_block_size` to
-  control how many rows to process together for REML with BFGS, NCV
-  and QNCV. NCV and QNCV share deletion calculations across smoothing
-  parameters and accumulate Hessian derivatives across blocks. Set
-  `ncv_cache` to control how much memory to use for reusing third
-  derivatives between passes. On OpenMP builds, use `nthreads` and
-  `ncv.threads` in `mgcv::gam.control()` to parallelise quadrature and
-  factor calculations during fitting and neighbourhood cross-validation,
-  respectively. Both default to one thread.
+* Added `multinomial_logistic_normal()` for grouped counts with varying
+  totals and zero counts. The model separates multinomial sampling from
+  variation in the underlying composition. Use a common logit standard
+  deviation, estimate separate values by category or group, or supply
+  fixed values. `multinomial_logistic_normal_pool()` partially pools log
+  standard deviations. Set `rank` to fit up to five residual factors
+  jointly with the smooths. Helpers return loadings, scores and residual
+  covariances on log-ratio contrasts.
+
+  The family supports REML, NCV and QNCV in `mgcv::gam()`. Response
+  predictions average proportions over new Gaussian deviations.
+  `multinomial_logistic_normal_log_mass()` scores whole count vectors.
+  The family also supports joint simulation and gratia diagnostics.
+
+  For three to five factors, `sparse_level` selects a nested sparse grid.
+  Use `ncv_block_size` and `ncv_cache` to manage derivative storage.
+  On OpenMP builds, `nthreads` and `ncv.threads` in `mgcv::gam.control()`
+  control parallel fitting and neighbourhood cross-validation.
 
 * Added `grouped_response_draws()` for predictive simulation from
   beta-binomial, zero-inflated beta-binomial, multinomial, multinomial
