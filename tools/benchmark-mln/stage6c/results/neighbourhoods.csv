@@ -1,0 +1,3 @@
+"case","rows","directions","packed_build_cpu","packed_products_cpu","repeated_direct_cpu","max_abs_square","max_abs_mixed"
+"30-105-mln2",6,29,0.123,0.06,2.154,4.2188474935756e-15,1.57512891618694e-15
+"70-180-mln2",6,69,0.916,1.838,13.261,4.71844785465692e-15,3.0513785942432e-15

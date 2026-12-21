@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ecological counts · Fitting and profiling</title>
+<style>
+:root{color-scheme:light;--teal:#086c67;--navy:#172f39;--faint:#e4e9e9}
+*{box-sizing:border-box}body{margin:0;color:var(--navy);font:15px/1.5 system-ui,sans-serif;background:#f4f4ef}
+main{width:min(1120px,96%);margin:38px auto;padding:10px}header{display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1,h2{font:400 42px/1.1 Georgia,serif;margin:6px 0 12px}h2{font-size:28px}h3{font-size:17px}
+p{color:#455c68;margin:5px 0 13px}header b, .kicker{color:var(--teal);font-size:12px;letter-spacing:1.55px;text-transform:uppercase}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
+button,select{padding:9px 13px;min-height:40px;border-radius:7px;border:1px solid #b1c2c3;background:white;color:var(--navy);cursor:pointer;font:inherit}
+button[aria-pressed=true]{color:white;background:#193d47;border-color:#193d47}
+section{padding:clamp(16px,3vw,32px);border:1px solid #d5dddd;background:white;border-radius:12px;margin:17px 0}
+.line{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:650px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-top:1px solid var(--faint);padding:11px 9px;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+thead th{font-weight:550;font-size:13px;border-top:0;color:#355561}tbody th{font-weight:500}
+td{font-variant-numeric:tabular-nums}#matrix td{width:18%}.num{padding:4px 9px;border-radius:3px}
+.muted{color:#789;font-variant-numeric:tabular-nums}.sub{color:#4b6067;font-size:13px;margin:14px 0 0}
+#legend{display:flex;flex-wrap:wrap;gap:5px 19px;font-size:13px;color:#40535d;margin:19px 0}
+i{border-radius:3px;width:11px;height:11px;display:inline-block;margin-right:6px}
+.bar{width:100%;display:flex;border-radius:4px;overflow:hidden;height:26px}
+.part{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;font-weight:600;font-size:12px}
+.part:hover,.part:focus{outline:2px solid black;outline-offset:-2px}#breakdown{min-width:745px}#breakdown td:nth-child(3){width:53%}
+summary{cursor:pointer;color:var(--teal);margin-top:12px}details table{margin-top:10px;font-size:13px}
+footer{padding:0 6px;font-size:13px}#direction td{width:18%}
+@media(max-width:600px){main{margin:12px auto;width:100%}h1{font-size:32px}h2{font-size:23px}select{max-width:100%}body{font-size:14px}}
+</style></head><body><main>
+<header><div><b>inlaws · Stage 5</b><h1>Fitting ecological count GAMs</h1></div>
+<nav aria-label="Community size"><button id="s30" aria-pressed="true">30 taxa</button><button id="s70" aria-pressed="false">70 taxa</button></nav></header>
+<p id="info"></p>
+<section><div class="line"><h2>Complete fits</h2><select id="metric" aria-label="Comparison metric"></select></div>
+<p id="explain"></p><div class="scroll"><table id="matrix"></table></div><p class="sub" id="foot"></p>
+<details><summary>How to read the comparison</summary>
+<p>Every fitted mean log ratio has a separate cubic regression spline with a basis dimension of four. The reference is the first taxon. Both REML variants estimate each smoothness independently. NCV and QNCV delete groups of three whole compositions.</p>
+<p>The two-factor generating model has independent logit SD 0.32. The predictive score averages the integrated joint log mass of new counts at the same covariate values. Test samples have independent factors, logit errors and count totals. One simulated community per size gives a descriptive comparison. Conditional coverage pools correlated points across taxa and covariates. The small spline basis limits recovery of the true curves.</p>
+<p>Wall time and CPU time cover the fit and post-processing. Peak resident memory covers the entire worker including setup. Each case was run in a separate single-threaded R process, with several processes active concurrently. CPU times are more comparable across runs.</p></details></section>
+<section><h2>Where the CPU samples landed</h2>
+<p>Each bar shows one separate profile. Short traces include startup work and may end before the first outer step. Select a segment for its share.</p>
+<div id="legend"></div><div class="scroll"><table id="breakdown"></table></div>
+<p class="sub" id="share" aria-live="polite"></p><details><summary>Phases that can overlap</summary>
+<p>The null fit, calculation of third derivatives and neighbourhood deletion can each include work shown in the bars above. The last column measures the part of the profile spent regenerating third derivatives during deletion.</p>
+<div class="scroll"><table id="phase"></table></div></details>
+<p class="sub">CPU sampling at 5 ms intervals with Rprof. The share of samples in a labelled native call includes its R entry point. Short profiles do not establish total fitting times.</p></section>
+<section><h2>Cost of a smoothing gradient</h2><p>Median CPU seconds over five runs using the same fitted common-SD model. Each run uses the same two neighbourhoods of three samples. Only the number of smoothing directions changes.</p>
+<div class="scroll"><table id="direction"></table></div>
+<p class="sub">Coefficient time includes Hessian derivatives. QNCV includes the mgcv deletion solver. Both exclude the initial quadrature calculation. The difference compares the score, first gradient component and held-out links with one direction.</p></section>
+<section id="inside"><h2>Inside the deletion solver</h2>
+<p>Median shares of CPU time inside mgcv’s <code>ncvls</code> across three instrumented calls on the two neighbourhoods. The derivative loop revisits every ordered triple of predictors for each deleted row and each smoothing parameter.</p>
+<div class="scroll"><table id="solver"></table></div>
+<p class="sub">CG denotes the conjugate-gradient solves. The remaining share includes setup and other work. Each call was checked against the installed solver.</p></section>
+<footer id="note"></footer>
+</main><script type="application/json" id="data">DATA_HERE</script>
+<script>
+const data=JSON.parse(document.getElementById("data").textContent), id=x=>document.getElementById(x);
+const models={multinomial:"Multinomial",dirmult:"Dirichlet-multinomial",mln0:"Common SD",mln1:"One factor + SD",mln2:"Two factors + SD"};
+const methods={efs:"REML / EFS",bfgs:"REML / BFGS",ncv:"NCV",qncv:"QNCV"};
+const met={
+cpu:["Fit CPU seconds",2,"User and system time in gam(). Smaller values are faster."],
+seconds:["Elapsed seconds",2,"Wall time including fitting the null model. Concurrent workers affect elapsed time."],
+peak_MiB:["Peak resident MiB",0,"Maximum process memory, including setup and saving the model."],
+test_log_mass:["Mean joint test log mass",3,"Larger is better. The score is per independent test composition."],
+prob_rmse:["Expected proportion RMSE",5,"Error in the expected composition integrated over new residuals. Smaller is better."],
+smooth_rmse:["Centred smooth RMSE",4,"Curves are centred over the observed covariates. Each model is compared with its own link-scale target."],
+smooth_coverage:["Centred smooth coverage",1,"Percentage of true curve points inside pointwise 95% intervals conditional on smoothing parameters. Proximity to 95% is shaded."],
+link_rmse:["Link RMSE with intercept",4,"Logistic-normal fits target mean log odds. The other models target log ratios of mean probabilities."],
+link_coverage:["Link coverage with intercept",1,"Pointwise coverage over all sample and taxon combinations for the model-specific target. Nominal level is 95%."],
+cov_rmse:["Residual covariance RMSE",4,"Entrywise error in the covariance of log odds against taxon one. The Dirichlet model can imply large log variances for rare taxa."],
+loading_rmse:["Aligned loading RMSE",4,"Orthogonal Procrustes error after centring over taxa. The one-factor fit has a zero second axis."],
+iter:["Outer iterations",0,"Outer iterations reported by mgcv. An iteration can require multiple objective evaluations."],
+edf:["Total effective degrees of freedom",2,"Includes the parametric terms, dispersion and any loading parameters."],
+mass_max_change:["Largest test log mass change",null,"Maximum absolute change among 12 test cases after increasing quadrature orders at fixed coefficients."]};
+const groups=[["Quadrature","#146960","white",["quadrature_c"]],["Deletion solver","#ad4a27","white",["deletion_solver_c"]],["Factor work","#dcb969","#162e38",["factor_moments_c","factor_grid"]],["Coefficient derivatives","#5b6ba3","white",["coefficient_derivatives_c","coefficient_derivatives_r"]],["Other family derivatives","#70385c","white",["dirmult_derivatives","multinomial_derivatives","mln_other","multinomial_conditional_c","qncv_contractions_c"]],["Garbage collection","#94bfba","#162e38",["gc"]],["Other","#d9e3e5","#162e38",[]]];
+const head=names=>"<thead><tr>"+names.map(n=>"<th>"+n+"</th>").join("")+"</tr></thead>";
+const row=(name,values)=>"<tr><th scope='row'>"+name+"</th>"+values.map(x=>"<td>"+x+"</td>").join("")+"</tr>";
+const fmt=(x,n)=>n===null?x.toExponential(2):x.toLocaleString("en-US",{minimumFractionDigits:n,maximumFractionDigits:n});
+const same=(a,b)=>a.J===b.J && a.model===b.model && a.selection===b.selection;
+let J=30;
+function update(){
+  const records=data.fits.filter(x=>x.J===J && x.status==="converged").map(x=>({...x,...data.metrics.find(z=>same(x,z))}));
+  const k=id("metric").value, desc=met[k], coverage=k.endsWith("coverage");
+  const values=records.map(x=>x[k]).filter(Number.isFinite);
+  const score=x=>coverage?-Math.abs(x-.95):k==="test_log_mass"?x:-x;
+  const lo=Math.min(...values.map(score)),hi=Math.max(...values.map(score));
+  const ex=records[0];
+  id("info").textContent=ex?ex.n+" samples · "+(J-1)+" independent smooths · "+(100*ex.zero).toFixed(1)+"% zero entries":"No completed fits for this size.";
+  id("note").textContent=records.some(r=>r.worker_error)?"One worker reported an error after saving its model. Check the benchmark notes before interpreting this result.":"";
+  id("explain").textContent=desc[2];
+  id("matrix").innerHTML=head(["Model",...Object.values(methods)])+"<tbody>"+Object.entries(models).map(([m,name])=>row(name,Object.keys(methods).map(s=>{
+    const v=records.find(x=>x.model===m&&x.selection===s)?.[k];
+    if(!Number.isFinite(v))return "<span class='muted'>—</span>";
+    const a=hi===lo||["iter","edf"].includes(k)?0:(score(v)-lo)/(hi-lo);
+    return '<div class="num" style="background:rgba(24,142,121,'+(.03+.25*a)+')">'+fmt(coverage?100*v:v,desc[1])+(coverage?"%":"")+"</div>";
+  }))).join("")+"</tbody>";
+  id("foot").textContent=records.length+" completed fits. A dash means no converged fit or an inapplicable metric."+(J===70?" The 70-taxon grid was sampled selectively.":"");
+  let p="",q="";
+  for(const a of data.checks.filter(t=>t.J===J)){
+    const label=models[a.model]+" · "+methods[a.selection], items=data.profiles.filter(t=>same(t,a)),ph=data.phases.filter(t=>same(t,a));
+    const sums=groups.map(()=>0);
+    items.forEach(t=>{let j=groups.findIndex(g=>g[3].includes(t.category));sums[j<0?sums.length-1:j]+=t.pct;});
+    const bars=sums.map((v,i)=>{if(!v)return "";let g=groups[i], title=label+" · "+g[0]+" "+v.toFixed(1)+"%";return '<div class="part" tabindex="0" aria-label="'+title+'" title="'+title+'" style="background:'+g[1]+';color:'+g[2]+';width:'+v+'%">'+(v>=10?Math.round(v)+"%":"")+"</div>";}).join("");
+    const scope=a.status==="converged"?"Complete":a.status==="prefix"?a.steps+" gradient calls":a.status==="budget"?"CPU limit":a.status;
+    p+=row(label,[scope,'<div class="bar">'+bars+'</div>',fmt(a.samples,0)]);
+    q+=row(label,["null","mln_third","ncv","mln_third_ncv"].map(key=>ph.find(t=>t.category===key).pct.toFixed(1)+"%"));
+  }
+  id("breakdown").innerHTML=head(["Model · method","Scope","Sample share","Samples"])+"<tbody>"+p+"</tbody>";
+  id("share").textContent="";
+  for(const seg of document.querySelectorAll(".part")){
+    seg.onfocus=seg.onmouseenter=seg.onclick=()=>id("share").textContent=seg.title;
+  }
+  id("phase").innerHTML=head(["Model · method","Null fit","Third derivatives","NCV","Regenerated"])+"<tbody>"+q+"</tbody>";
+  id("direction").innerHTML=head(["Directions","Coefficient CPU s","QNCV CPU s","Max. difference"])+"<tbody>"+data.directions.filter(x=>x.J===J).map(x=>row(x.directions,[fmt(x.dH_cpu,3),fmt(x.cv_cpu,3),fmt(x.max_diff,null)])).join("")+"</tbody>";
+  const solver=data.solver.filter(a=>a.J===J);
+  id("inside").hidden=!solver.length;
+  id("solver").innerHTML=head(["Model","Predictors","Derivative loop","CG","Max. difference"])+"<tbody>"+solver.map(a=>row(models["mln"+a.rank],[a.predictors,fmt(a.derivative_loop_pct,1)+"%",fmt(a.cg_pct,1)+"%",fmt(a.max_diff,null)])).join("")+"</tbody>";
+}
+id("legend").innerHTML=groups.map(g=>'<span><i style="background:'+g[1]+'"></i>'+g[0]+'</span>').join("");
+id("metric").innerHTML=Object.entries(met).map(([k,v])=>'<option value="'+k+'">'+v[0]+'</option>').join("");
+id("metric").value="cpu";
+id("metric").onchange=update;
+[30,70].forEach(n=>id("s"+n).onclick=()=>{J=n;[30,70].forEach(v=>id("s"+v).setAttribute("aria-pressed",v===J));update()});
+update();
+</script></body></html>

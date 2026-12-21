@@ -2,10 +2,44 @@
 
 ## New features
 
+* Added `multinomial_logistic_normal()` for grouped counts with Gaussian
+  variation in the underlying logits. Estimate a standard deviation for
+  all categories, each category or groups of categories, or supply fixed
+  values. `multinomial_logistic_normal_pool()` partially pools log standard
+  deviations across all categories or within groups. The family supports
+  REML, NCV and QNCV in `gam()`, marginal mean proportions, joint simulation
+  and gratia diagnostics with quantile residuals by default. Set `rank`
+  to 1 through 5 to estimate residual factors jointly with the GAM. For
+  multiple factors the model chooses anchors automatically or uses the
+  supplied categories. With three to five factors, set `sparse_level`
+  to integrate the joint likelihood and its derivatives on an adaptive
+  nested sparse grid. `multinomial_logistic_normal_loadings()` and
+  `multinomial_logistic_normal_scores()` support principal axes, varimax
+  and Procrustes alignment, including rotation of the conditional score
+  covariance. `multinomial_logistic_normal_covariance()` includes the
+  factor contribution. Compiled quadrature and derivative calculations
+  speed up fitting. With zero independent dispersion, the family can
+  compute the conditional Hessian in small blocks of factor nodes.
+  Factor models can initialise the null fit on a smaller grid before
+  refining it on the requested rule. With four or five factors and free
+  smoothing parameters, EFS automatically tries a smaller grid for
+  initialisation unless you supply `start` to `gam()`. REML with BFGS
+  computes traces during integration, avoiding storage of all third
+  derivatives. Set `ncv_block_size` to
+  control how many rows to process together for REML with BFGS, NCV
+  and QNCV. NCV and QNCV share deletion calculations across smoothing
+  parameters and accumulate Hessian derivatives across blocks. Set
+  `ncv_cache` to control how much memory to use for reusing third
+  derivatives between passes. On OpenMP builds, use `nthreads` and
+  `ncv.threads` in `mgcv::gam.control()` to parallelise quadrature and
+  factor calculations during fitting and neighbourhood cross-validation,
+  respectively. Both default to one thread.
+
 * Added `grouped_response_draws()` for predictive simulation from
-  beta-binomial, zero-inflated beta-binomial, multinomial and
-  Dirichlet-multinomial models at supplied coefficient draws. New data
-  require their own group totals, independent of the case weights.
+  beta-binomial, zero-inflated beta-binomial, multinomial, multinomial
+  logistic-normal and Dirichlet-multinomial models at supplied coefficient
+  draws. New data require their own group totals, independent of the case
+  weights.
 
 * Added `continuation_ratio()` and `stopping_ratio()` for sequential ordinal
   models with an additive location predictor and optional log-discrimination

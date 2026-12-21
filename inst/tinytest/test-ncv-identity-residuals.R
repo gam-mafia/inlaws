@@ -7,7 +7,7 @@ source("helpers-ordinal-ratios.R", local = TRUE)
 wt <- c(1, 0.5, 2, 0)
 held <- function(family, y, eta) {
   family$residuals(list(
-    y = y, prior.weights = wt, fitted.values = eta,
+    family = family, y = y, prior.weights = wt, fitted.values = eta,
     linear.predictors = matrix(0, nrow(eta), ncol(eta))
   ), type = "deviance")
 }
@@ -19,6 +19,17 @@ p <- exp(cbind(0, eta))
 p <- p / rowSums(p)
 dev <- 2 * wt * rowSums(counts * log(counts / (total * p)))
 expect_numeric_equal(held(multinomial(2), counts, eta), sqrt(dev), 1e-12)
+
+# At zero latent variation the multinomial logistic-normal log mass
+# includes the counting constant, even in the jackknife.
+log_mass <- vapply(seq_len(nrow(counts)), function(i) {
+  dmultinom(counts[i, ], prob = p[i, ], log = TRUE)
+}, numeric(1L))
+expect_numeric_equal(
+  held(multinomial_logistic_normal(2, sigma = 0), counts, eta),
+  sqrt(-2 * wt * log_mass),
+  1e-12
+)
 
 # Dirichlet-multinomial deviance uses the full log mass.
 phi <- c(2, 3, 5, 7)

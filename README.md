@@ -47,6 +47,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Dirichlet | `dirichlet()` |
 | Multinomial | `multinomial()` |
 | Multinomial with one row per category | `multinomial_long()` |
+| Multinomial logistic-normal | `multinomial_logistic_normal()` |
 | Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
 | Logistic-normal | `logistic_normal()` |
 | Generalized Poisson | `gpoisson()` |
@@ -75,6 +76,108 @@ predict(fit, type = "response")
 fit$family$rd(fitted(fit))
 fit$family$qf(0.95, fitted(fit))
 ```
+
+Use `multinomial_logistic_normal()` for grouped counts when the underlying
+proportions vary between observations with the same predictors. Each row
+has its own total and may include zero counts. The formula helper
+`multinomial_logistic_normal_formula()` repeats a model for the mean log
+ratios and by default adds an intercept for the shared log standard deviation.
+To estimate separate standard deviations, use `dispersion = "category"`.
+To pool them for selected categories, supply group numbers in response
+column order. For example, `dispersion = c(1, 2, 1)` lets the first and third
+categories share an SD while retaining their separate mean predictors.
+For partial pooling, pass a `gam(..., fit = FALSE)` setup with separate log
+SD intercepts to `multinomial_logistic_normal_pool()`. Fit the result with
+`gam(G = pooled, method = "REML")`. This estimates the strength of shrinkage
+towards a common log SD, or towards group means when `by` is supplied.
+`multinomial_logistic_normal_covariance(fit)` returns the residual covariance
+of the log ratios for each prediction row.
+
+Set `rank = 1` to allow categories to vary together after accounting for
+the mean predictors. Each sample has an independent standard normal score.
+The likelihood integrates over that score and estimates the loadings as
+coefficients of the model. For example, with a matrix of counts in
+`dat$counts` and predictor `dat$x`, fit a separate smooth for each mean log
+ratio, a common residual SD and one factor.
+
+```r
+fam <- multinomial_logistic_normal(ncol(dat$counts) - 1L, rank = 1)
+forms <- multinomial_logistic_normal_formula(counts ~ s(x, k = 5), fam)
+fit <- mgcv::gam(forms, data = dat, family = fam,
+                 method = "REML", optimizer = "efs")
+multinomial_logistic_normal_loadings(fit)
+head(multinomial_logistic_normal_scores(fit))
+```
+
+The scores describe the observed samples. A simultaneous sign reversal of
+the scores and loadings represents the same model.
+
+For a two-dimensional residual ordination, set `rank = 2`. A preliminary
+fit selects two categories to orient the axes. To specify them yourself,
+supply `anchors` as a pair of column indices or names excluding the
+reference. Here the two factors share the model with a common independent
+SD, which requires at least four categories.
+
+```r
+two <- multinomial_logistic_normal(ncol(dat$counts) - 1L, rank = 2)
+forms <- multinomial_logistic_normal_formula(counts ~ s(x, k = 5), two)
+ord <- mgcv::gam(forms, data = dat, family = two,
+                 method = "REML", optimizer = "efs")
+ord$family$anchor.categories
+B <- multinomial_logistic_normal_loadings(ord, rotation = "principal")
+u <- multinomial_logistic_normal_scores(ord, rotation = "principal")
+plot(u$mean, asp = 1, xlab = "Factor 1", ylab = "Factor 2")
+u$covariance[1, , ]
+```
+
+Use the same rotation for the loadings and scores. The score covariance
+describes uncertainty for one sample conditional on the fitted coefficients.
+To compare with another fit in the same category order, use
+`rotation = "procrustes", target = B` in both helpers.
+
+For three axes use `rank = 3` and at least five categories with a common
+estimated SD. The first anchor loads only on the first axis and the
+second only on the first two axes. The third anchor sets the sign of the
+third axis for reporting. Use `ord$family$anchor.categories` to inspect
+the anchors or supply three names or indices in `anchors`. The formula
+helper appends `3 * K - 3` loading intercepts.
+
+The default product rule uses `factor_nodes^rank` points per sample.
+Seven nodes per axis give 49 points for two factors and 343 for three.
+For three to five factors, use `sparse_level` instead of `factor_nodes`
+to fit with a nested sparse grid. For four or five factors, try
+`sparse_level = 5` and REML with `optimizer = "efs"`. Check the stability
+of predictions, smoothing parameters and covariance at a second
+integration order before interpreting the factors.
+
+For an [OpenMP build](#openmp-builds), pass
+`control = mgcv::gam.control(nthreads = 4, ncv.threads = 4)` to `gam()`
+to use up to four threads. The family uses `nthreads` for quadrature and
+factor calculations during fitting and `ncv.threads` for the extra NCV
+and QNCV calculations. The neighbourhood deletion solves remain serial.
+Both settings default to one, suitable when fitting models in parallel.
+
+REML with BFGS computes the traces needed for smoothness selection
+during integration, avoiding storage of all third derivatives. REML
+with EFS avoids the third derivatives entirely.
+
+NCV and QNCV process third derivatives in blocks, targeting 64 MiB
+per array. For example, with 70 categories,
+a common SD and two factors, the default is five observations per block.
+With three factors the default falls to two. The family can also split
+large integration grids within a single observation for three to five factors.
+NCV and QNCV keep each neighbourhood intact in a second pass. With
+factors the default retains up to one initial block within 64 MiB to
+reuse compatible derivatives. Set `ncv_cache` in MiB to change the
+budget or use `ncv_cache = 0` to recompute all blocks. The active block
+and coefficient derivatives need additional memory. If the entire array
+fits comfortably, set `ncv_block_size = Inf` for one pass.
+
+`predict(fit, type = "response")` averages proportions over fresh residuals.
+Multiply each row by its total for expected counts. For the composition at
+the mean log ratios, use `multinomial_logistic_normal_center(fit)`. To score
+observed count vectors at new predictor values, use
+`multinomial_logistic_normal_log_mass(fit, y, newdata)`.
 
 `ordbeta()` response predictions now return a matrix ordered `mu`, `p0`, `pI`,
 `p1`, `mean`: the conditional interior beta mean, probabilities of zero/interior/one,
@@ -129,6 +232,22 @@ notes are under `inst/maths`, and optional external comparisons under
 are outside this package's scope.
 
 ## Development
+
+### OpenMP builds
+
+The package uses the C OpenMP settings from R's build system. On
+Linux and macOS, `configure` calls [an R script](tools/configure.R)
+that builds a small shared library with `R CMD SHLIB`, loads it in a
+separate R process and runs a parallel loop. If the standard flags fail
+on macOS, it tries `-Xclang -fopenmp` and `-lomp`. Building from source on
+macOS may require installing the [OpenMP headers for the local Xcode
+toolchain](https://mac.r-project.org/openmp/). Binary users do not
+run the probe. Windows uses `src/Makevars.win` with Rtools.
+
+If OpenMP is unavailable the package works with one thread. To select
+a serial build explicitly on Linux or macOS, install from source with
+`R CMD INSTALL --preclean --configure-args=--disable-openmp .`.
+Use `--preclean` when switching configurations in an existing checkout.
 
 ### Running tests
 

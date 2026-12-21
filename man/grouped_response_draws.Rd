@@ -20,21 +20,24 @@ with \code{newdata}. Otherwise the observed totals are used unless overridden.}
 }
 \value{
 For beta-binomial families, a matrix of successes with observations
-in rows and draws in columns. For multinomial and Dirichlet-multinomial
-families, an array indexed by observation, category and draw. Missing
-predictor values give missing draws for that row.
+in rows and draws in columns. For the multinomial families, an array
+indexed by observation, category and draw. Missing predictor values give
+missing draws for that row.
 }
 \description{
-Draw responses from \code{\link[=betabinomial]{betabinomial()}}, \code{\link[=zibeta_binomial]{zibeta_binomial()}}, \code{\link[=multinomial]{multinomial()}}
-or \code{\link[=dirmult]{dirmult()}} with one trial total per prediction row.
+Draw responses from \code{\link[=betabinomial]{betabinomial()}}, \code{\link[=zibeta_binomial]{zibeta_binomial()}}, \code{\link[=multinomial]{multinomial()}},
+\code{\link[=multinomial_logistic_normal]{multinomial_logistic_normal()}} or \code{\link[=dirmult]{dirmult()}} with one trial total per
+prediction row.
 }
 \details{
 Use posterior coefficient draws for posterior predictive samples.
 Repeating the fitted coefficients instead isolates response variability.
 Case weights affect estimation only. The raw generator interface used by
 gratia 0.12.1 cannot pass trial totals separately from case weights.
-This function uses the \link[=family_diagnostics]{family diagnostics} for each
-draw and applies formula offsets once. Set the random seed before calling.
+This function uses the generators from the \link[=family_diagnostics]{family diagnostics}
+and applies formula offsets once. For \code{\link[=multinomial_logistic_normal]{multinomial_logistic_normal()}}, each
+draw first samples new latent proportions and then a multinomial count
+vector for each row. Set the random seed before calling.
 }
 \examples{
 set.seed(522)

@@ -15,31 +15,46 @@
   # mgcv supplies the weighted row likelihood and packed predictor
   # derivatives at the full fit in llf. Reuse these for both criteria.
   # Only exact NCV needs a second likelihood evaluation on held-out rows.
-  # Use mgcv's compiled deletion updates. Compute the score and gradient
-  # locally so the full and held-out predictors use the same offsets and rows.
-  native_family <- family
-  native_family$qapprox <- FALSE
-  native_family$ll <- function(y, ..., eta) list(l = 0, l1 = eta * 0)
-  native_ll <- llf
-  native_ll$gamma <- 1
+  mln <- identical(family$family, "multinomial_logistic_normal")
   # Cholesky downdates can disagree with the full signed Hessian. Use the
   # native conjugate-gradient solver for predictions and smoothing derivatives.
   if (!is.null(R)) {
     H <- crossprod(R)
     if (deriv >= 0) Hi <- chol2inv(R)
   }
-  updates <- if (deriv < 0) {
-    .inlaws_gamlss_jackknife(X, nei, beta, llf, H, off, R)
+  stage <- if (mln) .mln_stage() else 0L
+  if (deriv > 0 && stage >= 5L) {
+    # The full signed deletion Hessian is common to all smoothing
+    # directions. Compute their right hand sides together.
+    updates <- .Call(C_mln_deletion, X, jj, beta, H, Hi, dH, db,
+                     llf$l1, llf$l2, llf$l3, as.integer(nei$a),
+                     as.integer(nei$ma), as.integer(rows), as.integer(nei$md),
+                     stage >= 6L)
+    held_out <- updates$eta
+    for (j in predictors) held_out[, j] <- held_out[, j] + off[[j]][rows]
+    d_held_out <- updates$deta
+    cg_iterations <- updates$iterations
   } else {
-    utils::getFromNamespace("gamlss.ncv", "mgcv")(
-      X, seq_len(n), wt, nei, beta, native_family, native_ll, H = H, Hi = Hi,
-      R = NULL, offset = off, dH = dH, db = db, deriv = deriv, nt = nt)
+    if (deriv < 0) {
+      updates <- .inlaws_gamlss_jackknife(X, nei, beta, llf, H, off, R)
+    } else {
+      # Ask mgcv only for deletion predictions. Score them below using
+      # the correct response rows and offsets for this family.
+      native_family <- family
+      native_family$qapprox <- FALSE
+      native_family$ll <- function(y, ..., eta) list(l = 0, l1 = eta * 0)
+      native_ll <- llf
+      native_ll$gamma <- 1
+      updates <- utils::getFromNamespace("gamlss.ncv", "mgcv")(
+        X, seq_len(n), wt, nei, beta, native_family, native_ll, H = H, Hi = Hi,
+        R = NULL, offset = off, dH = dH, db = db, deriv = deriv, nt = nt)
+    }
+    cg_iterations <- updates$error
+    held_out <- attr(updates$NCV, "eta.cv")
+    d_held_out <- attr(updates$NCV, "deta.cv")
   }
-  cg_iterations <- updates$error
   if (any(!is.finite(cg_iterations) | cg_iterations >= 200L))
     stop(family$family, " NCV deletion solve failed to converge")
-  held_out <- attr(updates$NCV, "eta.cv")
-  d_held_out <- attr(updates$NCV, "deta.cv")
   if (any(!is.finite(held_out)) || (deriv != 0 && any(!is.finite(d_held_out))))
     stop(family$family, " NCV deletion solve returned non-finite predictions or derivatives")
   gamma <- if (is.null(llf$gamma)) 1 else llf$gamma
@@ -49,9 +64,15 @@
       drop(X[rows, jj[[j]], drop = FALSE] %*% beta[jj[[j]]]) + off[[j]][rows], numeric(m))
     dim(eta) <- c(m, length(predictors))
     delta <- held_out - eta
-    h_delta <- matrix(0, m, length(predictors))
-    for (j in predictors) for (k in predictors) {
-      h_delta[, j] <- h_delta[, j] + llf$l2[rows, family$tri$i2[j, k]] * delta[, k]
+    native <- stage >= 3L
+    if (native) {
+      h_delta <- .Call(C_mln_hdelta, llf$l2, delta, as.integer(rows))
+      if (deriv > 0) third_delta <- .Call(C_mln_qcv, llf$l3, delta, as.integer(rows))
+    } else {
+      h_delta <- matrix(0, m, length(predictors))
+      for (j in predictors) for (k in predictors) {
+        h_delta[, j] <- h_delta[, j] + llf$l2[rows, family$tri$i2[j, k]] * delta[, k]
+      }
     }
     score <- -sum(llf$l0[rows]) -
       gamma * sum((llf$l1[rows, , drop = FALSE] + h_delta / 2) * delta)
@@ -76,9 +97,13 @@
       contributions <- contributions - (1 - gamma) * llf$l1[rows, j] * d0
       if (quadratic) {
         contributions <- contributions - gamma * (llf$l1[rows, j] + h_delta[, j]) * dc
-        third <- numeric(m)
-        for (k in predictors) for (l in predictors) {
-          third <- third + llf$l3[rows, family$tri$i3[j, k, l]] * delta[, k] * delta[, l]
+        if (native) {
+          third <- third_delta[, j]
+        } else {
+          third <- numeric(m)
+          for (k in predictors) for (l in predictors) {
+            third <- third + llf$l3[rows, family$tri$i3[j, k, l]] * delta[, k] * delta[, l]
+          }
         }
         contributions <- contributions - (gamma / 2) * third * d0
       } else {

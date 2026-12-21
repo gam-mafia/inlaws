@@ -29,6 +29,7 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: 'yes'
+      INLAWS_TEST_OPENMP: ${{ matrix.config.r == 'release' && matrix.config.os != 'macos-latest' && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@v6
       - uses: r-lib/actions/setup-pandoc@v2

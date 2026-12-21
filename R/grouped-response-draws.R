@@ -1,7 +1,8 @@
 #' Simulate grouped counts at coefficient draws
 #'
-#' Draw responses from [betabinomial()], [zibeta_binomial()], [multinomial()]
-#' or [dirmult()] with one trial total per prediction row.
+#' Draw responses from [betabinomial()], [zibeta_binomial()], [multinomial()],
+#' [multinomial_logistic_normal()] or [dirmult()] with one trial total per
+#' prediction row.
 #'
 #' @param object A fitted `gam` using one of these families.
 #' @param draws Finite numeric matrix, one coefficient vector per row. Supply
@@ -15,13 +16,15 @@
 #'   Repeating the fitted coefficients instead isolates response variability.
 #'   Case weights affect estimation only. The raw generator interface used by
 #'   gratia 0.12.1 cannot pass trial totals separately from case weights.
-#'   This function uses the [family diagnostics][family_diagnostics] for each
-#'   draw and applies formula offsets once. Set the random seed before calling.
+#'   This function uses the generators from the [family diagnostics][family_diagnostics]
+#'   and applies formula offsets once. For [multinomial_logistic_normal()], each
+#'   draw first samples new latent proportions and then a multinomial count
+#'   vector for each row. Set the random seed before calling.
 #'
 #' @return For beta-binomial families, a matrix of successes with observations
-#'   in rows and draws in columns. For multinomial and Dirichlet-multinomial
-#'   families, an array indexed by observation, category and draw. Missing
-#'   predictor values give missing draws for that row.
+#'   in rows and draws in columns. For the multinomial families, an array
+#'   indexed by observation, category and draw. Missing predictor values give
+#'   missing draws for that row.
 #' @export
 #' @examples
 #' set.seed(522)
@@ -34,7 +37,8 @@
 grouped_response_draws <- function(object, draws, newdata = NULL, totals = NULL) {
   f <- object$family
   if (!inherits(object, "gam") || !is.function(f$gratia_diagnostics) ||
-      !f$family %in% c("betabinomial", "zibeta_binomial", "multinomial", "dirmult"))
+      !f$family %in% c("betabinomial", "zibeta_binomial", "multinomial",
+                       "multinomial_logistic_normal", "dirmult"))
     stop("Expected an inlaws grouped count model", call. = FALSE)
   b <- stats::coef(object)
   if (!is.matrix(draws) || !is.numeric(draws) || !nrow(draws) ||
@@ -94,9 +98,14 @@ grouped_response_draws <- function(object, draws, newdata = NULL, totals = NULL)
       k <- jj[[j]]
       eta[, j] <- eta[, j] + drop(X[keep, k, drop = FALSE] %*% change[k])
     }
-    mu <- eta
-    if (binary) for (j in seq_along(jj)) mu[, j] <- f$linfo[[j]]$linkinv(eta[, j])
-    sample <- f$gratia_diagnostics(mu, rep(1, length(keep)), 1, counts, eta)$rd()
+    if (f$family == "multinomial_logistic_normal") {
+      # Sample the logits directly without integrating the marginal moments.
+      sample <- .mln_rd(mu = eta, wt = totals[keep], scale = 1, family = f)
+    } else {
+      mu <- eta
+      if (binary) for (j in seq_along(jj)) mu[, j] <- f$linfo[[j]]$linkinv(eta[, j])
+      sample <- f$gratia_diagnostics(mu, rep(1, length(keep)), 1, counts, eta)$rd()
+    }
     if (binary) result[keep, i] <- sample else result[keep, , i] <- sample
   }
   result

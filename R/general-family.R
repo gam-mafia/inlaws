@@ -59,6 +59,7 @@
   if (!is.null(family$prepare.fit)) {
     G$method <- get0("method", envir = parent.frame(), inherits = FALSE)
     G$optimizer <- optimizer
+    G$control <- get0("control", envir = parent.frame(), inherits = FALSE)
     prepared <- family$prepare.fit(G)
   }
 

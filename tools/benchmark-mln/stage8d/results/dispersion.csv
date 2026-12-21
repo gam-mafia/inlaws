@@ -1,0 +1,3 @@
+"rank","level","n","J","seconds","truth","estimate","sp","iterations","convergence","max_logmass"
+4,5,54,8,287.566,0.26,0.223891347187036,0.0174120464288818,3,"full convergence",3.8858264161945e-08
+5,5,54,9,849.051,0.26,0.255434511796871,0.00895163966782595,4,"full convergence",1.49648418101833e-07

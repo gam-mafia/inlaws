@@ -11,3 +11,9 @@ docs/
 /coverage.csv
 /coverage.rds
 .quarto/
+/src/*.o
+/src/*.so
+/src/*.dll
+/src/*.dylib
+/src/symbols.rds
+/src/Makevars

@@ -23,6 +23,13 @@ extended <- constructors("extended")
 stopifnot(!length(intersect(general, extended)))
 families <- c(general, extended)
 helpers <- c("adjacent_category_formula", "logistic_normal_formula",
+             "multinomial_logistic_normal_formula",
+             "multinomial_logistic_normal_pool",
+             "multinomial_logistic_normal_center",
+             "multinomial_logistic_normal_covariance",
+             "multinomial_logistic_normal_loadings",
+             "multinomial_logistic_normal_scores",
+             "multinomial_logistic_normal_log_mass",
              "predict_ordbeta", "predict_zoibetals", "censoring_process",
              "grouped_response_draws", "predict_multinomial_long")
 aliases <- c("gpd", "dirichlet_multinomial")
