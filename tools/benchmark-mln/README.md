@@ -29,6 +29,8 @@ and numerical agreement after refining the intercept-only model.
 [Stage 8f](stage8f/README.md) profiles EFS iterations at four and five
 factors and separates the costs of likelihood, score and Hessian
 calculations at 30 and 70 categories.
+[Stage 8g](stage8g/README.md) reduces the cost of quadrature over
+independent logit variation.
 
 ## Results
 

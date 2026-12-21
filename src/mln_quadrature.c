@@ -72,6 +72,11 @@ static void inner(const Rule *r, double base, double y, double sd,
     double width = sqrt(b), skew = (1 - b) * sd * width / 6;
     double a = sd * rate * b, shift = sd * (y - rate);
     double w[MAX_NODES], z[MAX_NODES], lambda[MAX_NODES];
+    /* Preserve the original log weights for very large counts or
+       when even the joint mass at the mode would underflow. Moving a
+       small term across a very large log mass can affect derivatives. */
+    const int logged = r->large ||
+        y * lograte - rate - log_factorial - 0.5 * shift * shift < log(DBL_MIN);
     double peak = -INFINITY;
     for (int j = 0; j < nodes; j++) {
         double cz = skew * r->x[j];
@@ -81,12 +86,19 @@ static void inner(const Rule *r, double base, double y, double sd,
         lambda[j] = exp(lr);
         double lp = r->large && lambda[j] > DBL_MIN ?
             dpois(y, lambda[j], 1) : y * lr - lambda[j] - log_factorial;
-        w[j] = r->logw[j] + log1p(cz * (3 * cz - 2)) + lp - 0.5 * z[j] * z[j];
+        const double lw = logged ?
+            r->logw[j] + log1p(cz * (3 * cz - 2)) : r->logw[j];
+        w[j] = lw + lp - 0.5 * z[j] * z[j];
         if (w[j] > peak) peak = w[j];
     }
     double sum = 0, m = 0, s = 0;
     for (int j = 0; j < nodes; j++) {
-        w[j] = exp(w[j] - peak);
+        /* The cubic map has Jacobian 3*(cz - 1/3)^2 + 2/3.
+           It is positive and bounded for the allowed SDs and nodes.
+           Multiply after centring the log weights to save one log1p
+           per node. The same normaliser applies to every partial. */
+        const double cz = skew * r->x[j];
+        w[j] = exp(w[j] - peak) * (logged ? 1 : 1 + cz * (3 * cz - 2));
         sum += w[j];
         if (order && w[j] > 0) {
             m += w[j] * (b * (y - lambda[j]) + a * z[j]);

@@ -51,3 +51,29 @@ f <- multinomial_logistic_normal(3, sigma = 0, refcat = 2)
 compare_quadrature(f, y, rbind(c(40, 0, -30), c(0, -45, 37), mu[3L, ]),
                    wt = c(1.5, 0.75, 0))
 compare_quadrature(f, y[2L, , drop = FALSE], mu[2L, , drop = FALSE])
+
+# The C inner integral and the independent R log-Jacobian calculation
+# must agree, including at nodes with negligible posterior weights.
+inner <- getFromNamespace(".mln_inner", "inlaws")
+rule <- getFromNamespace(".mln_rule", "inlaws")
+check_inner <- function(base, y, sd, tolerance) {
+  previous <- options(inlaws.mln.stage = 0L)
+  on.exit(options(previous))
+  for (n in c(7L, 15L, 60L)) {
+    gh <- rule(n)
+    options(inlaws.mln.stage = 0L)
+    ref <- inner(base, y, sd, gh, 3L, TRUE)
+    options(inlaws.mln.stage = 1L)
+    for (d in 0:3) for (estimate in c(FALSE, TRUE)) {
+      z <- inner(base, y, sd, gh, d, estimate)
+      expect_reference_equal(unlist(z), unlist(ref[names(z)]), tolerance,
+                             info = paste(n, d, estimate))
+    }
+  }
+}
+# Overflowing tail rates carry zero posterior mass for the large SD.
+check_inner(c(-800, -7, -1, 0, 3, 5, 0, 5), c(1, 0, 0, 2, 45, 296, 0, 100),
+            c(0.5, 1e-8, 0.3, 0.1, 0.3, 1, 30, 0), 2e-10)
+# One large count activates the stable dpois() branch for all rows.
+check_inner(c(-800, 12, 14, 8), c(1, 150002, 1e6, 200000),
+            c(0.5, 0.3, 1e-3, 2), 2e-8)

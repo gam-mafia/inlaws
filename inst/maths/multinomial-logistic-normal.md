@@ -292,6 +292,15 @@ SD and 105 samples, a single third derivative array is about 1.17 GiB.
 For r = 3, P = 274 and the same array takes about 2.71 GiB.
 Extended Fellner-Schall smoothing avoids forming this array.
 
+## Computational details for the coefficient fit
+
+In the independent-logit integral the cubic transformation has Jacobian
+`J(t) = 1 + t (3 t - 2) = 3 (t - 1/3)^2 + 2/3`. Subtract the largest
+log weight excluding this factor, exponentiate, then multiply by J(t)
+before normalisation. Retain the log-Jacobian for counts above 100,000
+or a joint log mass at the inner mode below log(DBL_MIN), where rounding
+can affect the centred moments.
+
 ## Null deviance
 
 After smoothness selection, fit a separate unpenalised intercept for
