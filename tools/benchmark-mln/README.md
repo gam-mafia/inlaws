@@ -22,6 +22,8 @@ Sobol points and Laplace with that reference, including complete REML
 fits and a population check of covariance estimation.
 [Stage 8c](stage8c/README.md) checks the package's nested sparse grid
 with REML, NCV and QNCV, including signed integration in batches.
+[Stage 8d](stage8d/README.md) examines four and five factors, smoothing
+selection, predictive accuracy and integration error.
 
 ## Results
 

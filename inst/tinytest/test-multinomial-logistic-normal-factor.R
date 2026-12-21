@@ -132,7 +132,17 @@ expect_true(all(apply(draw, c(1L, 3L), sum) == rep(20:22, 2L)))
 expect_numeric_equal(multinomial_logistic_normal_log_mass(g, nd$y, nd),
                      multinomial_logistic_normal_log_mass(g, sites$y)[rows], tolerance = 1e-8)
 
-expect_error(multinomial_logistic_normal(4, rank = 4L), "rank")
+# Some eigensolvers give zero weight to the outermost Hermite nodes.
+# Index the retained product grid even at the largest requested order.
+for (r in 1:2) {
+  high <- multinomial_logistic_normal(2L, rank = r, sigma = 0, factor_nodes = 80L)
+  eta <- matrix(0.1, 1L, high$nlp)
+  mass <- high$ll(rbind(c(1, 2, 3)), NULL, NULL, NULL, high, eta = eta)$l
+  high$factor_nodes <- 21L
+  low <- high$ll(rbind(c(1, 2, 3)), NULL, NULL, NULL, high, eta = eta)$l
+  expect_max_error(mass, low, 1e-10)
+}
+expect_error(multinomial_logistic_normal(6, rank = 6L), "rank")
 expect_error(multinomial_logistic_normal(3, rank = -1L), "rank")
 expect_error(multinomial_logistic_normal(3, rank = 1, factor_nodes = 4L), "factor_nodes")
 expect_error(multinomial_logistic_normal(1, rank = 1), "Too many")

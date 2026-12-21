@@ -312,7 +312,7 @@
   rule <- family$sparse.grid
   if (is.null(rule)) rule <- .mln_rule(family$factor_nodes)
   conditional <- eta[, seq_len(q), drop = FALSE]
-  m <- .mln_factor_count(family)
+  m <- .mln_factor_count(family, rule)
   lazy <- n * m > 1e6 && family$rank > 1L && !retain && is.null(reuse)
   if (family$rank == 1L) {
     perm <- c(seq_len(K + 1L)[-ref], ref)
@@ -342,7 +342,7 @@
   budget <- if (!is.null(rule$signs) && order < 2L) 2^17 else 1e6
   size <- max(1L, floor(budget / (m * entries)))
   chunk <- m
-  if (family$rank == 3L && (native || !order)) {
+  if (family$rank >= 3L && (native || !order)) {
     # Traces need only a conditional metric and Hessian at each node.
     width <- if (direct) choose(q + 1L, 2L) else entries
     if (is.null(max_entries)) {

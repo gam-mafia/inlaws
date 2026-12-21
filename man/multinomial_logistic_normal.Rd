@@ -76,15 +76,17 @@ Use consecutive integers starting at 1. For example, \code{c(2, 1, 2)}
 assigns the first and last categories to the second SD predictor.
 Omit this argument for fixed \code{sigma}.}
 
-\item{rank}{Number of shared residual factors, from \code{0} to \code{3}. The
+\item{rank}{Number of shared residual factors, from \code{0} to \code{5}. The
 default retains only independent Gaussian deviations on the logits.}
 
 \item{factor_nodes}{Number of adaptive quadrature nodes per factor
-dimension, between 5 and 80. The default uses 11 for one factor. For
-two or three it uses 7 per axis, or 15 when all independent SDs
-are fixed below 0.05. Increase to check accuracy.}
+dimension. The minimum is 5. The maximum is 80 for up to three
+factors, 26 for four and 13 for five. The default uses 11 nodes for
+one factor and 7 per axis for two to five factors. With two or three
+factors it uses 15 when all independent SDs are fixed below 0.05.
+Increase to check accuracy.}
 
-\item{anchors}{Optional for two or three factors. Supply one distinct
+\item{anchors}{Optional for two to five factors. Supply one distinct
 non-reference category per factor, as column indices or names in
 pivot order. By default the preliminary fit selects these categories.
 See \emph{Residual factors}.}
@@ -102,8 +104,9 @@ if its derivatives and grid fit in 64 MiB. The default retains no
 blocks for \code{rank = 0}. Supply a nonnegative, finite number to set
 the budget for any rank. Zero disables caching.}
 
-\item{sparse_level}{Optional nested sparse grid for \code{rank = 3}. Use
-\code{4} (297 points) or \code{5} (513 points) and omit \code{factor_nodes}.
+\item{sparse_level}{Optional nested sparse grid. Use level \code{4} or \code{5}
+for three factors, or \code{4}, \code{5} or \code{6} for four or five factors.
+Omit \code{factor_nodes} when supplying a level.
 The default \code{NULL} uses the product rule. See \emph{Fitting and integration}.}
 
 \item{formula}{Two-sided formula with a matrix response and terms to
@@ -140,9 +143,9 @@ The formula helper returns a list of formulas. The centre helper
 returns a matrix of proportions. The covariance helper returns an
 array indexed by prediction row and the two non-reference categories,
 in response order. The loading helper returns a named vector for one
-factor or a category-by-factor matrix for two or three, with zeros at the
+factor or a category-by-factor matrix for multiple factors, with zeros at the
 requested reference. The score helper returns a matrix with columns
-\code{mean} and \code{sd} for one factor. For two or three it returns a list
+\code{mean} and \code{sd} for one factor. For multiple factors it returns a list
 with sample-by-factor matrices \code{mean} and \code{sd} and a \code{covariance}
 array indexed by sample, factor and factor. Rows follow analysis
 order. Zero-weight samples have missing scores.
@@ -170,8 +173,8 @@ on the first formula. With \code{sigma = NULL} supply one additional formula
 per log SD. For example, \code{list(y ~ s(x), ~ z, ~ 1)} under the default fits
 two different effects for three categories and constant dispersion.
 The formula helper repeats the same terms with separate coefficients
-and smoothing parameters. It appends \code{K} loading formulas for one factor,
-\code{2 * K - 1} for two or \code{3 * K - 3} for three. Each must be a separate
+and smoothing parameters. With residual factors it appends
+\code{rank * K - rank * (rank - 1) / 2} loading formulas. Each must be a separate
 intercept (\code{~ 1}) without offsets. Loadings are ordered by factor,
 then by mean log ratio, skipping fixed zeros. Use a single formula
 or a one-element list for two categories with fixed SDs and \code{rank = 0}.
@@ -217,9 +220,8 @@ and SD predictors. Both fitting and held-out scoring integrate out
 the scores. Avoid duplicating them with sample-specific random effects.
 
 An orthogonal rotation of the loading columns leaves the model unchanged.
-For two or three factors, the anchor rows form a lower triangular
-block. The first anchor loads only on factor one. With three factors,
-the second anchor loads only on factors one and two. The default
+For two to five factors, the anchor rows form a lower triangular
+block. Anchor \code{j} loads only on the first \code{j} factors. The default
 selects linearly independent contrasts by pivoted QR of preliminary
 loadings, after removing fitted trends and adjusting for counting
 variation. The anchors stay fixed during smoothing selection.
@@ -232,15 +234,16 @@ the number of distinct log-ratio covariance entries. With two factors
 this requires at least three categories for fixed SDs, four for a
 common estimated SD and six for separate category SDs. With one factor
 and two categories fix \code{sigma}. With three factors the corresponding
-minima are four, five and eight categories for fixed, common and
-category-specific SDs. This count alone cannot guarantee
+minima are four, five and eight categories. Four factors require
+at least five, six and nine categories and five factors require at
+least six, seven and ten, respectively. This count alone cannot guarantee
 identifiability. Compare with lower ranks and check the stability
 of the fitted covariance and held-out joint probabilities.
 }
 
 \section{Reporting loadings and scores}{
 
-For two or three factors the default orientation chooses the sign of each
+For multiple factors the default orientation chooses the sign of each
 column so that the corresponding anchor's diagonal loading is
 nonnegative. One factor keeps its fitted sign. Use \code{"raw"} for
 the original fitted signs. Changing the reporting reference subtracts
@@ -275,11 +278,12 @@ See \href{https://arxiv.org/abs/1701.01503}{Murray, section 3.1}.
 Adaptive Gauss-Hermite quadrature approximates both levels. With factors,
 an additional rule averages the conditional joint probabilities over
 the Gaussian scores. With all independent SDs fixed to zero, only this
-last integral is needed. With two or three factors the default rule uses
+last integral is needed. The default factor rule uses up to
 \code{factor_nodes^rank} points per sample, centred at the conditional mode
-and scaled using its curvature. Seven nodes per axis give 49 points
-for two factors and 343 for three. With three factors the family can
-combine batches of nodes to limit temporary storage. Increasing the
+and scaled using its curvature. Seven nodes per axis give 49, 343,
+2401 and 16807 points for two to five factors, respectively. With
+three or more factors the family can combine batches of nodes to
+limit temporary storage. Increasing the
 order can still be expensive. A finite rule can introduce small
 differences between equivalent rotations. The family
 integrates derivatives through third order using the same nodes.
@@ -290,16 +294,30 @@ or very small totals compare fits, smoothness and predictions at
 increasing \code{nodes} and, for positive rank, \code{factor_nodes}. For near-zero
 independent dispersion compare with a fit using \code{sigma = 0}.
 
-For three factors, \code{sparse_level} combines nested rules with 1, 3 and
-9 nodes per axis. The grid adapts to each sample using the same mode
+For three to five factors, \code{sparse_level} combines nested rules with
+1, 3 and 9 nodes per axis. The level limits the sum of the individual
+axis levels (0, 1 or 2). The number of distinct points with nonzero
+weights depends on both rank and level.
+
+\tabular{rrrr}{
+Factors \tab Level 4 \tab Level 5 \tab Level 6 \cr
+3 \tab 297  \tab 513  \tab --- \cr
+4 \tab 753  \tab 1809 \tab 3537 \cr
+5 \tab 1561 \tab 4353 \tab 11673
+}
+
+The grid adapts to each sample using the same mode
 and curvature as the product rule. The chosen grid applies to the
 likelihood, its derivatives, neighbourhood scoring and joint log
 masses. Some weights are negative. If cancellation makes the mass
 nonpositive or numerically unstable, integration stops. Refit with
 \code{sparse_level = NULL} in that case. The sensitivity check always uses
-a finer product rule for comparison. Check the stability of smoothing
-parameters and covariance against a product fit, especially when
-independent logit variation is small. The score helper uses the default
+a finer product rule for comparison with a sparse grid. With four
+or five factors, start with level 5 if using a sparse grid. Level 4
+can affect convergence and smoothness selection even when the log
+masses agree closely. Check the stability of smoothing parameters and
+covariance against a product fit, especially when independent logit
+variation is small. The score helper uses the default
 positive product rule to keep posterior covariance positive semidefinite.
 Response means and simulation use their usual integration and sampling
 procedures for fresh factors.
@@ -370,6 +388,14 @@ retain the log-ratio means and, when estimated, the log SDs in group
 number order. For \code{dispersion = "category"}, the log SDs follow the
 original response column order, including the reference. The free
 loading predictors follow the mean and log SD predictors.
+
+For four or five factors, response moments use a positive Gaussian
+product over contrasts for up to seven categories. For more categories
+the family averages over new factors and independent Gaussian errors
+using 8192 deterministic antithetic Halton points. Sharp binomial
+margins can also use this rule. Large logit SDs or loadings can reduce
+accuracy. Check response means against simulation in such cases.
+These approximations are independent of \code{factor_nodes} and \code{sparse_level}.
 
 To score a new count vector, use the joint log mass helper. It integrates
 the count probability at the fitted coefficients over new deviations.
@@ -465,6 +491,9 @@ length(multinomial_logistic_normal_formula(counts ~ s(x, k = 5), three))
 # Use a nested grid with the same model and anchors.
 sparse <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6),
                                        sparse_level = 4)
+# Five factors for 30 categories with a common estimated log SD.
+five <- multinomial_logistic_normal(29, rank = 5, sparse_level = 5)
+length(multinomial_logistic_normal_formula(counts ~ s(x, k = 5), five))
 }
 \seealso{
 \code{\link[=multinomial]{multinomial()}}, \code{\link[=dirmult]{dirmult()}}, \code{\link[=logistic_normal]{logistic_normal()}}, \link{family_diagnostics}

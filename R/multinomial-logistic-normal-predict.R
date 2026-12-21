@@ -226,20 +226,23 @@
 # Give equivalent rotations and references the same quadrature nodes. At
 # each step choose the centred loading with the largest remaining norm.
 # Drop a null direction, whose conditional mean score is zero everywhere.
-.mln_factor_predict_axes <- function(loading) {
+.mln_factor_predict_axes <- function(loading, pivots = FALSE) {
+  pivot <- integer()
   b <- sweep(loading, 2L, colMeans(loading), "-")
   axes <- matrix(numeric(), ncol(b), 0L)
-  b <- b / max(abs(b))
-  for (j in seq_len(ncol(b))) {
+  scale <- max(abs(b))
+  if (scale > 0) b <- b / scale
+  for (j in seq_len(min(ncol(b), nrow(b) - 1L))) {
     size <- sqrt(rowSums(b^2))
     peak <- max(size)
     if (peak <= 1e-12) break
     k <- which(size >= (1 - 1e-12) * peak)[1L]
+    if (pivots) pivot <- c(pivot, k)
     a <- b[k, ] / size[k]
     axes <- cbind(axes, a)
     b <- b - tcrossprod(drop(b %*% a), a)
   }
-  axes
+  if (pivots) list(Q = axes, pivot = pivot) else axes
 }
 
 # Form the Cartesian product of univariate normal rules. For moment
@@ -388,6 +391,92 @@
        specific = sweep(latent[, k + seq_len(J), drop = FALSE], 2L, sd, "*"))
 }
 
+# Preserve the covariance of the independent Gaussian coordinates for
+# antithetic integration. Construct once for the prediction call.
+.mln_high_normal <- function(dim) {
+  raw <- .logistic_normal_halton(dim)
+  # Bound the cost of the covariance factorization for large responses.
+  if (dim <= 256L) {
+    U <- chol(crossprod(raw$nodes) / nrow(raw$nodes))
+    raw$nodes <- raw$nodes %*% backsolve(U, diag(dim))
+  }
+  raw
+}
+
+# In four or five dimensions the ordinary pilot and diagnostic products
+# become prohibitively large. For small responses use at most six
+# contrast dimensions and bound the whole positive rule. For larger
+# responses and sharp binomial margins average the independent errors
+# jointly with the factors on deterministic antithetic points.
+.mln_high_nodes <- function(sd, loading, raw, total = NULL) {
+  k <- ncol(loading)
+  J <- length(sd)
+  if (J <= 7L) {
+    A <- cbind(loading, diag(sd))
+    axes <- .mln_factor_predict_axes(A, pivots = TRUE)
+    slopes <- A %*% axes$Q
+    width <- apply(slopes, 2L, function(v) diff(range(v)))
+    if (is.null(total) || max(width) * sqrt(total) <= 4) {
+      # Use the same order if a specific SD drops to zero.
+      order <- min(17L, floor(2e5^(1 / (J - 1L))))
+      axis <- .logistic_normal_hermite(order)
+      rule <- .mln_product_rule(rep(list(axis), ncol(slopes)), trim = TRUE)
+      return(list(noise = tcrossprod(rule$nodes, slopes), weights = rule$weights,
+                  axes = axes, z = rule$nodes, joint = TRUE))
+    }
+  }
+  axes <- .mln_factor_predict_axes(loading, pivots = TRUE)
+  z <- raw$nodes[, seq_len(ncol(axes$Q)), drop = FALSE]
+  specific <- sweep(raw$nodes[, k + seq_len(J), drop = FALSE], 2L, sd, "*")
+  list(noise = specific + tcrossprod(z, loading %*% axes$Q),
+       weights = raw$weights, axes = axes, z = z, joint = FALSE,
+       specific = specific)
+}
+
+# Differentiate the finite rule in its moving Gaussian axes.
+# If L = (C B Q)[pivot,] is lower triangular for centring matrix C,
+# the strictly upper part of Q' dQ is minus the upper part of
+# solve(L, (C dB Q)[pivot,]). The lower part follows by skew symmetry.
+.mln_oriented_deriv <- function(p, w, loading, sd, nodes, family, ref) {
+  map <- family$loading.map
+  k <- ncol(loading)
+  J <- ncol(p)
+  Q <- nodes$axes$Q
+  piv <- nodes$axes$pivot
+  z <- nodes$z
+  if (nodes$joint) loading <- cbind(loading, diag(sd))
+  B <- loading %*% Q
+  B <- sweep(B, 2L, colMeans(B), "-")
+  L <- B[piv, , drop = FALSE]
+  jac <- array(0, c(J, J, ncol(Q)))
+  for (j in seq_len(ncol(Q))) {
+    g <- -crossprod(w * z[, j] * p, p)
+    diag(g) <- 0
+    diag(g) <- -rowSums(g)
+    jac[, , j] <- g
+  }
+  out <- matrix(0, J, nrow(map))
+  if (family$n.sd) d <- matrix(0, J, J)
+  for (i in seq_len(J)) {
+    g <- matrix(jac[i, , ], J)
+    S <- crossprod(B, g)
+    adj <- t(S) - S
+    adj[lower.tri(adj, diag = TRUE)] <- 0
+    delta <- backsolve(t(L), adj)
+    g[piv, ] <- g[piv, ] + delta
+    g <- sweep(g, 2L, colSums(delta) / J, "-")
+    D <- tcrossprod(g, Q)
+    out[i, ] <- D[-ref, , drop = FALSE][map]
+    if (family$n.sd && nodes$joint)
+      d[i, ] <- sd * D[cbind(seq_len(J), k + seq_len(J))]
+  }
+  if (family$n.sd) {
+    if (!nodes$joint) d <- -crossprod(w * p, p * nodes$specific)
+    out <- cbind(.mln_sd_gradient(d, family$sd.group), out)
+  }
+  out
+}
+
 .mln_probability_moments <- function(pars, family, rule, deriv = FALSE) {
   mean <- variance <- pars$location
   J <- ncol(mean)
@@ -398,7 +487,7 @@
   # For several categories integrate over the common denominator instead.
   gh <- .logistic_normal_hermite(max(40L, family$nodes))
   gh$lookup <- pars$lookup
-  previous.sd <- lookup <- NULL
+  previous.sd <- lookup <- raw <- NULL
   last.sd <- last.loading <- contrasts <- NULL
   for (i in seq_len(nrow(mean))) {
     sd <- pars$sd[i, ]
@@ -412,7 +501,15 @@
     }
     factor <- any(loading != 0)
     nodes <- NULL
-    if (factor && is.matrix(loading) && J <= 5L && any(sd > 0)) {
+    if (factor && family$rank >= 4L) {
+      if (!identical(last.sd, sd) || !identical(last.loading, loading)) {
+        if (is.null(raw)) raw <- .mln_high_normal(J + family$rank)
+        last.sd <- sd
+        last.loading <- loading
+        contrasts <- .mln_high_nodes(sd, loading, raw)
+      }
+      nodes <- contrasts
+    } else if (factor && is.matrix(loading) && J <= 5L && any(sd > 0)) {
       if (!identical(last.sd, sd) || !identical(last.loading, loading)) {
         last.sd <- sd
         last.loading <- loading
@@ -477,7 +574,11 @@
       diag(jac) <- 0
       diag(jac) <- -rowSums(jac)
       gradient[i, , seq_len(family$K)] <- jac[, -pars$ref, drop = FALSE]
-      if (factor) {
+      if (!is.null(nodes$axes)) {
+        gradient[i, , family$K + seq_len(family$n.sd + nload)] <-
+          .mln_oriented_deriv(p, w, loading, sd, nodes, family, pars$ref)
+        next
+      } else if (factor) {
         map <- if (family$rank > 1L) family$loading.map else cbind(seq_len(family$K), 1L)
         z <- as.matrix(nodes$factor)
         for (j in seq_len(ncol(z))) {
@@ -689,7 +790,13 @@
         loading <- if (!is.null(pars$loading)) {
           if (family$rank > 1L) pars$loading[i, , ] else pars$loading[i, ]
         }
-        if (any(loading != 0)) {
+        if (family$rank >= 4L && any(loading != 0)) {
+          if (is.null(raw)) raw <<- .mln_high_normal(length(sd) + family$rank)
+          nodes <- .mln_high_nodes(sd, loading, raw, total[i])
+          # For antithetic points, condition on the other specific
+          # errors before integrating the remaining Gaussian margin.
+          nodes$collapsed <- nodes$joint
+        } else if (any(loading != 0)) {
           if (is.null(raw) && any(sd > 0) && length(sd) > 2L)
             raw <<- .logistic_normal_rule(length(sd) + family$rank)
           nodes <- .mln_factor_margin_nodes(sd, loading, pars$ref, total[i], raw)

@@ -2,7 +2,7 @@
 
 Use `multinomial_logistic_normal(K, rank = 3)` to integrate three independent
 standard normal scores per sample out of the joint count mass. The loadings are fitted jointly with the mean and dispersion
-predictors. See the [mathematical notes](../../../inst/maths/multinomial-logistic-normal.md#two-or-three-residual-factors)
+predictors. See the [mathematical notes](../../../inst/maths/multinomial-logistic-normal.md#multiple-residual-factors)
 for identification and the derivative calculations.
 
 ## Complete fit at 30 categories

@@ -44,6 +44,36 @@ for (level in 4:5) {
   expect_true(max(abs(colSums(terms) - 1)) < 1e-10)
 }
 
+# For larger grids check every coordinate and mixed products that use
+# the whole level budget, including the last axis.
+sizes <- rbind(c(753L, 1809L, 3537L), c(1561L, 4353L, 11673L))
+for (r in 4:5) {
+  limit <- if (r == 4L) 26L else 13L
+  f <- multinomial_logistic_normal(r, rank = r, sigma = 0, factor_nodes = limit)
+  expect_identical(f$factor_nodes, limit)
+  expect_identical(f$nlp, as.integer(r + choose(r + 1L, 2L)))
+  expect_error(multinomial_logistic_normal(r, rank = r, sigma = 0,
+    factor_nodes = limit + 1L), "factor_nodes")
+  expect_error(multinomial_logistic_normal(r, rank = r), "Too many")
+  for (bad in c(3, 7))
+    expect_error(multinomial_logistic_normal(r + 1L, rank = r, sparse_level = bad),
+                 "sparse_level")
+  for (level in 4:6) {
+    grid <- sparse_grid(level, r)
+    x <- grid$nodes
+    w <- grid$weights
+    expect_identical(dim(x), c(sizes[r - 3L, level - 3L], r))
+    expect_true(!anyDuplicated(x) && all(w != 0) && any(w < 0))
+    expect_true(abs(sum(w) - 1) < 1e-12)
+    expect_max_error(crossprod(x, w * x), diag(r), 1e-11)
+    expect_max_error(colSums(w * x^6), rep(15, r), 1e-10)
+    moment <- x[, r]^6 * x[, 1L]^6
+    if (level >= 5L) moment <- moment * x[, 2L]^2
+    if (level >= 6L) moment <- moment * x[, 3L]^2
+    expect_max_error(sum(w * moment), 225, 1e-9)
+  }
+}
+
 # Cancellation is assessed per row, after shifting the log weights.
 normalise <- getFromNamespace(".mln_normalise", "inlaws")
 signed <- getFromNamespace(".mln_signed", "inlaws")

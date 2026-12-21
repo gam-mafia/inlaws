@@ -23,7 +23,7 @@ negative. The implementation stops on a nonpositive mass or severe
 cancellation. At the final fit the sensitivity check compares individual
 log masses with a finer positive product rule. The score helper uses
 positive product weights for posterior covariances. See the
-[mathematical notes](../../../inst/maths/multinomial-logistic-normal.md#two-or-three-residual-factors)
+[mathematical notes](../../../inst/maths/multinomial-logistic-normal.md#multiple-residual-factors)
 for construction and signed integration.
 
 ## Complete EFS fit at 30 categories

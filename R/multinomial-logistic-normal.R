@@ -28,13 +28,15 @@
 #'   Use consecutive integers starting at 1. For example, `c(2, 1, 2)`
 #'   assigns the first and last categories to the second SD predictor.
 #'   Omit this argument for fixed `sigma`.
-#' @param rank Number of shared residual factors, from `0` to `3`. The
+#' @param rank Number of shared residual factors, from `0` to `5`. The
 #'   default retains only independent Gaussian deviations on the logits.
 #' @param factor_nodes Number of adaptive quadrature nodes per factor
-#'   dimension, between 5 and 80. The default uses 11 for one factor. For
-#'   two or three it uses 7 per axis, or 15 when all independent SDs
-#'   are fixed below 0.05. Increase to check accuracy.
-#' @param anchors Optional for two or three factors. Supply one distinct
+#'   dimension. The minimum is 5. The maximum is 80 for up to three
+#'   factors, 26 for four and 13 for five. The default uses 11 nodes for
+#'   one factor and 7 per axis for two to five factors. With two or three
+#'   factors it uses 15 when all independent SDs are fixed below 0.05.
+#'   Increase to check accuracy.
+#' @param anchors Optional for two to five factors. Supply one distinct
 #'   non-reference category per factor, as column indices or names in
 #'   pivot order. By default the preliminary fit selects these categories.
 #'   See *Residual factors*.
@@ -49,8 +51,9 @@
 #'   if its derivatives and grid fit in 64 MiB. The default retains no
 #'   blocks for `rank = 0`. Supply a nonnegative, finite number to set
 #'   the budget for any rank. Zero disables caching.
-#' @param sparse_level Optional nested sparse grid for `rank = 3`. Use
-#'   `4` (297 points) or `5` (513 points) and omit `factor_nodes`.
+#' @param sparse_level Optional nested sparse grid. Use level `4` or `5`
+#'   for three factors, or `4`, `5` or `6` for four or five factors.
+#'   Omit `factor_nodes` when supplying a level.
 #'   The default `NULL` uses the product rule. See *Fitting and integration*.
 #' @param rotation Orientation of the reported loadings and scores. Use the
 #'   same option in both helpers. Choose `"triangular"` (default),
@@ -85,8 +88,8 @@
 #' per log SD. For example, `list(y ~ s(x), ~ z, ~ 1)` under the default fits
 #' two different effects for three categories and constant dispersion.
 #' The formula helper repeats the same terms with separate coefficients
-#' and smoothing parameters. It appends `K` loading formulas for one factor,
-#' `2 * K - 1` for two or `3 * K - 3` for three. Each must be a separate
+#' and smoothing parameters. With residual factors it appends
+#' `rank * K - rank * (rank - 1) / 2` loading formulas. Each must be a separate
 #' intercept (`~ 1`) without offsets. Loadings are ordered by factor,
 #' then by mean log ratio, skipping fixed zeros. Use a single formula
 #' or a one-element list for two categories with fixed SDs and `rank = 0`.
@@ -128,9 +131,8 @@
 #' the scores. Avoid duplicating them with sample-specific random effects.
 #'
 #' An orthogonal rotation of the loading columns leaves the model unchanged.
-#' For two or three factors, the anchor rows form a lower triangular
-#' block. The first anchor loads only on factor one. With three factors,
-#' the second anchor loads only on factors one and two. The default
+#' For two to five factors, the anchor rows form a lower triangular
+#' block. Anchor `j` loads only on the first `j` factors. The default
 #' selects linearly independent contrasts by pivoted QR of preliminary
 #' loadings, after removing fitted trends and adjusting for counting
 #' variation. The anchors stay fixed during smoothing selection.
@@ -143,13 +145,14 @@
 #' this requires at least three categories for fixed SDs, four for a
 #' common estimated SD and six for separate category SDs. With one factor
 #' and two categories fix `sigma`. With three factors the corresponding
-#' minima are four, five and eight categories for fixed, common and
-#' category-specific SDs. This count alone cannot guarantee
+#' minima are four, five and eight categories. Four factors require
+#' at least five, six and nine categories and five factors require at
+#' least six, seven and ten, respectively. This count alone cannot guarantee
 #' identifiability. Compare with lower ranks and check the stability
 #' of the fitted covariance and held-out joint probabilities.
 #'
 #' @section Reporting loadings and scores:
-#' For two or three factors the default orientation chooses the sign of each
+#' For multiple factors the default orientation chooses the sign of each
 #' column so that the corresponding anchor's diagonal loading is
 #' nonnegative. One factor keeps its fitted sign. Use `"raw"` for
 #' the original fitted signs. Changing the reporting reference subtracts
@@ -182,11 +185,12 @@
 #' Adaptive Gauss-Hermite quadrature approximates both levels. With factors,
 #' an additional rule averages the conditional joint probabilities over
 #' the Gaussian scores. With all independent SDs fixed to zero, only this
-#' last integral is needed. With two or three factors the default rule uses
+#' last integral is needed. The default factor rule uses up to
 #' `factor_nodes^rank` points per sample, centred at the conditional mode
-#' and scaled using its curvature. Seven nodes per axis give 49 points
-#' for two factors and 343 for three. With three factors the family can
-#' combine batches of nodes to limit temporary storage. Increasing the
+#' and scaled using its curvature. Seven nodes per axis give 49, 343,
+#' 2401 and 16807 points for two to five factors, respectively. With
+#' three or more factors the family can combine batches of nodes to
+#' limit temporary storage. Increasing the
 #' order can still be expensive. A finite rule can introduce small
 #' differences between equivalent rotations. The family
 #' integrates derivatives through third order using the same nodes.
@@ -197,16 +201,30 @@
 #' increasing `nodes` and, for positive rank, `factor_nodes`. For near-zero
 #' independent dispersion compare with a fit using `sigma = 0`.
 #'
-#' For three factors, `sparse_level` combines nested rules with 1, 3 and
-#' 9 nodes per axis. The grid adapts to each sample using the same mode
+#' For three to five factors, `sparse_level` combines nested rules with
+#' 1, 3 and 9 nodes per axis. The level limits the sum of the individual
+#' axis levels (0, 1 or 2). The number of distinct points with nonzero
+#' weights depends on both rank and level.
+#'
+#' \tabular{rrrr}{
+#'   Factors \tab Level 4 \tab Level 5 \tab Level 6 \cr
+#'   3 \tab 297  \tab 513  \tab --- \cr
+#'   4 \tab 753  \tab 1809 \tab 3537 \cr
+#'   5 \tab 1561 \tab 4353 \tab 11673
+#' }
+#'
+#' The grid adapts to each sample using the same mode
 #' and curvature as the product rule. The chosen grid applies to the
 #' likelihood, its derivatives, neighbourhood scoring and joint log
 #' masses. Some weights are negative. If cancellation makes the mass
 #' nonpositive or numerically unstable, integration stops. Refit with
 #' `sparse_level = NULL` in that case. The sensitivity check always uses
-#' a finer product rule for comparison. Check the stability of smoothing
-#' parameters and covariance against a product fit, especially when
-#' independent logit variation is small. The score helper uses the default
+#' a finer product rule for comparison with a sparse grid. With four
+#' or five factors, start with level 5 if using a sparse grid. Level 4
+#' can affect convergence and smoothness selection even when the log
+#' masses agree closely. Check the stability of smoothing parameters and
+#' covariance against a product fit, especially when independent logit
+#' variation is small. The score helper uses the default
 #' positive product rule to keep posterior covariance positive semidefinite.
 #' Response means and simulation use their usual integration and sampling
 #' procedures for fresh factors.
@@ -274,6 +292,14 @@
 #' original response column order, including the reference. The free
 #' loading predictors follow the mean and log SD predictors.
 #'
+#' For four or five factors, response moments use a positive Gaussian
+#' product over contrasts for up to seven categories. For more categories
+#' the family averages over new factors and independent Gaussian errors
+#' using 8192 deterministic antithetic Halton points. Sharp binomial
+#' margins can also use this rule. Large logit SDs or loadings can reduce
+#' accuracy. Check response means against simulation in such cases.
+#' These approximations are independent of `factor_nodes` and `sparse_level`.
+#'
 #' To score a new count vector, use the joint log mass helper. It integrates
 #' the count probability at the fitted coefficients over new deviations.
 #' A multinomial evaluated at the mean probabilities would miss this source
@@ -295,9 +321,9 @@
 #'   returns a matrix of proportions. The covariance helper returns an
 #'   array indexed by prediction row and the two non-reference categories,
 #'   in response order. The loading helper returns a named vector for one
-#'   factor or a category-by-factor matrix for two or three, with zeros at the
+#'   factor or a category-by-factor matrix for multiple factors, with zeros at the
 #'   requested reference. The score helper returns a matrix with columns
-#'   `mean` and `sd` for one factor. For two or three it returns a list
+#'   `mean` and `sd` for one factor. For multiple factors it returns a list
 #'   with sample-by-factor matrices `mean` and `sd` and a `covariance`
 #'   array indexed by sample, factor and factor. Rows follow analysis
 #'   order. Zero-weight samples have missing scores.
@@ -353,6 +379,9 @@
 #' # Use a nested grid with the same model and anchors.
 #' sparse <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6),
 #'                                        sparse_level = 4)
+#' # Five factors for 30 categories with a common estimated log SD.
+#' five <- multinomial_logistic_normal(29, rank = 5, sparse_level = 5)
+#' length(multinomial_logistic_normal_formula(counts ~ s(x, k = 5), five))
 multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes = 15L,
                                         dispersion = "common", rank = 0L,
                                         factor_nodes = NULL,
@@ -377,22 +406,28 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   if (!integer_scalar(nodes) || nodes < 7L || nodes > 60L)
     stop("nodes must be an integer between 7 and 60", call. = FALSE)
 
-  if (!integer_scalar(rank) || !rank %in% 0:3 || rank > K)
-    stop("rank must be 0, 1, 2 or 3 and no greater than K", call. = FALSE)
+  if (!integer_scalar(rank) || !rank %in% 0:5 || rank > K)
+    stop("rank must be between 0 and 5 and no greater than K", call. = FALSE)
   rank <- as.integer(rank)
   if (!is.null(sparse_level)) {
-    if (rank != 3L || !integer_scalar(sparse_level) || !is.null(dim(sparse_level)) ||
-        !sparse_level %in% 4:5)
-      stop("sparse_level requires rank = 3 and a level of 4 or 5", call. = FALSE)
+    if (rank < 3L || !integer_scalar(sparse_level) || !is.null(dim(sparse_level)) ||
+        !sparse_level %in% 4:6 || (rank == 3L && sparse_level == 6L))
+      stop("sparse_level requires rank 3 (levels 4 or 5) or rank 4 or 5 (levels 4 to 6)",
+           call. = FALSE)
     if (!is.null(factor_nodes))
       stop("Omit factor_nodes when using sparse_level", call. = FALSE)
     sparse_level <- as.integer(sparse_level)
   }
   if (is.null(factor_nodes)) {
-    factor_nodes <- if (rank < 2L) 11L else if (!is.null(sigma) && max(sigma) < 0.05) 15L else 7L
+    factor_nodes <- if (rank < 2L) 11L else if (rank <= 3L && !is.null(sigma) &&
+                                               max(sigma) < 0.05) 15L else 7L
   }
   if (!integer_scalar(factor_nodes) || factor_nodes < 5L || factor_nodes > 80L)
     stop("factor_nodes must be an integer between 5 and 80", call. = FALSE)
+  # Bound the product grid by the largest existing three-factor rule.
+  if (factor_nodes^rank > 80^3)
+    stop("For rank ", rank, " use at most ", floor((80^3)^(1 / rank)),
+         " factor_nodes per axis or use sparse_level", call. = FALSE)
   if (!is.null(sigma) && !missing(dispersion))
     stop("Omit dispersion when sigma is fixed", call. = FALSE)
   J <- K + 1L
@@ -405,7 +440,7 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
         (is.numeric(anchors) && any(!is.finite(anchors) | anchors != floor(anchors) |
                                     anchors < 1L | anchors > J)) ||
         (is.character(anchors) && any(!nzchar(anchors))))
-      stop("For rank 2 or 3 supply one distinct non-reference index or name per factor in anchors")
+      stop("For rank 2 to 5 supply one distinct non-reference index or name per factor in anchors")
   }
   pivot <- seq_len(rank)
   if (!is.null(anchors) && is.numeric(anchors) && is.numeric(refcat))
@@ -429,7 +464,7 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     family = "multinomial_logistic_normal", K = K, sigma = sigma,
     n.sd = n.sd, sd.group = group, refcat = refcat, nodes = nodes, rule = .mln_rule(nodes),
     rank = rank, factor_nodes = as.integer(factor_nodes), sparse_level = sparse_level,
-    sparse.grid = if (!is.null(sparse_level)) .mln_sparse_rule(sparse_level),
+    sparse.grid = if (!is.null(sparse_level)) .mln_sparse_rule(sparse_level, rank),
     anchor.request = anchors, anchors = pivot, loading.map = loading.map,
     base.tri = if (rank) .dirmult_tri(K + n.sd),
     nlp = p, link = rep("identity", p),
@@ -779,7 +814,10 @@ multinomial_logistic_normal_formula <- function(formula, family, scale = ~ 1) {
   fam$sparse.grid <- NULL
   fam$nodes <- if (fam$nodes <= 50L) fam$nodes + 10L else fam$nodes - 10L
   fam$rule <- .mln_rule(fam$nodes)
-  if (fam$rank)
+  if (fam$rank >= 4L) {
+    step <- if ((fam$factor_nodes + 2)^fam$rank <= 80^3) 2L else -2L
+    fam$factor_nodes <- fam$factor_nodes + step
+  } else if (fam$rank)
     fam$factor_nodes <- fam$factor_nodes + if (fam$factor_nodes <= 70L) {
       if (fam$rank > 1L) 4L else 10L
     } else -10L

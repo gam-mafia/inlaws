@@ -10,6 +10,8 @@
 #include <string.h>
 #include "mln_parallel.h"
 
+#define MLN_MAX_RANK 5
+
 static R_xlen_t pairs(R_xlen_t p)
 {
     return p * (p + 1) / 2;
@@ -78,7 +80,7 @@ SEXP mln_factor_metric(SEXP metric, SEXP u, SEXP map, SEXP nq)
         Rf_error("Invalid conditional factor dimension");
     const int q = INTEGER(nq)[0], count = Rf_nrows(map);
     const int n = Rf_nrows(metric), nm = Rf_nrows(u), rank = Rf_ncols(u);
-    if (q < 1 || q > INT_MAX - count || rank > 3 || Rf_ncols(map) != 2 ||
+    if (q < 1 || q > INT_MAX - count || rank > MLN_MAX_RANK || Rf_ncols(map) != 2 ||
         nm % n != 0 || (double)(q + count) * (q + count + 1.0) / 2 > INT_MAX ||
         Rf_ncols(metric) != pairs(q + count) || (double)nm * pairs(q) > R_XLEN_T_MAX)
         Rf_error("Invalid dimensions for factor metric");
@@ -215,7 +217,7 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
     }
     const int n = Rf_nrows(post), m = Rf_ncols(post), rank = combine ? 0 : Rf_ncols(u);
     const int q = Rf_ncols(l1), count = combine ? 0 : Rf_nrows(map);
-    if (order < 1 || order > 3 || rank > 3 || TYPEOF(wt) != REALSXP ||
+    if (order < 1 || order > 3 || rank > MLN_MAX_RANK || TYPEOF(wt) != REALSXP ||
         XLENGTH(wt) != n || XLENGTH(post) != Rf_nrows(l1) || q > INT_MAX - count)
         Rf_error("Invalid dimensions for factor moments");
     const int p = q + count, nm = Rf_nrows(l1);
@@ -261,7 +263,7 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
     double *hag = trace ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
     double w[64];
     /* Include the constant axis. A sorted triple of axes indexes each
-       distinct monomial of degree at most three (20 for rank three). */
+       distinct monomial of degree at most three (56 for rank five). */
     double (*mult)[64] = (double (*)[64]) R_alloc(rank + 1, sizeof(double[64]));
     double (*monomial)[64] = order == 3 && !trace ?
         (double (*)[64]) R_alloc(triples(rank + 1), sizeof(double[64])) : NULL;

@@ -169,10 +169,10 @@ normalised weights at the fitted predictors give the conditional mean
 and SD of U for an observed sample. Holding the fitted coefficients fixed
 omits their uncertainty in these empirical Bayes summaries.
 
-## Two or three residual factors
+## Multiple residual factors
 
 Write B for the J by r matrix of loadings with a zero reference row and
-U for a vector of r independent standard normal variables, with r = 2 or 3.
+U for a vector of r independent standard normal variables, with r from 2 to 5.
 In the notation above replace a U by B U. The residual log-ratio covariance
 is C diag(s^2) C' + (C B)(C B)'. For any orthogonal Q, B Q leaves this
 covariance and the joint likelihood unchanged.
@@ -210,11 +210,11 @@ gives u[k] times the corresponding mean partial at fixed u. For mixed
 partials, multiply by the product of the associated coordinates of u.
 Accumulate the conditional derivatives and their centred products with
 the normalised posterior weights. The packed maps share monomials up to
-degree three. There are 20 such monomials for three factors, including
-the constant. Compare fits at increasing integration orders, as an
+degree three. Including the constant, there are choose(r+3,3) such
+monomials, giving 20, 35 and 56 for three, four and five factors. Compare fits at increasing integration orders, as an
 accurate log mass alone need not imply accurate third derivatives.
 
-For three factors the optional sparse grid uses univariate rules Q0,
+For three to five factors the optional sparse grid uses univariate rules Q0,
 Q1 and Q2 with 1, 3 and 9 nodes, respectively. All use standard normal
 weights. To extend Q1, let S = Z^2 for Z standard normal. Retain the
 squared nodes 0 and 3. Add the three roots of the monic cubic P satisfying
@@ -225,11 +225,25 @@ construction see [Genz and Keister](https://doi.org/10.1016/0377-0427%2895%29002
 
 With D0 = Q0, D1 = Q1 - Q0 and D2 = Q2 - Q1 the Smolyak sum is
 
-    sum_{i+j+k <= L} Di x Dj x Dk,   i,j,k in {0,1,2}.
+    sum_{sum(i) <= L} D[i_1] x ... x D[i_r],   i_j in {0,1,2}.
 
-Combine coincident nodes, then apply the same mode and curvature
-transform as for the product rule. Levels 4 and 5 retain 297 and 513
-points. If t_j denotes the signed contribution of a node to a mass,
+The nested rules introduce 1, 2 and 6 new nodes on each axis. Thus
+the sum of coefficients through degree L of (1 + 2 x + 6 x^2)^r
+counts candidate points. Sum the weights at each point, discarding
+cancellations relative to the sum of absolute contributions there.
+For example at r = 5, L = 5 there are 4713 candidates. Each point with
+two new level-two nodes and three zeros gets a factor of
+1 + 3 (2/3 - 1) = 0 from the three zero coordinates. This removes
+choose(5,2) times 6^2 = 360 points. Apply the same mode and curvature transform as for
+the product rule to the remaining points.
+
+| Factors | Level 4 | Level 5 | Level 6 | Product with 7 per axis |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 297 | 513 | full 9-point product | 343 |
+| 4 | 753 | 1809 | 3537 | 2401 |
+| 5 | 1561 | 4353 | 11673 | 16807 |
+
+If t_j denotes the signed contribution of a node to a mass,
 normalise its absolute value on the log scale first. Restore signs and
 divide by the net fraction sum(t_j) / sum(abs(t_j)). Stop if this
 fraction is nonfinite or no greater than the square root of double
@@ -238,7 +252,7 @@ same centred moments. Report posterior score covariances with the
 default positive product weights. Finite signed measures need not have
 positive semidefinite covariance.
 
-For a three-factor product, m nodes per axis give m^3 terms. Even the conditional
+For r factors, m product nodes per axis give m^r terms. Even the conditional
 third derivatives for a single observation can be large. For 70 categories
 and one shared SD, the 11^3 by choose(72,3) array takes about 606 MiB.
 For large rules split the sum into disjoint slices with masses M_b.
@@ -457,13 +471,32 @@ over fresh deviations. The same gamma identity gives
 With factors, average these two moments over a fresh U. The marginal
 count variance is N E[p_j](1 - E[p_j]) plus
 N(N - 1) Var(p_j). The marginal count CDF averages binomial CDFs.
+For four and five factors use positive weights for response moments
+and CDFs regardless of the fitting rule. With at most seven categories,
+project the combined loadings and independent errors onto the centred
+logit space and integrate the resulting contrasts with a bounded Hermite
+product. For more categories or sharp binomial margins, use 4096 Halton
+points and their antithetic partners, matching second moments for up
+to 256 Gaussian coordinates. The CDF calculation can also integrate the
+independent error in an individual contrast conditionally. Extreme tails
+and strong loadings deserve particular care.
+
+For response standard errors, account for the orientation of the finite
+rule. Let A denote the centred loading matrix, Q the orthonormal axes
+chosen by successive projection and P the matrix selecting pivot rows.
+Then L = P A Q is lower triangular. For a fixed pivot sequence, the
+strict upper triangle of Q' dQ equals the negative strict upper triangle
+of solve(L, P dA Q). Skew symmetry determines the lower triangle. Use
+this correction in the derivative of A Q. At a tie in pivot selection,
+this is the derivative within the selected orientation.
+
 Joint draws sample every Z_j and any shared U once per row, then draw
 the entire count vector given the resulting proportions. For held-out likelihood scoring, the
 joint probability integral uses the held-out predictors. The product
 of the marginal count probabilities is inappropriate for this score.
 
 The tinytest files prefixed with test-multinomial-logistic-normal compare
-against direct integration over one, two or three Gaussian contrasts, check
+against direct integration over one through five Gaussian contrasts, check
 finite differences of mixed derivatives and exercise changes of reference.
 The secondary scale test fits sparse 30- and 70-category examples.
 
