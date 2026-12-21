@@ -10,16 +10,23 @@ eta[, 3] <- eta[, 3] + 2
 mu <- exp(cbind(0, eta[, 1:2]))
 mu <- mu / rowSums(mu)
 phi <- exp(eta[, 3])
-y <- inlaws::dirichlet(2)$rd(eta, NULL, 1)
+fam <- inlaws::dirichlet(2)
+y <- fam$rd(eta, NULL, 1)
 weights <- rep(c(0, .5, 1, 2), 5)
 ll <- getFromNamespace(".dirichlet_derivatives", "inlaws")
 jets <- getFromNamespace(".dirichlet_jets", "inlaws")(3)
 ours <- ll(y, eta, weights, jets, 0)$l
 reference <- sum(weights * brms::ddirichlet(y, alpha = mu * phi, log = TRUE))
 stopifnot(isTRUE(all.equal(ours, reference, tolerance = 1e-12)))
-fam <- inlaws::dirichlet(2)
-stopifnot(isTRUE(all.equal(unname(fam$predict(fam, eta = eta)$fit),
-                          unname(mu), tolerance = 1e-12)))
+
+# gratia needs all linear predictors, including log concentration, for draws.
+stopifnot(identical(fam$predict(fam, eta = eta)$fit, eta))
+
+# Recreate eta with one unit coefficient per predictor to check response means.
+X <- eta
+attr(X, "lpi") <- as.list(seq_len(ncol(X)))
+fit <- fam$predict(fam, X = X, beta = rep(1, ncol(X)))$fit
+stopifnot(isTRUE(all.equal(unname(fit), unname(mu), tolerance = 1e-12)))
 
 # Inspect the actual generated likelihood as well, without compiling or sampling.
 # Explicitly model phi so that its log link is used, as in our final formula.
