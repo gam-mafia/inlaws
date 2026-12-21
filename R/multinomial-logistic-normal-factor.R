@@ -133,6 +133,8 @@
   }
   # For precision R'R, transform a row of standard nodes z to
   # mode + z R^(-T). Restore the prior density and the Jacobian.
+  if (!is.null(rule$nodes))
+    return(list(nodes = rule$nodes, weights = rule$logw, mode = last, R = R))
   axes <- as.matrix(do.call(expand.grid, rep(list(seq_along(rule$x)), r)))
   nodes <- matrix(rule$x[axes], ncol = r)
   weights <- rowSums(matrix(rule$logw[axes], ncol = r))
@@ -221,7 +223,7 @@
 # combine the derivatives, now in the full predictor coordinates, so
 # no further loading multipliers are needed. Apply case weights once.
 .mln_factor_batch <- function(y, eta, loading, base, ix, u, logw, order, map,
-                              wt, metric, native, chunk, scores) {
+                              wt, metric, native, chunk, scores, signs = NULL) {
   len <- length(ix)
   m <- nrow(u) %/% len
   direct <- !is.null(metric)
@@ -236,8 +238,16 @@
             as.integer(order), base$nthreads)
   }
   block <- NULL
-  for (start in seq.int(1L, m, by = chunk)) {
-    end <- min(start + chunk - 1L, m)
+  starts <- seq.int(1L, m, by = chunk)
+  # For derivatives each partial integral must have a usable log mass.
+  # Split at the sign boundary so each slice can be integrated using
+  # positive weights, then subtract negative slices from the running sum.
+  if (!is.null(signs) && native && chunk < m)
+    starts <- sort(unique(c(starts, match(-1, signs))))
+  ends <- c(starts[-1L] - 1L, m)
+  for (s in seq_along(starts)) {
+    start <- starts[s]
+    end <- ends[s]
     at <- rep(ix, end - start + 1L)
     idx <- seq.int((start - 1L) * len + 1L, end * len)
     nodes <- if (chunk >= m) u else u[idx, , drop = FALSE]
@@ -247,6 +257,7 @@
     logw[idx] <- logw[idx] + z$l0
     if (!native) next
     post <- .mln_normalise(logw[idx], len)
+    if (chunk >= m && !is.null(signs)) post <- .mln_signed(post, signs)
     d <- list(z$l1, z$l2, if (direct) z$contracted else z$l3)
     part <- mix(post$prob, nodes, d, map, if (chunk >= m) wt else rep(1, len))
     if (chunk >= m)
@@ -257,15 +268,20 @@
       mass <- post$logmass
     } else {
       both <- .mln_normalise(c(mass, post$logmass), len)
+      if (!is.null(signs) && signs[start] < 0) both <- .mln_signed(both, c(1, -1))
       block <- mix(both$prob, NULL, Map(rbind, block, part), NULL,
                    if (end == m) wt else rep(1, len))
       mass <- both$logmass
     }
     rm(part)
   }
-  if (!native) return(c(.mln_normalise(logw, len), list(z = z)))
-  list(logmass = mass, block = block,
-       prob = if (scores) .mln_normalise(logw, len)$prob)
+  if (!native || scores || !is.null(signs)) {
+    post <- .mln_normalise(logw, len)
+    # Check cancellation across the whole grid, including all slices.
+    if (!is.null(signs)) post <- .mln_signed(post, signs)
+    if (!native) return(c(post, list(z = z)))
+  }
+  list(logmass = mass, block = block, prob = if (scores) post$prob)
 }
 
 .mln_factor_deriv <- function(y, eta, wt, family, order, scores = FALSE,
@@ -293,9 +309,10 @@
   B <- .mln_loading_array(eta, family, ref)
   loading <- lapply(seq_len(family$rank), function(j)
     matrix(B[, -ref, j], n, K))
-  rule <- .mln_rule(family$factor_nodes)
+  rule <- family$sparse.grid
+  if (is.null(rule)) rule <- .mln_rule(family$factor_nodes)
   conditional <- eta[, seq_len(q), drop = FALSE]
-  m <- family$factor_nodes^family$rank
+  m <- .mln_factor_count(family)
   lazy <- n * m > 1e6 && family$rank > 1L && !retain && is.null(reuse)
   if (family$rank == 1L) {
     perm <- c(seq_len(K + 1L)[-ref], ref)
@@ -320,7 +337,10 @@
   # sample-by-node-by-triple array in the expanded predictor coordinates.
   # Keep the same adaptive Newton batches for packed and direct traces.
   entries <- max(q, choose(q + order - 1L, order))
-  size <- max(1L, floor(1e6 / (m * entries)))
+  # With few partials, several copies of the shifted logits, counts
+  # and SDs dominate memory. Bound each sparse scratch matrix near 1 MiB.
+  budget <- if (!is.null(rule$signs) && order < 2L) 2^17 else 1e6
+  size <- max(1L, floor(budget / (m * entries)))
   chunk <- m
   if (family$rank == 3L && (native || !order)) {
     # Traces need only a conditional metric and Hessian at each node.
@@ -365,7 +385,7 @@
     }
     post <- .mln_factor_batch(y, conditional, loading, base, ix, u, logw, order,
                               lm, as.double(wt[ix]), if (direct) metric[ix, , drop = FALSE],
-                              native, chunk, scores)
+                              native, chunk, scores, rule$signs)
     l0[ix] <- post$logmass
     if (scores) {
       for (i in seq_len(len)) {

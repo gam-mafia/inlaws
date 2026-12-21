@@ -27,7 +27,7 @@
   limit <- family$ncv.cache
   size <- family$ncv.block
   if (is.null(limit) && !family$rank) return(0L)
-  nodes <- if (family$rank) family$factor_nodes^family$rank else 0
+  nodes <- .mln_factor_count(family)
   bytes <- 8 * (choose(family$nlp + 2, 3) + nodes * (family$rank + 1))
   rows <- floor((if (is.null(limit)) 64 else limit) * 2^20 / bytes)
   if (is.null(limit)) rows <- min(rows, size)

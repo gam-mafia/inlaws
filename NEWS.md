@@ -11,7 +11,9 @@
   and gratia diagnostics with quantile residuals by default. Set `rank`
   to 1, 2 or 3 to estimate residual factors jointly with the GAM. With
   two or three factors the model chooses anchors automatically or uses
-  the supplied categories. `multinomial_logistic_normal_loadings()` and
+  the supplied categories. With three factors, set `sparse_level` to 4
+  or 5 to integrate the joint likelihood and its derivatives on an
+  adaptive nested sparse grid. `multinomial_logistic_normal_loadings()` and
   `multinomial_logistic_normal_scores()` support principal axes, varimax
   and Procrustes alignment, including rotation of the conditional score
   covariance. `multinomial_logistic_normal_covariance()` includes the

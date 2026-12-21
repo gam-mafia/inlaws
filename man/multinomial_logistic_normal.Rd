@@ -20,7 +20,8 @@ multinomial_logistic_normal(
   factor_nodes = NULL,
   anchors = NULL,
   ncv_block_size = NULL,
-  ncv_cache = NULL
+  ncv_cache = NULL,
+  sparse_level = NULL
 )
 
 multinomial_logistic_normal_formula(formula, family, scale = ~1)
@@ -100,6 +101,10 @@ default (\code{NULL}), retain at most the first block for factor models
 if its derivatives and grid fit in 64 MiB. The default retains no
 blocks for \code{rank = 0}. Supply a nonnegative, finite number to set
 the budget for any rank. Zero disables caching.}
+
+\item{sparse_level}{Optional nested sparse grid for \code{rank = 3}. Use
+\code{4} (297 points) or \code{5} (513 points) and omit \code{factor_nodes}.
+The default \code{NULL} uses the product rule. See \emph{Fitting and integration}.}
 
 \item{formula}{Two-sided formula with a matrix response and terms to
 repeat for each mean log ratio.}
@@ -270,7 +275,7 @@ See \href{https://arxiv.org/abs/1701.01503}{Murray, section 3.1}.
 Adaptive Gauss-Hermite quadrature approximates both levels. With factors,
 an additional rule averages the conditional joint probabilities over
 the Gaussian scores. With all independent SDs fixed to zero, only this
-last integral is needed. With two or three factors the rule uses
+last integral is needed. With two or three factors the default rule uses
 \code{factor_nodes^rank} points per sample, centred at the conditional mode
 and scaled using its curvature. Seven nodes per axis give 49 points
 for two factors and 343 for three. With three factors the family can
@@ -284,6 +289,20 @@ This check cannot guarantee derivative accuracy. For large dispersion
 or very small totals compare fits, smoothness and predictions at
 increasing \code{nodes} and, for positive rank, \code{factor_nodes}. For near-zero
 independent dispersion compare with a fit using \code{sigma = 0}.
+
+For three factors, \code{sparse_level} combines nested rules with 1, 3 and
+9 nodes per axis. The grid adapts to each sample using the same mode
+and curvature as the product rule. The chosen grid applies to the
+likelihood, its derivatives, neighbourhood scoring and joint log
+masses. Some weights are negative. If cancellation makes the mass
+nonpositive or numerically unstable, integration stops. Refit with
+\code{sparse_level = NULL} in that case. The sensitivity check always uses
+a finer product rule for comparison. Check the stability of smoothing
+parameters and covariance against a product fit, especially when
+independent logit variation is small. The score helper uses the default
+positive product rule to keep posterior covariance positive semidefinite.
+Response means and simulation use their usual integration and sampling
+procedures for fresh factors.
 
 REML uses outer BFGS. For its smoothing parameter gradient the family
 computes the required traces during integration, avoiding storage of
@@ -443,6 +462,9 @@ scores$covariance[1, , ]
 # For six categories, three factors add 12 free loading intercepts.
 three <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6))
 length(multinomial_logistic_normal_formula(counts ~ s(x, k = 5), three))
+# Use a nested grid with the same model and anchors.
+sparse <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6),
+                                       sparse_level = 4)
 }
 \seealso{
 \code{\link[=multinomial]{multinomial()}}, \code{\link[=dirmult]{dirmult()}}, \code{\link[=logistic_normal]{logistic_normal()}}, \link{family_diagnostics}

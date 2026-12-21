@@ -46,6 +46,15 @@ check_mass <- function() {
     gradient <- (crossprod(q, post * q) - solve(V)) %*% B
     score <- c(colSums(post * q), gradient[map])
     expect_reference_equal(fit$l1[1L, ], score, 1e-9)
+
+    # A sparse fit uses exactly the same reference contrasts and pilot.
+    for (level in 4:5) {
+      sparse <- multinomial_logistic_normal(3, rank = 3, sigma = sd, refcat = ref,
+        anchors = (1:4)[-ref][pivot], nodes = 19L, sparse_level = level)
+      alt <- factor_deriv(rbind(y), eta, 1, sparse, 1L)
+      expect_max_error(alt$l, log(value), 2e-6)
+      expect_max_error(alt$l1[1L, ], score, 2e-5)
+    }
     conditional <- q %*% B
     m <- colSums(post * conditional)
     centred <- sweep(conditional, 2L, m, "-")

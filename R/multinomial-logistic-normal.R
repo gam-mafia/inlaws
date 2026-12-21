@@ -49,6 +49,9 @@
 #'   if its derivatives and grid fit in 64 MiB. The default retains no
 #'   blocks for `rank = 0`. Supply a nonnegative, finite number to set
 #'   the budget for any rank. Zero disables caching.
+#' @param sparse_level Optional nested sparse grid for `rank = 3`. Use
+#'   `4` (297 points) or `5` (513 points) and omit `factor_nodes`.
+#'   The default `NULL` uses the product rule. See *Fitting and integration*.
 #' @param rotation Orientation of the reported loadings and scores. Use the
 #'   same option in both helpers. Choose `"triangular"` (default),
 #'   `"principal"`, `"varimax"`, `"procrustes"` or `"raw"`.
@@ -179,7 +182,7 @@
 #' Adaptive Gauss-Hermite quadrature approximates both levels. With factors,
 #' an additional rule averages the conditional joint probabilities over
 #' the Gaussian scores. With all independent SDs fixed to zero, only this
-#' last integral is needed. With two or three factors the rule uses
+#' last integral is needed. With two or three factors the default rule uses
 #' `factor_nodes^rank` points per sample, centred at the conditional mode
 #' and scaled using its curvature. Seven nodes per axis give 49 points
 #' for two factors and 343 for three. With three factors the family can
@@ -193,6 +196,20 @@
 #' or very small totals compare fits, smoothness and predictions at
 #' increasing `nodes` and, for positive rank, `factor_nodes`. For near-zero
 #' independent dispersion compare with a fit using `sigma = 0`.
+#'
+#' For three factors, `sparse_level` combines nested rules with 1, 3 and
+#' 9 nodes per axis. The grid adapts to each sample using the same mode
+#' and curvature as the product rule. The chosen grid applies to the
+#' likelihood, its derivatives, neighbourhood scoring and joint log
+#' masses. Some weights are negative. If cancellation makes the mass
+#' nonpositive or numerically unstable, integration stops. Refit with
+#' `sparse_level = NULL` in that case. The sensitivity check always uses
+#' a finer product rule for comparison. Check the stability of smoothing
+#' parameters and covariance against a product fit, especially when
+#' independent logit variation is small. The score helper uses the default
+#' positive product rule to keep posterior covariance positive semidefinite.
+#' Response means and simulation use their usual integration and sampling
+#' procedures for fresh factors.
 #'
 #' REML uses outer BFGS. For its smoothing parameter gradient the family
 #' computes the required traces during integration, avoiding storage of
@@ -333,11 +350,14 @@
 #' # For six categories, three factors add 12 free loading intercepts.
 #' three <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6))
 #' length(multinomial_logistic_normal_formula(counts ~ s(x, k = 5), three))
+#' # Use a nested grid with the same model and anchors.
+#' sparse <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6),
+#'                                        sparse_level = 4)
 multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes = 15L,
                                         dispersion = "common", rank = 0L,
                                         factor_nodes = NULL,
                                         anchors = NULL, ncv_block_size = NULL,
-                                        ncv_cache = NULL) {
+                                        ncv_cache = NULL, sparse_level = NULL) {
   integer_scalar <- function(x) is.numeric(x) && length(x) == 1L &&
     is.finite(x) && x == floor(x)
   if (!integer_scalar(K) || K < 1L || K >= .Machine$integer.max)
@@ -360,6 +380,14 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   if (!integer_scalar(rank) || !rank %in% 0:3 || rank > K)
     stop("rank must be 0, 1, 2 or 3 and no greater than K", call. = FALSE)
   rank <- as.integer(rank)
+  if (!is.null(sparse_level)) {
+    if (rank != 3L || !integer_scalar(sparse_level) || !is.null(dim(sparse_level)) ||
+        !sparse_level %in% 4:5)
+      stop("sparse_level requires rank = 3 and a level of 4 or 5", call. = FALSE)
+    if (!is.null(factor_nodes))
+      stop("Omit factor_nodes when using sparse_level", call. = FALSE)
+    sparse_level <- as.integer(sparse_level)
+  }
   if (is.null(factor_nodes)) {
     factor_nodes <- if (rank < 2L) 11L else if (!is.null(sigma) && max(sigma) < 0.05) 15L else 7L
   }
@@ -400,7 +428,8 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   family <- structure(list(
     family = "multinomial_logistic_normal", K = K, sigma = sigma,
     n.sd = n.sd, sd.group = group, refcat = refcat, nodes = nodes, rule = .mln_rule(nodes),
-    rank = rank, factor_nodes = as.integer(factor_nodes),
+    rank = rank, factor_nodes = as.integer(factor_nodes), sparse_level = sparse_level,
+    sparse.grid = if (!is.null(sparse_level)) .mln_sparse_rule(sparse_level),
     anchor.request = anchors, anchors = pivot, loading.map = loading.map,
     base.tri = if (rank) .dirmult_tri(K + n.sd),
     nlp = p, link = rep("identity", p),
@@ -468,7 +497,7 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
 .mln_callbacks <- function(family) {
   family$gratia_diagnostics <- .mln_diagnostic_factory(
     family[c("K", "refcat", "sigma", "sd.group", "n.sd", "category.names",
-             "nodes", "rule", "rank", "factor_nodes", "loading.map", "nlp")])
+             "nodes", "rule", "rank", "factor_nodes", "sparse.grid", "loading.map", "nlp")])
   family
 }
 
@@ -745,6 +774,9 @@ multinomial_logistic_normal_formula <- function(formula, family, scale = ~ 1) {
     }
   }
   coarse <- .mln_deriv(y, eta, NULL, fam, 0L)$l0
+  # Always check the fitted rule against a positive product grid.
+  sparse <- !is.null(fam$sparse.grid)
+  fam$sparse.grid <- NULL
   fam$nodes <- if (fam$nodes <= 50L) fam$nodes + 10L else fam$nodes - 10L
   fam$rule <- .mln_rule(fam$nodes)
   if (fam$rank)
@@ -754,6 +786,7 @@ multinomial_logistic_normal_formula <- function(formula, family, scale = ~ 1) {
   check <- .mln_deriv(y, eta, NULL, fam, 0L)$l0
   if (any(!is.finite(coarse)) || any(!is.finite(check)) || any(abs(check - coarse) > 1e-4) || any(coarse > 1e-5))
     warning("Multinomial logistic-normal quadrature is sensitive to node count. ",
+            if (sparse) "Compare with a product rule using sparse_level = NULL." else
             if (fam$rank) "Increase nodes and factor_nodes before interpreting the fit." else
               "Check dispersion and refit with more nodes before interpreting the fit.",
             call. = FALSE)
@@ -837,6 +870,8 @@ multinomial_logistic_normal_scores <- function(
   f <- object$family
   y <- object$y
   keep <- object$prior.weights > 0
+  # Use positive weights for posterior covariances even after a sparse fit.
+  f$sparse.grid <- NULL
   # Each observed count vector updates its own factor distribution once.
   # Prior weights multiply the log mass after marginalisation.
   z <- .mln_factor_deriv(y[keep, , drop = FALSE],

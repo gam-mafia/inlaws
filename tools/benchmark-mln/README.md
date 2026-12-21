@@ -17,6 +17,11 @@ gradients and complete fits with outer BFGS. [Stage 7](stage7/README.md)
 measures OpenMP scaling for quadrature and factor calculations.
 [Stage 8a](stage8a/README.md) checks the three-factor reference model,
 quadrature sensitivity and memory use with large product grids.
+[Stage 8b](stage8b/README.md) compares adaptive sparse grids, fixed
+Sobol points and Laplace with that reference, including complete REML
+fits and a population check of covariance estimation.
+[Stage 8c](stage8c/README.md) checks the package's nested sparse grid
+with REML, NCV and QNCV, including signed integration in batches.
 
 ## Results
 

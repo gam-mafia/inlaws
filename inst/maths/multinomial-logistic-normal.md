@@ -214,7 +214,31 @@ degree three. There are 20 such monomials for three factors, including
 the constant. Compare fits at increasing integration orders, as an
 accurate log mass alone need not imply accurate third derivatives.
 
-For three factors, m nodes per axis give m^3 terms. Even the conditional
+For three factors the optional sparse grid uses univariate rules Q0,
+Q1 and Q2 with 1, 3 and 9 nodes, respectively. All use standard normal
+weights. To extend Q1, let S = Z^2 for Z standard normal. Retain the
+squared nodes 0 and 3. Add the three roots of the monic cubic P satisfying
+E[S^k (S - 3) P(S)] = 0 for k = 1, 2, 3. Matching the first five moments
+of S and splitting each nonzero weight equally across the two signs gives
+a nine-point rule exact through degree 15. For the nested Gaussian
+construction see [Genz and Keister](https://doi.org/10.1016/0377-0427%2895%2900232-4).
+
+With D0 = Q0, D1 = Q1 - Q0 and D2 = Q2 - Q1 the Smolyak sum is
+
+    sum_{i+j+k <= L} Di x Dj x Dk,   i,j,k in {0,1,2}.
+
+Combine coincident nodes, then apply the same mode and curvature
+transform as for the product rule. Levels 4 and 5 retain 297 and 513
+points. If t_j denotes the signed contribution of a node to a mass,
+normalise its absolute value on the log scale first. Restore signs and
+divide by the net fraction sum(t_j) / sum(abs(t_j)). Stop if this
+fraction is nonfinite or no greater than the square root of double
+precision machine epsilon. The signed derivative calculation uses the
+same centred moments. Report posterior score covariances with the
+default positive product weights. Finite signed measures need not have
+positive semidefinite covariance.
+
+For a three-factor product, m nodes per axis give m^3 terms. Even the conditional
 third derivatives for a single observation can be large. For 70 categories
 and one shared SD, the 11^3 by choose(72,3) array takes about 606 MiB.
 For large rules split the sum into disjoint slices with masses M_b.
@@ -224,6 +248,14 @@ using weights M_b / sum_b M_b. This includes the between-slice score
 covariance and third-order terms. At this step all derivatives are in the
 full predictor coordinates. No loading multipliers are needed. Apply the
 case weight only after the final merge.
+
+For sparse grids, order positive terms before negative terms and split
+at the sign change. Evaluate a slice with positive absolute weights.
+When merging a negative slice, subtract its contribution by giving its
+mass a negative sign. Each prefix that includes every positive term has
+mass at least as large as the final mass. Check the net fraction over
+the entire rule too. The NCV cache uses the actual node count. The
+fixed signs are shared across observations and passes of a fit.
 
 The native calculation targets 2^22 doubles for the largest conditional
 derivative matrix in a slice. Keep smaller rules together when merging
