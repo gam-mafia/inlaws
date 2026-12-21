@@ -28,15 +28,16 @@
 #'   Use consecutive integers starting at 1. For example, `c(2, 1, 2)`
 #'   assigns the first and last categories to the second SD predictor.
 #'   Omit this argument for fixed `sigma`.
-#' @param rank Number of shared residual factors, `0`, `1` or `2`. The
+#' @param rank Number of shared residual factors, from `0` to `3`. The
 #'   default retains only independent Gaussian deviations on the logits.
 #' @param factor_nodes Number of adaptive quadrature nodes per factor
 #'   dimension, between 5 and 80. The default uses 11 for one factor. For
-#'   two factors it uses 7 per dimension, or 15 when all independent SDs
+#'   two or three it uses 7 per axis, or 15 when all independent SDs
 #'   are fixed below 0.05. Increase to check accuracy.
-#' @param anchors Optional pair of distinct non-reference categories for
-#'   `rank = 2`. Give response column indices or names in pivot order.
-#'   By default the preliminary fit selects both. See *Residual factors*.
+#' @param anchors Optional for two or three factors. Supply one distinct
+#'   non-reference category per factor, as column indices or names in
+#'   pivot order. By default the preliminary fit selects these categories.
+#'   See *Residual factors*.
 #' @param ncv_block_size Target number of rows per block for NCV, QNCV
 #'   and REML with BFGS. The default aims for at most 64 MiB per packed
 #'   third derivative array in NCV and QNCV. REML uses the same grouping
@@ -54,7 +55,7 @@
 #' @param target For `rotation = "procrustes"`, a finite matrix with
 #'   one row per category in original response order, including the
 #'   reference, and one column per factor. For example, supply the
-#'   two-factor loadings from another model.
+#'   loadings from another model with the same rank.
 #' @param formula Two-sided formula with a matrix response and terms to
 #'   repeat for each mean log ratio.
 #' @param family A family returned by `multinomial_logistic_normal()`.
@@ -81,10 +82,10 @@
 #' per log SD. For example, `list(y ~ s(x), ~ z, ~ 1)` under the default fits
 #' two different effects for three categories and constant dispersion.
 #' The formula helper repeats the same terms with separate coefficients
-#' and smoothing parameters. It appends `K` loading formulas for one factor
-#' or `2 * K - 1` for two. Each must be a separate intercept (`~ 1`)
-#' without offsets. Loadings are ordered by factor, then by mean log ratio,
-#' skipping the fixed zero on the second axis. Use a single formula
+#' and smoothing parameters. It appends `K` loading formulas for one factor,
+#' `2 * K - 1` for two or `3 * K - 3` for three. Each must be a separate
+#' intercept (`~ 1`) without offsets. Loadings are ordered by factor,
+#' then by mean log ratio, skipping fixed zeros. Use a single formula
 #' or a one-element list for two categories with fixed SDs and `rank = 0`.
 #'
 #' @section Model:
@@ -124,10 +125,12 @@
 #' the scores. Avoid duplicating them with sample-specific random effects.
 #'
 #' An orthogonal rotation of the loading columns leaves the model unchanged.
-#' For two factors, fix the second loading of the first anchor to zero.
-#' The default selects two linearly independent contrasts by pivoted QR
-#' of preliminary loadings, after removing fitted trends and adjusting
-#' for counting variation. They stay fixed during smoothing selection.
+#' For two or three factors, the anchor rows form a lower triangular
+#' block. The first anchor loads only on factor one. With three factors,
+#' the second anchor loads only on factors one and two. The default
+#' selects linearly independent contrasts by pivoted QR of preliminary
+#' loadings, after removing fitted trends and adjusting for counting
+#' variation. The anchors stay fixed during smoothing selection.
 #' Inspect `fit$family$anchor.categories` for the chosen categories.
 #' A near-zero diagonal loading can make the orientation unstable.
 #' Check other anchors, particularly when categories are rare.
@@ -136,12 +139,14 @@
 #' the number of distinct log-ratio covariance entries. With two factors
 #' this requires at least three categories for fixed SDs, four for a
 #' common estimated SD and six for separate category SDs. With one factor
-#' and two categories fix `sigma`. This count alone cannot guarantee
+#' and two categories fix `sigma`. With three factors the corresponding
+#' minima are four, five and eight categories for fixed, common and
+#' category-specific SDs. This count alone cannot guarantee
 #' identifiability. Compare with lower ranks and check the stability
 #' of the fitted covariance and held-out joint probabilities.
 #'
 #' @section Reporting loadings and scores:
-#' The default orientation for two factors chooses the sign of each
+#' For two or three factors the default orientation chooses the sign of each
 #' column so that the corresponding anchor's diagonal loading is
 #' nonnegative. One factor keeps its fitted sign. Use `"raw"` for
 #' the original fitted signs. Changing the reporting reference subtracts
@@ -174,10 +179,13 @@
 #' Adaptive Gauss-Hermite quadrature approximates both levels. With factors,
 #' an additional rule averages the conditional joint probabilities over
 #' the Gaussian scores. With all independent SDs fixed to zero, only this
-#' last integral is needed. The two-factor rule uses `factor_nodes^2`
-#' points per sample, centred at the conditional mode and scaled using
-#' its curvature. A finite rule can introduce small differences between
-#' equivalent rotations. The family
+#' last integral is needed. With two or three factors the rule uses
+#' `factor_nodes^rank` points per sample, centred at the conditional mode
+#' and scaled using its curvature. Seven nodes per axis give 49 points
+#' for two factors and 343 for three. With three factors the family can
+#' combine batches of nodes to limit temporary storage. Increasing the
+#' order can still be expensive. A finite rule can introduce small
+#' differences between equivalent rotations. The family
 #' integrates derivatives through third order using the same nodes.
 #' At the fitted coefficients it checks the log masses with a second
 #' quadrature order and warns if a row changes by more than 0.0001.
@@ -270,9 +278,9 @@
 #'   returns a matrix of proportions. The covariance helper returns an
 #'   array indexed by prediction row and the two non-reference categories,
 #'   in response order. The loading helper returns a named vector for one
-#'   factor or a category-by-factor matrix for two, with zeros at the
+#'   factor or a category-by-factor matrix for two or three, with zeros at the
 #'   requested reference. The score helper returns a matrix with columns
-#'   `mean` and `sd` for one factor. For two factors it returns a list
+#'   `mean` and `sd` for one factor. For two or three it returns a list
 #'   with sample-by-factor matrices `mean` and `sd` and a `covariance`
 #'   array indexed by sample, factor and factor. Rows follow analysis
 #'   order. Zero-weight samples have missing scores.
@@ -321,6 +329,10 @@
 #' scores <- multinomial_logistic_normal_scores(ord, rotation = "principal")
 #' head(scores$mean)
 #' scores$covariance[1, , ]
+#'
+#' # For six categories, three factors add 12 free loading intercepts.
+#' three <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6))
+#' length(multinomial_logistic_normal_formula(counts ~ s(x, k = 5), three))
 multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes = 15L,
                                         dispersion = "common", rank = 0L,
                                         factor_nodes = NULL,
@@ -345,8 +357,8 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   if (!integer_scalar(nodes) || nodes < 7L || nodes > 60L)
     stop("nodes must be an integer between 7 and 60", call. = FALSE)
 
-  if (!integer_scalar(rank) || !rank %in% 0:2 || rank > K)
-    stop("rank must be 0, 1 or 2 and no greater than K", call. = FALSE)
+  if (!integer_scalar(rank) || !rank %in% 0:3 || rank > K)
+    stop("rank must be 0, 1, 2 or 3 and no greater than K", call. = FALSE)
   rank <- as.integer(rank)
   if (is.null(factor_nodes)) {
     factor_nodes <- if (rank < 2L) 11L else if (!is.null(sigma) && max(sigma) < 0.05) 15L else 7L
@@ -365,14 +377,14 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
         (is.numeric(anchors) && any(!is.finite(anchors) | anchors != floor(anchors) |
                                     anchors < 1L | anchors > J)) ||
         (is.character(anchors) && any(!nzchar(anchors))))
-      stop("For rank = 2 supply two distinct category indices or names in anchors")
+      stop("For rank 2 or 3 supply one distinct non-reference index or name per factor in anchors")
   }
   pivot <- seq_len(rank)
   if (!is.null(anchors) && is.numeric(anchors) && is.numeric(refcat))
     pivot <- .mln_resolve_anchors(anchors, refcat, NULL, J)
   loading.map <- .mln_loading_map(K, rank, pivot)
   if (rank && nrow(loading.map) + n.sd > choose(K + 1L, 2L))
-    stop("Too many loadings and SDs for the log-ratio covariance. ",
+    stop("Too many loadings and SDs for the log-ratio covariance at rank ", rank, ". ",
          "Use fewer dispersion groups or fix sigma.", call. = FALSE)
   p <- K + n.sd + nrow(loading.map)
   if (!is.null(ncv_cache) && (!is.numeric(ncv_cache) || length(ncv_cache) != 1L ||
@@ -726,7 +738,8 @@ multinomial_logistic_normal_formula <- function(formula, family, scale = ~ 1) {
       warning("Factor loadings are near zero. Compare with rank = 0.", call. = FALSE)
     } else if (fam$rank > 1L) {
       if (min(svd(b, nu = 0, nv = 0)$d) < 1e-4)
-        warning("Nearly dependent loading directions. Compare with rank = 1.", call. = FALSE)
+        warning("Nearly dependent loading directions. Compare with rank = ",
+                fam$rank - 1L, ".", call. = FALSE)
       if (min(abs(diag(b[fam$anchors, , drop = FALSE]))) < 1e-4)
         warning("A diagonal loading is near zero. Check the choice of anchors.", call. = FALSE)
     }

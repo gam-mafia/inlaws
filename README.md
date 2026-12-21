@@ -132,9 +132,19 @@ u$covariance[1, , ]
 Use the same rotation for the loadings and scores. The score covariance
 describes uncertainty for one sample conditional on the fitted coefficients.
 To compare with another fit in the same category order, use
-`rotation = "procrustes", target = B` in both helpers. With two factors
-the integration cost grows quadratically with `factor_nodes`. Check
-sensitivity to this setting when interpreting weak factors.
+`rotation = "procrustes", target = B` in both helpers.
+
+For three axes use `rank = 3` and at least five categories with a common
+estimated SD. The first anchor loads only on the first axis and the
+second only on the first two axes. The third anchor sets the sign of the
+third axis for reporting. Use `ord$family$anchor.categories` to inspect
+the anchors or supply three names or indices in `anchors`. The formula
+helper appends `3 * K - 3` loading intercepts.
+
+The number of factor integration points is `factor_nodes^rank`.
+Seven nodes per axis give 49 points for two factors and 343 for three.
+Try REML with `optimizer = "efs"` for a first three-factor fit. Check
+sensitivity to both integration orders before interpreting weak factors.
 
 For an [OpenMP build](#openmp-builds), pass
 `control = mgcv::gam.control(nthreads = 4, ncv.threads = 4)` to `gam()`
@@ -149,7 +159,9 @@ with EFS avoids the third derivatives entirely.
 
 NCV and QNCV process third derivatives in blocks, targeting 64 MiB
 per array. For example, with 70 categories,
-two factors and a common SD, the default is five observations per block.
+a common SD and two factors, the default is five observations per block.
+With three factors the default falls to two. The family can also split
+large three-factor integration grids within a single observation.
 NCV and QNCV keep each neighbourhood intact in a second pass. With
 factors the default retains up to one initial block within 64 MiB to
 reuse compatible derivatives. Set `ncv_cache` in MiB to change the

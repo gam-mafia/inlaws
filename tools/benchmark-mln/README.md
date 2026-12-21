@@ -15,6 +15,8 @@ Hessian derivatives across blocks. [Stage 6c](stage6c/README.md)
 compares packed and directly contracted third derivatives in REML
 gradients and complete fits with outer BFGS. [Stage 7](stage7/README.md)
 measures OpenMP scaling for quadrature and factor calculations.
+[Stage 8a](stage8a/README.md) checks the three-factor reference model,
+quadrature sensitivity and memory use with large product grids.
 
 ## Results
 

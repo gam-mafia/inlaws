@@ -8,10 +8,10 @@
   values. `multinomial_logistic_normal_pool()` partially pools log standard
   deviations across all categories or within groups. The family supports
   REML, NCV and QNCV in `gam()`, marginal mean proportions, joint simulation
-  and gratia diagnostics with quantile residuals by default. Set `rank = 1`
-  or `rank = 2` to estimate residual factors jointly with the GAM. The
-  two-factor model chooses anchors automatically or accepts a supplied
-  pair. `multinomial_logistic_normal_loadings()` and
+  and gratia diagnostics with quantile residuals by default. Set `rank`
+  to 1, 2 or 3 to estimate residual factors jointly with the GAM. With
+  two or three factors the model chooses anchors automatically or uses
+  the supplied categories. `multinomial_logistic_normal_loadings()` and
   `multinomial_logistic_normal_scores()` support principal axes, varimax
   and Procrustes alignment, including rotation of the conditional score
   covariance. `multinomial_logistic_normal_covariance()` includes the

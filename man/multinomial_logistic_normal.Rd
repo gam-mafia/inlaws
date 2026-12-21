@@ -75,17 +75,18 @@ Use consecutive integers starting at 1. For example, \code{c(2, 1, 2)}
 assigns the first and last categories to the second SD predictor.
 Omit this argument for fixed \code{sigma}.}
 
-\item{rank}{Number of shared residual factors, \code{0}, \code{1} or \code{2}. The
+\item{rank}{Number of shared residual factors, from \code{0} to \code{3}. The
 default retains only independent Gaussian deviations on the logits.}
 
 \item{factor_nodes}{Number of adaptive quadrature nodes per factor
 dimension, between 5 and 80. The default uses 11 for one factor. For
-two factors it uses 7 per dimension, or 15 when all independent SDs
+two or three it uses 7 per axis, or 15 when all independent SDs
 are fixed below 0.05. Increase to check accuracy.}
 
-\item{anchors}{Optional pair of distinct non-reference categories for
-\code{rank = 2}. Give response column indices or names in pivot order.
-By default the preliminary fit selects both. See \emph{Residual factors}.}
+\item{anchors}{Optional for two or three factors. Supply one distinct
+non-reference category per factor, as column indices or names in
+pivot order. By default the preliminary fit selects these categories.
+See \emph{Residual factors}.}
 
 \item{ncv_block_size}{Target number of rows per block for NCV, QNCV
 and REML with BFGS. The default aims for at most 64 MiB per packed
@@ -123,7 +124,7 @@ same option in both helpers. Choose \code{"triangular"} (default),
 \item{target}{For \code{rotation = "procrustes"}, a finite matrix with
 one row per category in original response order, including the
 reference, and one column per factor. For example, supply the
-two-factor loadings from another model.}
+loadings from another model with the same rank.}
 
 \item{y}{Matrix of counts to score, one row per prediction and one column
 per category in the original order. Its row sums give the new totals.}
@@ -134,9 +135,9 @@ The formula helper returns a list of formulas. The centre helper
 returns a matrix of proportions. The covariance helper returns an
 array indexed by prediction row and the two non-reference categories,
 in response order. The loading helper returns a named vector for one
-factor or a category-by-factor matrix for two, with zeros at the
+factor or a category-by-factor matrix for two or three, with zeros at the
 requested reference. The score helper returns a matrix with columns
-\code{mean} and \code{sd} for one factor. For two factors it returns a list
+\code{mean} and \code{sd} for one factor. For two or three it returns a list
 with sample-by-factor matrices \code{mean} and \code{sd} and a \code{covariance}
 array indexed by sample, factor and factor. Rows follow analysis
 order. Zero-weight samples have missing scores.
@@ -164,10 +165,10 @@ on the first formula. With \code{sigma = NULL} supply one additional formula
 per log SD. For example, \code{list(y ~ s(x), ~ z, ~ 1)} under the default fits
 two different effects for three categories and constant dispersion.
 The formula helper repeats the same terms with separate coefficients
-and smoothing parameters. It appends \code{K} loading formulas for one factor
-or \code{2 * K - 1} for two. Each must be a separate intercept (\code{~ 1})
-without offsets. Loadings are ordered by factor, then by mean log ratio,
-skipping the fixed zero on the second axis. Use a single formula
+and smoothing parameters. It appends \code{K} loading formulas for one factor,
+\code{2 * K - 1} for two or \code{3 * K - 3} for three. Each must be a separate
+intercept (\code{~ 1}) without offsets. Loadings are ordered by factor,
+then by mean log ratio, skipping fixed zeros. Use a single formula
 or a one-element list for two categories with fixed SDs and \code{rank = 0}.
 }
 
@@ -211,10 +212,12 @@ and SD predictors. Both fitting and held-out scoring integrate out
 the scores. Avoid duplicating them with sample-specific random effects.
 
 An orthogonal rotation of the loading columns leaves the model unchanged.
-For two factors, fix the second loading of the first anchor to zero.
-The default selects two linearly independent contrasts by pivoted QR
-of preliminary loadings, after removing fitted trends and adjusting
-for counting variation. They stay fixed during smoothing selection.
+For two or three factors, the anchor rows form a lower triangular
+block. The first anchor loads only on factor one. With three factors,
+the second anchor loads only on factors one and two. The default
+selects linearly independent contrasts by pivoted QR of preliminary
+loadings, after removing fitted trends and adjusting for counting
+variation. The anchors stay fixed during smoothing selection.
 Inspect \code{fit$family$anchor.categories} for the chosen categories.
 A near-zero diagonal loading can make the orientation unstable.
 Check other anchors, particularly when categories are rare.
@@ -223,14 +226,16 @@ The number of free loadings plus log SD predictors must not exceed
 the number of distinct log-ratio covariance entries. With two factors
 this requires at least three categories for fixed SDs, four for a
 common estimated SD and six for separate category SDs. With one factor
-and two categories fix \code{sigma}. This count alone cannot guarantee
+and two categories fix \code{sigma}. With three factors the corresponding
+minima are four, five and eight categories for fixed, common and
+category-specific SDs. This count alone cannot guarantee
 identifiability. Compare with lower ranks and check the stability
 of the fitted covariance and held-out joint probabilities.
 }
 
 \section{Reporting loadings and scores}{
 
-The default orientation for two factors chooses the sign of each
+For two or three factors the default orientation chooses the sign of each
 column so that the corresponding anchor's diagonal loading is
 nonnegative. One factor keeps its fitted sign. Use \code{"raw"} for
 the original fitted signs. Changing the reporting reference subtracts
@@ -265,10 +270,13 @@ See \href{https://arxiv.org/abs/1701.01503}{Murray, section 3.1}.
 Adaptive Gauss-Hermite quadrature approximates both levels. With factors,
 an additional rule averages the conditional joint probabilities over
 the Gaussian scores. With all independent SDs fixed to zero, only this
-last integral is needed. The two-factor rule uses \code{factor_nodes^2}
-points per sample, centred at the conditional mode and scaled using
-its curvature. A finite rule can introduce small differences between
-equivalent rotations. The family
+last integral is needed. With two or three factors the rule uses
+\code{factor_nodes^rank} points per sample, centred at the conditional mode
+and scaled using its curvature. Seven nodes per axis give 49 points
+for two factors and 343 for three. With three factors the family can
+combine batches of nodes to limit temporary storage. Increasing the
+order can still be expensive. A finite rule can introduce small
+differences between equivalent rotations. The family
 integrates derivatives through third order using the same nodes.
 At the fitted coefficients it checks the log masses with a second
 quadrature order and warns if a row changes by more than 0.0001.
@@ -431,6 +439,10 @@ multinomial_logistic_normal_loadings(ord, rotation = "principal")
 scores <- multinomial_logistic_normal_scores(ord, rotation = "principal")
 head(scores$mean)
 scores$covariance[1, , ]
+
+# For six categories, three factors add 12 free loading intercepts.
+three <- multinomial_logistic_normal(5, rank = 3, anchors = c(2, 4, 6))
+length(multinomial_logistic_normal_formula(counts ~ s(x, k = 5), three))
 }
 \seealso{
 \code{\link[=multinomial]{multinomial()}}, \code{\link[=dirmult]{dirmult()}}, \code{\link[=logistic_normal]{logistic_normal()}}, \link{family_diagnostics}

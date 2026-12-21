@@ -136,14 +136,23 @@
   axes <- as.matrix(do.call(expand.grid, rep(list(seq_along(rule$x)), r)))
   nodes <- matrix(rule$x[axes], ncol = r)
   weights <- rowSums(matrix(rule$logw[axes], ncol = r))
-  m <- nrow(nodes)
-  locations <- matrix(0, n * m, r)
+  list(nodes = nodes, weights = weights, mode = last, R = R)
+}
+
+# Transform just the observations in this batch. The common product
+# rule is shared even when its full sample-by-node grid would be large.
+.mln_product_points <- function(rule, rows) {
+  n <- length(rows)
+  m <- nrow(rule$nodes)
+  locations <- matrix(0, n * m, ncol(rule$nodes))
   logw <- numeric(n * m)
   for (i in seq_len(n)) {
     at <- seq.int(i, n * m, by = n)
-    draw <- sweep(t(backsolve(R[[i]], t(nodes))), 2L, last[i, ], "+")
+    j <- rows[i]
+    R <- rule$R[[j]]
+    draw <- sweep(t(backsolve(R, t(rule$nodes))), 2L, rule$mode[j, ], "+")
     locations[at, ] <- draw
-    logw[at] <- weights - rowSums(draw^2) / 2 - sum(log(diag(R[[i]])))
+    logw[at] <- rule$weights - rowSums(draw^2) / 2 - sum(log(diag(R)))
   }
   list(u = locations, logw = logw)
 }
@@ -206,8 +215,62 @@
   hits
 }
 
+# A single high-dimensional product rule can exceed the row-block
+# budget. Integrate contiguous slices of its nodes, then treat the
+# slice masses as another finite mixture. The same centred moments
+# combine the derivatives, now in the full predictor coordinates, so
+# no further loading multipliers are needed. Apply case weights once.
+.mln_factor_batch <- function(y, eta, loading, base, ix, u, logw, order, map,
+                              wt, metric, native, chunk, scores) {
+  len <- length(ix)
+  m <- nrow(u) %/% len
+  direct <- !is.null(metric)
+  mix <- function(prob, points, partials, index, weights) {
+    third <- if (order == 3L) partials[[3L]]
+    if (direct)
+      .Call(C_mln_factor_trace, prob, points, partials[[1L]], partials[[2L]],
+            third, index, weights, metric, base$nthreads)
+    else
+      .Call(C_mln_factor, prob, points, partials[[1L]],
+            if (order >= 2L) partials[[2L]], third, index, weights,
+            as.integer(order), base$nthreads)
+  }
+  block <- NULL
+  for (start in seq.int(1L, m, by = chunk)) {
+    end <- min(start + chunk - 1L, m)
+    at <- rep(ix, end - start + 1L)
+    idx <- seq.int((start - 1L) * len + 1L, end * len)
+    nodes <- if (chunk >= m) u else u[idx, , drop = FALSE]
+    shifted <- .mln_factor_shift(eta, loading, at, nodes)
+    A <- if (direct) .Call(C_mln_factor_metric, metric, nodes, map, as.integer(base$nlp))
+    z <- .mln_deriv(y[at, , drop = FALSE], shifted, NULL, base, order, metric = A)
+    logw[idx] <- logw[idx] + z$l0
+    if (!native) next
+    post <- .mln_normalise(logw[idx], len)
+    d <- list(z$l1, z$l2, if (direct) z$contracted else z$l3)
+    part <- mix(post$prob, nodes, d, map, if (chunk >= m) wt else rep(1, len))
+    if (chunk >= m)
+      return(list(logmass = post$logmass, block = part, prob = post$prob))
+    rm(z, d)
+    if (is.null(block)) {
+      block <- part
+      mass <- post$logmass
+    } else {
+      both <- .mln_normalise(c(mass, post$logmass), len)
+      block <- mix(both$prob, NULL, Map(rbind, block, part), NULL,
+                   if (end == m) wt else rep(1, len))
+      mass <- both$logmass
+    }
+    rm(part)
+  }
+  if (!native) return(c(.mln_normalise(logw, len), list(z = z)))
+  list(logmass = mass, block = block,
+       prob = if (scores) .mln_normalise(logw, len)$prob)
+}
+
 .mln_factor_deriv <- function(y, eta, wt, family, order, scores = FALSE,
-                              retain = FALSE, reuse = NULL, metric = NULL) {
+                              retain = FALSE, reuse = NULL, metric = NULL,
+                              max_entries = NULL) {
   direct <- !is.null(metric)
   n <- nrow(y)
   K <- family$K
@@ -232,6 +295,8 @@
     matrix(B[, -ref, j], n, K))
   rule <- .mln_rule(family$factor_nodes)
   conditional <- eta[, seq_len(q), drop = FALSE]
+  m <- family$factor_nodes^family$rank
+  lazy <- n * m > 1e6 && family$rank > 1L && !retain && is.null(reuse)
   if (family$rank == 1L) {
     perm <- c(seq_len(K + 1L)[-ref], ref)
     sd <- if (family$n.sd) exp(eta[, K + family$sd.group[perm], drop = FALSE]) else
@@ -239,7 +304,10 @@
     grid <- .mln_factor_grid(y[, perm, drop = FALSE],
       cbind(eta[, seq_len(K), drop = FALSE], 0), cbind(loading[[1L]], 0), sd, rule)
     grid$u <- matrix(grid$u)
-  } else grid <- .mln_product_grid(y, conditional, loading, base, rule)
+  } else {
+    product <- .mln_product_grid(y, conditional, loading, base, rule)
+    if (!lazy) grid <- .mln_product_points(product, seq_len(n))
+  }
   native <- order > 0L && .mln_stage() >= 2L
   if (!native) map <- .mln_factor_map(family, order)
   l0 <- numeric(n)
@@ -250,10 +318,21 @@
 
   # Keep the conditional derivatives in blocks. Do not materialise a full
   # sample-by-node-by-triple array in the expanded predictor coordinates.
-  m <- nrow(grid$u) %/% n
   # Keep the same adaptive Newton batches for packed and direct traces.
   entries <- max(q, choose(q + order - 1L, order))
   size <- max(1L, floor(1e6 / (m * entries)))
+  chunk <- m
+  if (family$rank == 3L && (native || !order)) {
+    # Traces need only a conditional metric and Hessian at each node.
+    width <- if (direct) choose(q + 1L, 2L) else entries
+    if (is.null(max_entries)) {
+      # A merge may hold two partials, their stacked copy and the result.
+      # Keep the whole rule if that work would offset the storage saved.
+      output <- if (direct || order < 2L) p else choose(p + order - 1L, order)
+      max_entries <- if (m * width <= 2^22 + 5 * output) Inf else 2^22
+    }
+    chunk <- max(1L, min(m, floor(max_entries / (min(n, size) * width))))
+  }
   if (retain || !is.null(reuse)) signature <- matrix(c(grid$u, grid$logw), nrow = n)
   if (!is.null(reuse)) {
     hits <- .mln_factor_hits(reuse, signature, size)
@@ -275,17 +354,18 @@
       next
     }
     len <- length(ix)
-    at <- rep(ix, m)
-    pos <- at + rep((seq_len(m) - 1L) * n, each = len)
-    u <- grid$u[pos, , drop = FALSE]
-    shifted <- .mln_factor_shift(conditional, loading, at, u)
-    conditional_metric <- if (direct) {
-      A <- metric[ix, , drop = FALSE]
-      .Call(C_mln_factor_metric, A, u, lm, as.integer(q))
+    if (lazy) {
+      points <- .mln_product_points(product, ix)
+      u <- points$u
+      logw <- points$logw
+    } else {
+      pos <- rep(ix, m) + rep((seq_len(m) - 1L) * n, each = len)
+      u <- grid$u[pos, , drop = FALSE]
+      logw <- grid$logw[pos]
     }
-    z <- .mln_deriv(y[at, , drop = FALSE], shifted, NULL, base, order,
-                    metric = conditional_metric)
-    post <- .mln_normalise(z$l0 + grid$logw[pos], len)
+    post <- .mln_factor_batch(y, conditional, loading, base, ix, u, logw, order,
+                              lm, as.double(wt[ix]), if (direct) metric[ix, , drop = FALSE],
+                              native, chunk, scores)
     l0[ix] <- post$logmass
     if (scores) {
       for (i in seq_len(len)) {
@@ -298,13 +378,7 @@
     }
     if (!order) next
     if (native) {
-      block <- if (direct) {
-        .Call(C_mln_factor_trace, post$prob, u, z$l1, z$l2, z$contracted,
-              lm, as.double(wt[ix]), A, family$nthreads)
-      } else {
-        .Call(C_mln_factor, post$prob, u, z$l1, z$l2, z$l3,
-              lm, as.double(wt[ix]), as.integer(order), family$nthreads)
-      }
+      block <- post$block
       if (size >= n) {
         l1 <- block[[1L]]
         if (order >= 2L) l2 <- block[[2L]]
@@ -316,6 +390,7 @@
       }
       next
     }
+    z <- post$z
     g <- cbind(z$l1, u[, lm[, 2L], drop = FALSE] * z$l1[, lm[, 1L], drop = FALSE])
     score <- rowsum(as.vector(post$prob) * g, rep(seq_len(len), m), reorder = FALSE)
     l1[ix, ] <- wt[ix] * score

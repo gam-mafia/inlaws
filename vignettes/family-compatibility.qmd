@@ -314,18 +314,21 @@ and worm references.
   unlinked, or all fixed. On mgcv 1.9-3 and 1.9-4, fully unpenalized NCV and
   QNCV require `nei` with `jackknife = FALSE`. Tests are in `inst/tinytest/test-dirmult*.R`.
 - **Multinomial logistic-normal counts** use independent Gaussian deviations
-  for all category logits, including the reference. Set `rank = 1` or
-  `rank = 2` to integrate over one or two standard normal factors per
-  sample. The formula helper appends one intercept per free loading.
-  Two factors need `2 * K - 1` loading intercepts. Automatic or specified
-  anchors orient the two axes. The loading and score helpers support
+  for all category logits, including the reference. Use `rank` to integrate
+  over up to three independent standard normal factors per sample.
+  The formula helper appends one intercept per free loading, giving
+  `2 * K - 1` intercepts for two factors and `3 * K - 3` for three.
+  Automatic or specified anchors orient the axes through a lower
+  triangular loading block. The loading and score helpers support
   principal axes, varimax and Procrustes alignment. The reported rotation
   preserves the fitted log-ratio covariance. In
   `multinomial_logistic_normal()`, use `dispersion = "common"` for one log
   SD predictor or `"category"` for one per category. A vector of group
   numbers assigns categories to log SD predictors. With only two categories,
   fix `sigma` for a one-factor fit. Two factors require at least three
-  categories, or four with a common estimated SD. Each row may contain
+  categories, or four with a common estimated SD. Three factors require
+  at least four categories with fixed SDs, five with a common estimated
+  SD and eight with separate estimated SDs. Each row may contain
   zeros and must have a positive total. To estimate dispersion at least
   one positive-weight row must have a total above one. Rare categories
   can give poorly determined individual SDs even when fitting converges.
@@ -340,8 +343,9 @@ and worm references.
   NCV and QNCV require `nei` with `jackknife = FALSE`.
   The marginal likelihood uses adaptive Gauss–Hermite quadrature. Increase
   `nodes` and, with factors, `factor_nodes` to check accuracy. The latter
-  gives the node count per axis, so the two-factor rule has
-  `factor_nodes^2` points. Response predictions average the proportions
+  gives the node count per axis. The three-factor rule uses
+  `factor_nodes^3` points per sample. For an initial three-factor fit
+  consider REML with EFS. Response predictions average the proportions
   over the Gaussian deviations. Use
   `multinomial_logistic_normal_center()` for the proportions at the mean log
   ratios and `multinomial_logistic_normal_covariance()` for the residual

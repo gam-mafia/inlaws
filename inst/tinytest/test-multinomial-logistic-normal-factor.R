@@ -132,7 +132,7 @@ expect_true(all(apply(draw, c(1L, 3L), sum) == rep(20:22, 2L)))
 expect_numeric_equal(multinomial_logistic_normal_log_mass(g, nd$y, nd),
                      multinomial_logistic_normal_log_mass(g, sites$y)[rows], tolerance = 1e-8)
 
-expect_error(multinomial_logistic_normal(3, rank = 3L), "rank")
+expect_error(multinomial_logistic_normal(4, rank = 4L), "rank")
 expect_error(multinomial_logistic_normal(3, rank = -1L), "rank")
 expect_error(multinomial_logistic_normal(3, rank = 1, factor_nodes = 4L), "factor_nodes")
 expect_error(multinomial_logistic_normal(1, rank = 1), "Too many")

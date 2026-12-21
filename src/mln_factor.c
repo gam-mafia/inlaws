@@ -53,7 +53,7 @@ static double *result_matrix(SEXP ans, int which, int n, int p)
 
 static void loading_map(SEXP map, int q, int rank, int *base, int *axis)
 {
-    const int count = Rf_nrows(map);
+    const int count = Rf_isNull(map) ? 0 : Rf_nrows(map);
     /* The axis indexed by zero is the constant 1. */
     for (int j = 0; j < q; ++j) { base[j] = j; axis[j] = 0; }
     for (int j = 0; j < count; ++j) {
@@ -78,7 +78,7 @@ SEXP mln_factor_metric(SEXP metric, SEXP u, SEXP map, SEXP nq)
         Rf_error("Invalid conditional factor dimension");
     const int q = INTEGER(nq)[0], count = Rf_nrows(map);
     const int n = Rf_nrows(metric), nm = Rf_nrows(u), rank = Rf_ncols(u);
-    if (q < 1 || q > INT_MAX - count || rank > 2 || Rf_ncols(map) != 2 ||
+    if (q < 1 || q > INT_MAX - count || rank > 3 || Rf_ncols(map) != 2 ||
         nm % n != 0 || (double)(q + count) * (q + count + 1.0) / 2 > INT_MAX ||
         Rf_ncols(metric) != pairs(q + count) || (double)nm * pairs(q) > R_XLEN_T_MAX)
         Rf_error("Invalid dimensions for factor metric");
@@ -203,14 +203,20 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
 {
     const int trace = metric != R_NilValue;
     check_matrix(post, REALSXP);
-    check_matrix(u, REALSXP);
     check_matrix(l1, REALSXP);
-    check_matrix(map, INTSXP);
-    const int n = Rf_nrows(post), m = Rf_ncols(post), rank = Rf_ncols(u);
-    const int q = Rf_ncols(l1), count = Rf_nrows(map);
-    if (order < 1 || order > 3 || rank > 2 || TYPEOF(wt) != REALSXP ||
-        XLENGTH(wt) != n || Rf_ncols(map) != 2 || XLENGTH(post) != Rf_nrows(u) ||
-        XLENGTH(post) != Rf_nrows(l1) || q > INT_MAX - count)
+    /* Partial integrals already have derivatives in the full predictor
+       coordinates. A NULL grid and map combine them without new axes. */
+    const int combine = Rf_isNull(u) && Rf_isNull(map);
+    if (!combine) {
+        check_matrix(u, REALSXP);
+        check_matrix(map, INTSXP);
+        if (Rf_ncols(map) != 2 || XLENGTH(post) != Rf_nrows(u))
+            Rf_error("Invalid grid for factor moments");
+    }
+    const int n = Rf_nrows(post), m = Rf_ncols(post), rank = combine ? 0 : Rf_ncols(u);
+    const int q = Rf_ncols(l1), count = combine ? 0 : Rf_nrows(map);
+    if (order < 1 || order > 3 || rank > 3 || TYPEOF(wt) != REALSXP ||
+        XLENGTH(wt) != n || XLENGTH(post) != Rf_nrows(l1) || q > INT_MAX - count)
         Rf_error("Invalid dimensions for factor moments");
     const int p = q + count, nm = Rf_nrows(l1);
     if (order >= 2) {
@@ -240,12 +246,12 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
     double *d1 = result_matrix(ans, 0, n, p);
     double *d2 = order >= 2 ? result_matrix(ans, 1, n, (int)pairs(p)) : NULL;
     double *d3 = order >= 3 ? result_matrix(ans, 2, n, trace ? p : (int)triples(p)) : NULL;
-    const double *prob = REAL(post), *nodes = REAL(u), *weight = REAL(wt);
+    const double *prob = REAL(post), *nodes = combine ? NULL : REAL(u), *weight = REAL(wt);
     const double *G = REAL(l1), *H = order >= 2 ? REAL(l2) : NULL;
     const double *T = order >= 3 ? REAL(l3) : NULL;
 
     /* For the third derivative all pairs are reused. Limit the workspace
-       to 64 nodes per pair, even for fine two-dimensional rules. */
+       to 64 nodes per pair, even for fine product rules. */
     const int block = m < 64 ? m : 64;
     double *mean = (double *) R_alloc(p, sizeof(double));
     double *g = order >= 2 ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
@@ -253,7 +259,12 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
     const double *A = trace ? REAL(metric) : NULL;
     double *ag = trace ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
     double *hag = trace ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
-    double w[64], mult[3][64], monomial[10][64];
+    double w[64];
+    /* Include the constant axis. A sorted triple of axes indexes each
+       distinct monomial of degree at most three (20 for rank three). */
+    double (*mult)[64] = (double (*)[64]) R_alloc(rank + 1, sizeof(double[64]));
+    double (*monomial)[64] = order == 3 && !trace ?
+        (double (*)[64]) R_alloc(triples(rank + 1), sizeof(double[64])) : NULL;
     const int h_workers = order >= 2 ? factor_workers(threads, p, pairs(p), block) : 1;
     const int span = p <= 256 ? p : 16;
     const int t_workers = order >= 3 && !trace ?
@@ -351,8 +362,7 @@ static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
                 continue;
             }
 
-            /* At most ten distinct weighted monomials through degree 3
-               for two factors. The derivatives themselves remain packed. */
+            /* Match triple_id() in factor_third(). */
             int index = 0;
             for (int a = 0; a <= rank; ++a)
                 for (int b = a; b <= rank; ++b)

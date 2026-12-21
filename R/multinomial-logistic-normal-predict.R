@@ -271,12 +271,16 @@
          factor = tcrossprod(rule$nodes, axes))
   }
 
-  # For mixtures choose a rule based on how quickly the first two
-  # moments converge with the independent errors held at zero.
-  # These pilot evaluations involve only a softmax and two shared scores.
+  # Check convergence with the independent errors held at zero. At
+  # rank three each added node per axis is expensive, particularly for
+  # mixtures that need a lognormal rate integration at every grid point.
+  # Keep the pilot and final products within the same storage budget.
   if (!is.null(location)) {
     previous <- NULL
-    for (n in c(9L, 13L, 19L, 27L, 37L)) {
+    orders <- c(9L, 13L, 19L, 27L, 37L)
+    if (ncol(axes) == 3L)
+      orders <- unique(pmin(limit, c(5L, 7L, 9L, 11L, 15L, 19L, 27L, 37L)))
+    for (n in orders) {
       nodes <- grid(rep(list(.logistic_normal_hermite(n)), ncol(axes)))
       p <- .mln_probabilities(location, nodes$noise)
       probe <- crossprod(nodes$weights * cbind(1, nodes$factor), cbind(p, p^2))
@@ -286,10 +290,12 @@
   }
 
   rules <- lapply(width, function(s) {
-    if (is.null(total) && s <= 2)
-      return(.logistic_normal_hermite(if (s <= 1) 19L else if (s <= 1.5) 29L else 43L))
+    if (is.null(total) && s <= 2) {
+      size <- if (s <= 1) 19L else if (s <= 1.5) 29L else 43L
+      return(.logistic_normal_hermite(min(size, limit)))
+    }
     intervals <- if (is.null(total)) 2 * ceiling(12 * s) else
-      max(100, 2 * ceiling(4 * s * sqrt(total)))
+      max(if (ncol(axes) == 3L) 50L else 100L, 2 * ceiling(4 * s * sqrt(total)))
     size <- min(limit, 501L, intervals + 1L)
     z <- seq(-9, 9, length.out = size)
     w <- stats::dnorm(z)
@@ -447,9 +453,10 @@
     }
     # The derivative by group requires errors in the original coordinates.
     if (is.null(nodes)) {
-      nodes <- if (factor && is.matrix(loading)) .mln_factor_nodes(loading) else
-        if (factor) .mln_one_normal(sd, loading, pars$ref) else
-          rule(sd, independent = family$n.sd > 1L)
+      nodes <- if (factor && is.matrix(loading)) {
+        .mln_factor_nodes(loading, location = if (family$rank == 3L) pars$location[i, ])
+      } else if (factor) .mln_one_normal(sd, loading, pars$ref) else
+        rule(sd, independent = family$n.sd > 1L)
     }
     w <- nodes$weights
     noise <- nodes$noise
@@ -525,12 +532,12 @@
 # has variance 1/P[j,j], with P the precision matrix on the contrast space.
 .mln_factor_margin_nodes <- function(sd, loading, ref, total, raw) {
   J <- length(sd)
-  if (is.matrix(loading) && J == 3L && any(sd > 0)) {
-    # Two axes already span all possible Gaussian contrasts. Absorb the
-    # independent component without increasing the integration dimension.
+  if (is.matrix(loading) && ncol(loading) == J - 1L && any(sd > 0)) {
+    # The axes can span every Gaussian contrast. Absorb the independent
+    # component without increasing the integration dimension.
     A <- cbind(loading, diag(sd))
-    sv <- svd(sweep(A, 2L, A[ref, ], "-"), nu = 2L, nv = 0L)
-    nodes <- .mln_factor_nodes(sweep(sv$u, 2L, sv$d[1:2], "*"), total)
+    sv <- svd(sweep(A, 2L, A[ref, ], "-"), nu = J - 1L, nv = 0L)
+    nodes <- .mln_factor_nodes(sweep(sv$u, 2L, sv$d[seq_len(J - 1L)], "*"), total)
     nodes$collapsed <- TRUE
     return(nodes)
   }

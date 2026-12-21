@@ -169,23 +169,24 @@ normalised weights at the fitted predictors give the conditional mean
 and SD of U for an observed sample. Holding the fitted coefficients fixed
 omits their uncertainty in these empirical Bayes summaries.
 
-## Two residual factors
+## Two or three residual factors
 
 Write B for the J by r matrix of loadings with a zero reference row and
-U for a vector of r independent standard normal variables, with r = 2.
+U for a vector of r independent standard normal variables, with r = 2 or 3.
 In the notation above replace a U by B U. The residual log-ratio covariance
 is C diag(s^2) C' + (C B)(C B)'. For any orthogonal Q, B Q leaves this
 covariance and the joint likelihood unchanged.
 
 The unidentified rotation has r(r-1)/2 degrees of freedom. In the fitted
-parameterisation, two selected rows of C B form a lower triangular block.
+parameterisation, r selected rows of C B form a lower triangular block.
+With three factors, entries (1,2), (1,3) and (2,3) in that block vanish.
 A pilot estimate in the centred logit subspace supplies the directions.
-Column pivoting on the transpose chooses a long non-reference contrast
-and then a second contrast with a large orthogonal component. Users can
-also specify the two rows. QR on the transpose of the selected block
-rotates the pilot estimate into triangular form. A weak diagonal element
-can give locally unstable coordinates, even with full rank elsewhere.
-The same structural zero is used throughout fitting, initialisation
+Column pivoting on its transpose chooses the contrast with the largest
+remaining length after projection off the previously selected directions.
+Users can also specify the ordered anchor rows. QR on the transpose of
+the selected block rotates the pilot into triangular form. A weak diagonal
+element can give locally unstable coordinates, even with full rank
+elsewhere. The structural zeros stay fixed during fitting, initialisation
 of the null model and neighbourhood deletion.
 
 For one sample, let l(m) denote the independent-logit log mass, evaluated
@@ -209,8 +210,26 @@ gives u[k] times the corresponding mean partial at fixed u. For mixed
 partials, multiply by the product of the associated coordinates of u.
 Accumulate the conditional derivatives and their centred products with
 the normalised posterior weights. The packed maps share monomials up to
-degree three. Compare fits at increasing integration orders, as an
+degree three. There are 20 such monomials for three factors, including
+the constant. Compare fits at increasing integration orders, as an
 accurate log mass alone need not imply accurate third derivatives.
+
+For three factors, m nodes per axis give m^3 terms. Even the conditional
+third derivatives for a single observation can be large. For 70 categories
+and one shared SD, the 11^3 by choose(72,3) array takes about 606 MiB.
+For large rules split the sum into disjoint slices with masses M_b.
+Each slice uses normalised weights to form the derivatives of log M_b.
+Then apply the same log-sum derivative identities to the slice log masses,
+using weights M_b / sum_b M_b. This includes the between-slice score
+covariance and third-order terms. At this step all derivatives are in the
+full predictor coordinates. No loading multipliers are needed. Apply the
+case weight only after the final merge.
+
+The native calculation targets 2^22 doubles for the largest conditional
+derivative matrix in a slice. Keep smaller rules together when merging
+would require comparable storage for the two inputs, their stacked copy
+and the result. This target is separate from the NCV cache and the packed
+third derivatives of the marginal likelihood.
 
 The score mean and covariance are the weighted first moment and central
 second moment of u. If B is reported as B Q, a row of scores is reported
@@ -224,6 +243,7 @@ singular values.
 For J categories and G log SD predictors the total number of predictors
 is P = (J-1)(1+r) + G - r(r-1)/2. With 70 categories, r = 2, one common
 SD and 105 samples, a single third derivative array is about 1.17 GiB.
+For r = 3, P = 274 and the same array takes about 2.71 GiB.
 Extended Fellner-Schall smoothing avoids forming this array.
 
 ## Direct REML traces
@@ -411,7 +431,7 @@ joint probability integral uses the held-out predictors. The product
 of the marginal count probabilities is inappropriate for this score.
 
 The tinytest files prefixed with test-multinomial-logistic-normal compare
-against direct integration over one or two Gaussian contrasts, check
+against direct integration over one, two or three Gaussian contrasts, check
 finite differences of mixed derivatives and exercise changes of reference.
 The secondary scale test fits sparse 30- and 70-category examples.
 
