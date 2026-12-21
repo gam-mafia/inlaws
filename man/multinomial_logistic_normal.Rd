@@ -403,9 +403,15 @@ A multinomial evaluated at the mean probabilities would miss this source
 of variation. Use \code{\link[=grouped_response_draws]{grouped_response_draws()}} to simulate fresh compositions
 and counts at supplied coefficient draws.
 
-Deviance is minus twice the weighted log likelihood. Deviance residuals
-are the nonnegative square roots of row contributions. Response and
-Pearson residuals use the marginal count means and variances.
+Deviance is minus twice the weighted log likelihood. Null deviance
+uses one unpenalised intercept per predictor, retaining offsets, case
+weights, fixed SDs and any loading constraints. For factor models a
+smaller product rule can supply starting values. The reported null
+deviance and the final convergence check use the requested integration
+rule. If refinement fails, the null fit restarts on that rule.
+
+Deviance residuals are the nonnegative square roots of row contributions.
+Response and Pearson residuals use the marginal count means and variances.
 \code{\link[gratia:appraise]{gratia::appraise()}} defaults to randomised quantile residuals based
 on numerically integrated binomial margins. For larger sets of categories
 these use deterministic antithetic Halton points. Extreme tail probabilities

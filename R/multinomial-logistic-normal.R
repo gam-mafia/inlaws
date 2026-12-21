@@ -306,9 +306,15 @@
 #' of variation. Use [grouped_response_draws()] to simulate fresh compositions
 #' and counts at supplied coefficient draws.
 #'
-#' Deviance is minus twice the weighted log likelihood. Deviance residuals
-#' are the nonnegative square roots of row contributions. Response and
-#' Pearson residuals use the marginal count means and variances.
+#' Deviance is minus twice the weighted log likelihood. Null deviance
+#' uses one unpenalised intercept per predictor, retaining offsets, case
+#' weights, fixed SDs and any loading constraints. For factor models a
+#' smaller product rule can supply starting values. The reported null
+#' deviance and the final convergence check use the requested integration
+#' rule. If refinement fails, the null fit restarts on that rule.
+#'
+#' Deviance residuals are the nonnegative square roots of row contributions.
+#' Response and Pearson residuals use the marginal count means and variances.
 #' [gratia::appraise()] defaults to randomised quantile residuals based
 #' on numerically integrated binomial margins. For larger sets of categories
 #' these use deterministic antithetic Halton points. Extreme tail probabilities
@@ -720,6 +726,68 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   X <- matrix(0, nrow(y), 0L)
   attr(X, "lpi") <- rep(list(integer()), length(b))
   off <- .dirichlet_eta(X, numeric(), offset)
+  # With no extra variation and no offsets the pooled probabilities
+  # maximise the multinomial null likelihood, including case weights.
+  if (!family$rank && !family$n.sd && all(family$sigma == 0) && all(off == 0))
+    return(-2 * .mln_deriv(y, sweep(off, 2L, b, "+"), wt, family, 0L)$l)
+
+  if (family$rank) {
+    # Keep the smaller workspace local to this intercept-only fit.
+    family$null.fit <- TRUE
+    # A poor pilot can give invalid trial parameters or a singular
+    # information matrix. Restart on the requested rule in either case.
+    value <- tryCatch(.mln_null_refine(y, wt, off, family, b), error = function(e) NULL)
+    if (!is.null(value)) return(value)
+  }
+  fit <- .mln_null_bfgs(y, wt, off, family, b)
+  if (fit$convergence) {
+    warning("multinomial_logistic_normal intercept-only fit did not converge")
+    return(NA_real_)
+  }
+  2 * fit$value
+}
+
+# Use a small positive product only to locate a starting point. Keep the
+# null model's offsets, fixed anchors and free loading coordinates intact.
+.mln_null_refine <- function(y, wt, off, family, b) {
+  m <- if (family$rank == 1L) 5L else 3L
+  if (.mln_factor_count(family) < 2 * m^family$rank) return(NULL)
+  pilot <- family
+  pilot$sparse.grid <- pilot$sparse_level <- NULL
+  pilot$factor_nodes <- m
+  pilot$nodes <- min(family$nodes, 9L)
+  pilot$rule <- .mln_rule(pilot$nodes)
+  start <- .mln_null_bfgs(y, wt, off, pilot, b, pilot = TRUE)
+  if (start$convergence) return(NULL)
+
+  # Refine on the original quadrature using a fixed Newton matrix.
+  # Each predictor has one free intercept, so summing the weighted
+  # partials over rows gives the intercept score and Hessian directly.
+  b <- start$par
+  z <- .mln_deriv(y, sweep(off, 2L, b, "+"), wt, family, 2L)
+  if (!is.finite(z$l)) return(NULL)
+  info <- -colSums(z$l2)
+  z$l2 <- NULL
+  R <- chol(matrix(info[family$tri$i2], length(b)))
+  if (rcond(R) < 1e-6) return(NULL)
+
+  # For R'R = information, ||R'^(-1) score||^2 estimates twice the
+  # remaining gain in log likelihood. Scale the tolerance with the
+  # case weights. Only take small uphill steps in this local model.
+  for (iter in seq_len(6L)) {
+    delta <- forwardsolve(t(R), colSums(z$l1))
+    if (sum(delta^2) <= 1e-12 * (sum(wt) + abs(z$l))) return(-2 * z$l)
+    step <- backsolve(R, delta)
+    if (iter == 6L || max(abs(step)) > 0.25) break
+    b <- b + step
+    previous <- z$l
+    z <- .mln_deriv(y, sweep(off, 2L, b, "+"), wt, family, 1L)
+    if (!is.finite(z$l) || z$l < previous) return(NULL)
+  }
+  NULL
+}
+
+.mln_null_bfgs <- function(y, wt, off, family, b, pilot = FALSE) {
   # Cache the score when optim requests it immediately after the value.
   last <- z <- NULL
   fn <- function(par) {
@@ -743,14 +811,13 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     info <- -colSums(initial$l2[, diag(family$tri$i2), drop = FALSE]) / sum(wt)
     ctrl$parscale <- 1 / sqrt(pmax(0.03, info))
     ctrl$maxit <- max(150L, 2L * length(b))
-    ctrl$reltol <- 1e-11
+    ctrl$reltol <- if (pilot) 1e-8 else 1e-11
+    # Reuse the initial score if optim asks for the same point.
+    last <- b
+    z <- initial[c("l", "l1")]
+    rm(initial)
   }
-  fit <- stats::optim(b, fn, gr, method = "BFGS", control = ctrl)
-  if (fit$convergence) {
-    warning("multinomial_logistic_normal intercept-only fit did not converge")
-    return(NA_real_)
-  }
-  2 * fit$value
+  stats::optim(b, fn, gr, method = "BFGS", control = ctrl)
 }
 
 #' @rdname multinomial_logistic_normal

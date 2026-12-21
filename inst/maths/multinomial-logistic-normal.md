@@ -292,6 +292,39 @@ SD and 105 samples, a single third derivative array is about 1.17 GiB.
 For r = 3, P = 274 and the same array takes about 2.71 GiB.
 Extended Fellner-Schall smoothing avoids forming this array.
 
+## Null deviance
+
+After smoothness selection, fit a separate unpenalised intercept for
+each predictor, including free loadings and log SDs. Keep the case
+weights, offsets, reference category, fixed SDs, SD groups and anchor
+locations. Partial pooling applies only to the fitted model. The null
+deviance is minus twice this intercept-only log likelihood. When the
+only variation is multinomial sampling and offsets vanish, weighted
+pooled counts give the optimum directly.
+
+For r positive, a preliminary BFGS fit uses an adaptive positive
+product of m = 5 nodes for one factor or m = 3 per axis for two or
+more. Cap each independent-logit integration rule at nine nodes.
+Skip this pilot if the requested factor rule has fewer than twice
+m^r points. The reduced rule supplies only a starting vector b.
+
+Back on the requested quadrature rule, sum the weighted gradients
+and Hessians over samples. Factor the observed information at b as
+R'R. Reuse this triangular factor while updating the full-rule score
+g and log likelihood l. Each step solves
+
+    R' v = g,     R delta = v,     b <- b + delta.
+
+In the local quadratic model v'v estimates twice the gain at the
+optimum. Accept the full-rule deviance when v'v is at most
+1e-12 (sum of weights + abs(l)). Both sides scale with the weights.
+Require a positive definite information matrix with reciprocal condition
+estimate for R of at least 1e-6. Allow up to five updates, each of at
+most 0.25 in any coordinate, with nondecreasing log likelihood. On
+failure, restart BFGS from the original null initialisation using
+the requested integration rule. No estimated sample score enters this
+calculation. The sensitivity check on the fitted GAM is unchanged.
+
 ## Direct REML traces
 
 Let D_i map coefficients to predictors for sample i, V be the inverse

@@ -313,7 +313,10 @@
   if (is.null(rule)) rule <- .mln_rule(family$factor_nodes)
   conditional <- eta[, seq_len(q), drop = FALSE]
   m <- .mln_factor_count(family, rule)
-  lazy <- n * m > 1e6 && family$rank > 1L && !retain && is.null(reuse)
+  # The null fit repeatedly revisits the same rows and needs no grid
+  # cache for neighbourhood deletion. Transform only the current batch.
+  compact <- isTRUE(family$null.fit)
+  lazy <- (compact || n * m > 1e6) && family$rank > 1L && !retain && is.null(reuse)
   if (family$rank == 1L) {
     perm <- c(seq_len(K + 1L)[-ref], ref)
     sd <- if (family$n.sd) exp(eta[, K + family$sd.group[perm], drop = FALSE]) else
@@ -338,8 +341,9 @@
   # Keep the same adaptive Newton batches for packed and direct traces.
   entries <- max(q, choose(q + order - 1L, order))
   # With few partials, several copies of the shifted logits, counts
-  # and SDs dominate memory. Bound each sparse scratch matrix near 1 MiB.
-  budget <- if (!is.null(rule$signs) && order < 2L) 2^17 else 1e6
+  # and SDs dominate memory. Bound each such matrix near 1 MiB on
+  # sparse grids and during null fitting, including the pilot product.
+  budget <- if ((compact || !is.null(rule$signs)) && order < 2L) 2^17 else 1e6
   size <- max(1L, floor(budget / (m * entries)))
   chunk <- m
   if (family$rank >= 3L && (native || !order)) {

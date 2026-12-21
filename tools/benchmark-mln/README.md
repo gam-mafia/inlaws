@@ -24,6 +24,8 @@ fits and a population check of covariance estimation.
 with REML, NCV and QNCV, including signed integration in batches.
 [Stage 8d](stage8d/README.md) examines four and five factors, smoothing
 selection, predictive accuracy and integration error.
+[Stage 8e](stage8e/README.md) compares null fits, complete EFS timings
+and numerical agreement after refining the intercept-only model.
 
 ## Results
 
