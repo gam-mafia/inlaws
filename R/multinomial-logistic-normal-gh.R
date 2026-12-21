@@ -3,6 +3,8 @@
 .mln_gh <- function(X, z, family, d1b = 0, deriv = 0L, fh = NULL, D = NULL,
                     sandwich = FALSE) {
   jj <- attr(X, "lpi")
+  if (!is.null(z$contracted))
+    return(.Call(C_mln_gh_trace, X, jj, z$l1, z$l2, z$contracted, d1b))
   if (sandwich || !deriv %in% 0:2 || !is.matrix(X) || !is.double(X) ||
       !is.null(attr(z$l1, "remap")) || !is.null(attr(z$l2, "remap")) ||
       !is.null(attr(z$l3, "remap"))) {

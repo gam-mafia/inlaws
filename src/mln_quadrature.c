@@ -10,6 +10,12 @@
 #include <limits.h>
 #include <math.h>
 #include <string.h>
+#include "mln_parallel.h"
+
+SEXP mln_parallel(void)
+{
+    return Rf_mkString(MLN_BACKEND);
+}
 
 #define MAX_NODES 60
 
@@ -66,7 +72,7 @@ static void inner(const Rule *r, double base, double y, double sd,
     double width = sqrt(b), skew = (1 - b) * sd * width / 6;
     double a = sd * rate * b, shift = sd * (y - rate);
     double w[MAX_NODES], z[MAX_NODES], lambda[MAX_NODES];
-    double peak = R_NegInf;
+    double peak = -INFINITY;
     for (int j = 0; j < nodes; j++) {
         double cz = skew * r->x[j];
         double delta = r->x[j] * (1 - cz + cz * cz);
@@ -193,6 +199,70 @@ static inline double dot(const double *x, const double *y, int n)
     return s;
 }
 
+/* Contract the marginal third derivatives with symmetric A directly.
+ * For centred conditional score g, conditional Hessian H and third
+ * derivatives T, average T:A + g (tr(A H) + g' A g) + 2 H A g.
+ * Rows of A are packed like the Hessian, with unscaled off-diagonals.
+ * Only A g is dense in the predictor and quadrature indices. */
+static void contract(const Rule *r, int K, int p, const int *group,
+                     const double *w, const double *g, const double *h,
+                     const double *t, const double *A, double *ag,
+                     double *out, R_xlen_t n)
+{
+    const int nodes = r->nodes, mixed = r->estimate ? K : 0;
+    double moment[MAX_NODES] = {0};
+    R_xlen_t ix = 0;
+    memset(ag, 0, (size_t) p * nodes * sizeof(double));
+    for (int a = 0; a < p; a++) {
+        const int u = a * nodes;
+        const double aa = A[ix];
+        ix += n;
+        for (int j = 0; j < nodes; j++) ag[u + j] += aa * g[u + j];
+        for (int b = a + 1; b < p; b++, ix += n) {
+            const int v = b * nodes;
+            const double ab = A[ix];
+            for (int j = 0; j < nodes; j++) {
+                ag[u + j] += ab * g[v + j];
+                ag[v + j] += ab * g[u + j];
+            }
+        }
+        /* All contributions to (A g)[a] are now available. */
+        for (int j = 0; j < nodes; j++)
+            moment[j] += g[u + j] * ag[u + j] + aa * h[u + j];
+    }
+    for (int a = 0; a < mixed; a++) {
+        const int b = K + group[a] - 1;
+        const double ab = A[n * pair_index(p, a, b)];
+        for (int j = 0; j < nodes; j++)
+            moment[j] += 2 * ab * h[(p + a) * nodes + j];
+    }
+    for (int a = 0; a < p; a++) {
+        const double aa = A[n * pair_index(p, a, a)];
+        double sum = 0;
+        for (int j = 0; j < nodes; j++) {
+            const int k = a * nodes + j;
+            sum += w[j] * (aa * t[k] + g[k] * moment[j] + 2 * h[k] * ag[k]);
+        }
+        out[n * a] = sum;
+    }
+    /* A log SD may be shared by several means. */
+    for (int a = 0; a < mixed; a++) {
+        const int b = K + group[a] - 1;
+        const double aa = A[n * pair_index(p, a, a)];
+        const double ab = A[n * pair_index(p, a, b)];
+        const double bb = A[n * pair_index(p, b, b)];
+        double ma = 0, mb = 0;
+        for (int j = 0; j < nodes; j++) {
+            const int k = (p + a) * nodes + j;
+            const double mms = t[k], mss = t[k + K * nodes];
+            ma += w[j] * (2 * ab * mms + bb * mss + 2 * h[k] * ag[b * nodes + j]);
+            mb += w[j] * (aa * mms + 2 * ab * mss + 2 * h[k] * ag[a * nodes + j]);
+        }
+        out[n * a] += ma;
+        out[n * b] += mb;
+    }
+}
+
 /* Log derivatives of an integrated probability, one observation at a
  * time. Store only nonzero conditional Hessian and third-order terms.
  * The first p columns of h and t hold pure derivatives. For estimated
@@ -200,10 +270,11 @@ static inline double dot(const double *x, const double *y, int n)
  * set of K mixed entries at order three. */
 static void accumulate(const Rule *r, int K, int p, const int *group,
                        double *w, double *g, double *h, double *t,
-                       double **out, int row, int n)
+                       double **out, int row, int n,
+                       const double *metric, double *ag)
 {
     int nodes = r->nodes;
-    double peak = R_NegInf, sum = 0;
+    double peak = -INFINITY, sum = 0;
     for (int j = 0; j < nodes; j++)
         if (w[j] > peak) peak = w[j];
     for (int j = 0; j < nodes; j++) {
@@ -222,6 +293,9 @@ static void accumulate(const Rule *r, int K, int p, const int *group,
     }
     if (r->order < 2) return;
 
+    if (metric)
+        contract(r, K, p, group, w, g, h, t, metric + row, ag, out[3] + row, n);
+
     /* Dense central moments in mgcv's packed order. */
     R_xlen_t i2 = row, i3 = row;
     for (int a = 0; a < p; a++) {
@@ -231,7 +305,7 @@ static void accumulate(const Rule *r, int K, int p, const int *group,
             const double *gb = g + b * nodes;
             out[2][i2] = dot(wg, gb, nodes);
             i2 += n;
-            if (r->order == 3) {
+            if (r->order == 3 && !metric) {
                 for (int j = 0; j < nodes; j++) wgg[j] = wg[j] * gb[j];
                 for (int c = b; c < p; c++) {
                     out[3][i3] = dot(wgg, g + c * nodes, nodes);
@@ -249,7 +323,7 @@ static void accumulate(const Rule *r, int K, int p, const int *group,
         int b = i < p ? i : K + group[a] - 1;
         double *hi = h + i * nodes;
         out[2][row + (R_xlen_t) n * pair_index(p, a, b)] += dot(w, hi, nodes);
-        if (r->order == 3) {
+        if (r->order == 3 && !metric) {
             for (int j = 0; j < nodes; j++) hi[j] *= w[j];
             for (int c = 0; c < p; c++) {
                 int mult = 1 + (a == c) + (b == c);
@@ -279,7 +353,7 @@ static void outer_modes(int n, int J, int rows, const double *mu,
                         const double *y, const double *sd, Grid *grid)
 {
     for (int i = 0; i < rows; i++) {
-        double top = R_NegInf, total = 0;
+        double top = -INFINITY, total = 0;
         for (int j = 0; j < J; j++) {
             R_xlen_t k = i + (R_xlen_t) j * n;
             total += y[k];
@@ -326,13 +400,88 @@ static void outer_grid(const Rule *r, const Grid *mode, double *h, double *w)
     }
 }
 
+typedef struct {
+    const Rule *rule;
+    int n, J, p;
+    const int *groups;
+    const double *location, *count, *scale, *metric;
+    double **out;
+    const Grid *modes;
+    const double *factorial;
+    double *scratch;
+    size_t ng, nh, nt, stride;
+    int start, rows, workers;
+} RowJob;
+
+/* A row includes every node and category for one conditional observation.
+ * Only independent rows run concurrently. Within a row all reductions
+ * retain the serial summation order. */
+static void integrate_rows(void *context, size_t worker)
+{
+    const RowJob *job = context;
+    const Rule *r = job->rule;
+    const int n = job->n, J = job->J, K = J - 1, p = job->p, nodes = r->nodes;
+    const int *groups = job->groups;
+    double *m = job->scratch + worker * job->stride;
+    double *obs = m + J, *s = obs + J;
+    double *g = s + J, *h = g + job->ng, *t = h + job->nh;
+    double *ag = job->metric ? t + job->nt : NULL;
+    int begin = (int) (worker * job->rows / job->workers);
+    int end = (int) ((worker + 1) * job->rows / job->workers);
+    for (int row = begin; row < end; row++) {
+        int i = job->start + row;
+        const double *lf = job->factorial + (size_t) row * J;
+        for (int j = 0; j < J; j++) {
+            R_xlen_t idx = i + (R_xlen_t) j * n;
+            m[j] = job->location[idx];
+            obs[j] = job->count[idx];
+            s[j] = job->scale[idx];
+        }
+        double grid[MAX_NODES], w[MAX_NODES];
+        outer_grid(r, job->modes + row, grid, w);
+        memset(g, 0, (job->ng + job->nh + job->nt) * sizeof(double));
+        for (int a = 0; a < nodes; a++) {
+            double logmass = 0;
+            for (int j = 0; j < J; j++) {
+                double d[TERMS];
+                inner(r, m[j] + grid[a], obs[j], s[j], lf[j], d);
+                logmass += d[MASS];
+                if (!r->order) continue;
+                if (j < K) {
+                    int mean = j * nodes + a;
+                    g[mean] = d[M];
+                    if (r->order >= 2) h[mean] = d[MM];
+                    if (r->order == 3) t[mean] = d[MMM];
+                }
+                if (groups) {
+                    int group_col = (K + groups[j] - 1) * nodes + a;
+                    g[group_col] += d[S];
+                    if (r->order >= 2) h[group_col] += d[SS];
+                    if (r->order == 3) t[group_col] += d[SSS];
+                    if (j < K && r->order >= 2) {
+                        int mix = (p + j) * nodes + a;
+                        h[mix] = d[MS];
+                        if (r->order == 3) {
+                            t[mix] = d[MMS];
+                            t[mix + K * nodes] = d[MSS];
+                        }
+                    }
+                }
+            }
+            w[a] += logmass;
+        }
+        accumulate(r, K, p, groups, w, g, h, t, job->out, i, n, job->metric, ag);
+    }
+}
+
 static int same_shape(SEXP x, int n, int J)
 {
     return TYPEOF(x) == REALSXP && Rf_isMatrix(x) &&
         Rf_nrows(x) == n && Rf_ncols(x) == J && XLENGTH(x) == (R_xlen_t)n * J;
 }
 
-SEXP mln_block(SEXP mu, SEXP y, SEXP sd, SEXP x, SEXP lw, SEXP order, SEXP group)
+static SEXP block(SEXP mu, SEXP y, SEXP sd, SEXP x, SEXP lw, SEXP order,
+                  SEXP group, SEXP metric, SEXP threads)
 {
     if (!Rf_isMatrix(mu))
         Rf_error("Expected a matrix of multinomial logistic-normal predictors");
@@ -354,6 +503,13 @@ SEXP mln_block(SEXP mu, SEXP y, SEXP sd, SEXP x, SEXP lw, SEXP order, SEXP group
     Rule r = make_rule(x, lw, order, G > 0, y);
     const int p = K + G, nodes = r.nodes;
     double cols[] = {1, p, (double) p * (p + 1) / 2, triples(p)};
+    const double *A = NULL;
+    if (metric != R_NilValue) {
+        if (cols[2] > INT_MAX || !same_shape(metric, n, (int) cols[2]))
+            Rf_error("Invalid multinomial logistic-normal trace metric");
+        A = REAL(metric);
+        cols[3] = p;
+    }
     double *out[4];
     SEXP ans = PROTECT(Rf_allocVector(VECSXP, r.order + 1));
     for (int d = 0; d <= r.order; d++) {
@@ -366,67 +522,64 @@ SEXP mln_block(SEXP mu, SEXP y, SEXP sd, SEXP x, SEXP lw, SEXP order, SEXP group
     }
 
     const double *location = REAL(mu), *count = REAL(y), *scale = REAL(sd);
-    double *m = (double *) R_alloc(4 * J, sizeof(double));
-    double *obs = m + J, *s = obs + J, *lf = s + J;
+    /* Keep the Newton stopping groups independent of the worker count.
+     * Batch several small groups to amortise scheduling. */
+    int size = 200000 / J / nodes / nodes;
+    if (size < 1) size = 1;
+    if (size > n) size = n;
+    int batch = size >= 64 ? size : (64 / size) * size;
+    if (batch > n) batch = n;
+
+    /* For very large counts inner() uses R's dpois for accuracy. That
+     * path must stay on the main thread. Avoid scheduling tiny calls. */
+    int requested = mln_threads(threads);
+    if (r.large || (double) n * J * nodes * nodes < 4096) requested = 1;
+    int workers = mln_workers(requested, batch);
     int mixed = G ? K : 0;
     size_t ng = r.order >= 1 ? p * nodes : 0;
     size_t nh = r.order >= 2 ? (p + mixed) * nodes : 0;
     size_t nt = r.order >= 3 ? (p + 2 * mixed) * nodes : 0;
-    double *g = (double *) R_alloc(ng + nh + nt + 1, sizeof(double));
-    double *h = g + ng, *t = h + nh;
-    /* Same row grouping as the R block loop in .mln_deriv(). */
-    int size = 200000 / J / nodes / nodes;
-    if (size < 1) size = 1;
-    if (size > n) size = n;
-    Grid *modes = (Grid *) R_alloc(size, sizeof(Grid));
-    for (int i = 0; i < n; i++) {
-        if ((i & 63) == 0) R_CheckUserInterrupt();
-        if (i % size == 0) {
-            int rows = size < n - i ? size : n - i;
-            outer_modes(n, J, rows, location + i, count + i, scale + i, modes);
+    size_t stride = (size_t) 3 * J + ng + nh + nt + (A ? ng : 0);
+    Grid *modes = (Grid *) R_alloc(batch, sizeof(Grid));
+    double *lf = (double *) R_alloc((size_t) batch * J, sizeof(double));
+    double *scratch = (double *) R_alloc(stride * workers, sizeof(double));
+    RowJob job = {&r, n, J, p, groups, location, count, scale, A, out, modes,
+                  lf, scratch, ng, nh, nt, stride, 0, 0, 0};
+    for (int start = 0; start < n; ) {
+        R_CheckUserInterrupt();
+        int rows = batch < n - start ? batch : n - start;
+        for (int i = 0; i < rows; i += size) {
+            int len = size < rows - i ? size : rows - i;
+            int first = start + i;
+            outer_modes(n, J, len, location + first, count + first, scale + first, modes + i);
         }
-        for (int j = 0; j < J; j++) {
-            R_xlen_t idx = i + (R_xlen_t) j * n;
-            m[j] = location[idx];
-            obs[j] = count[idx];
-            s[j] = scale[idx];
-            lf[j] = lgammafn(obs[j] + 1);
-        }
-        double grid[MAX_NODES], w[MAX_NODES];
-        outer_grid(&r, modes + i % size, grid, w);
-        memset(g, 0, (ng + nh + nt) * sizeof(double));
-        for (int a = 0; a < nodes; a++) {
-            double logmass = 0;
-            for (int j = 0; j < J; j++) {
-                double d[TERMS];
-                inner(&r, m[j] + grid[a], obs[j], s[j], lf[j], d);
-                logmass += d[MASS];
-                if (!r.order) continue;
-                if (j < K) {
-                    int mean = j * nodes + a;
-                    g[mean] = d[M];
-                    if (r.order >= 2) h[mean] = d[MM];
-                    if (r.order == 3) t[mean] = d[MMM];
-                }
-                if (groups) {
-                    int group_col = (K + groups[j] - 1) * nodes + a;
-                    g[group_col] += d[S];
-                    if (r.order >= 2) h[group_col] += d[SS];
-                    if (r.order == 3) t[group_col] += d[SSS];
-                    if (j < K && r.order >= 2) {
-                        int mix = (p + j) * nodes + a;
-                        h[mix] = d[MS];
-                        if (r.order == 3) {
-                            t[mix] = d[MMS];
-                            t[mix + K * nodes] = d[MSS];
-                        }
-                    }
-                }
-            }
-            w[a] += logmass;
-        }
-        accumulate(&r, K, p, groups, w, g, h, t, out, i, n);
+        /* Evaluate R math functions before launching any workers. */
+        for (int i = 0; i < rows; i++)
+            for (int j = 0; j < J; j++)
+                lf[(size_t) i * J + j] = lgammafn(count[start + i + (R_xlen_t) j * n] + 1);
+        job.start = start;
+        job.rows = rows;
+        job.workers = workers < rows ? workers : rows;
+        mln_run(job.workers, integrate_rows, &job);
+        start += rows;
     }
+    UNPROTECT(1);
+    return ans;
+}
+
+SEXP mln_block(SEXP mu, SEXP y, SEXP sd, SEXP x, SEXP lw, SEXP order,
+               SEXP group, SEXP threads)
+{
+    return block(mu, y, sd, x, lw, order, group, R_NilValue, threads);
+}
+
+SEXP mln_block_trace(SEXP mu, SEXP y, SEXP sd, SEXP x, SEXP lw, SEXP group,
+                     SEXP metric, SEXP threads)
+{
+    if (metric == R_NilValue)
+        Rf_error("Invalid multinomial logistic-normal trace metric");
+    SEXP order = PROTECT(Rf_ScalarInteger(3));
+    SEXP ans = block(mu, y, sd, x, lw, order, group, metric, threads);
     UNPROTECT(1);
     return ans;
 }

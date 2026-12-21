@@ -121,8 +121,9 @@ Mixed derivatives of a mean and a log SD can involve only that mean's
 group. Integrating over h creates additional mixed terms across groups.
 REML with outer BFGS and neighbourhood cross-validation need third
 derivatives for free smoothing parameters. A packed third-order array for
-n rows and P predictors has n P(P+1)(P+2)/6 entries. REML with EFS avoids
-this array.
+n rows and P predictors has n P(P+1)(P+2)/6 entries. NCV and QNCV
+work with blocks of these entries. REML with BFGS uses only contractions
+of the third derivatives. EFS needs derivatives through order two.
 
 ## One residual factor
 
@@ -225,19 +226,86 @@ is P = (J-1)(1+r) + G - r(r-1)/2. With 70 categories, r = 2, one common
 SD and 105 samples, a single third derivative array is about 1.17 GiB.
 Extended Fellner-Schall smoothing avoids forming this array.
 
+## Direct REML traces
+
+Let D_i map coefficients to predictors for sample i, V be the inverse
+penalized Hessian and b_s the coefficient derivative with respect to
+log smoothing parameter s. For the weighted third log likelihood
+derivatives T_i, define
+
+    A_i = D_i V D_i'
+    v_ia = sum_bc T_iabc A_ibc.
+
+The trace of V times the derivative of the log likelihood Hessian is
+sum_i v_i' D_i b_s. All smoothing parameters share the same v_i.
+Pack the ordinary upper triangle of A_i using the Hessian order. Terms
+off the diagonal enter a symmetric contraction twice. A shared design
+column contributes to each predictor that uses it.
+
+For one integration step with a fixed symmetric matrix A, let g be
+the conditional score centred at its posterior mean, H the conditional
+Hessian and T the conditional third derivatives. Contracting the
+log-integral identity above before averaging gives
+
+    v = E[T:A + g {tr(A H) + g' A g} + 2 H A g].
+
+Use this identity at both the log-rate and factor integration steps.
+At a factor node let B map a conditional score to its expanded score,
+including the loading derivatives. The node's contribution from the
+conditional third derivatives is B times the conditional contraction
+with B' A B. The remaining terms use expanded scores and Hessians.
+Apply the observation weight once, after integrating. For fixed zero
+independent dispersion the conditional model is multinomial. Writing
+p for its non-reference probabilities, the contraction is
+
+    -N (diag(p) - p p') (diag(A) - 2 A p).
+
+Here diag(A) denotes a vector. Evaluate the diagonal of the multinomial
+covariance using accurate complements from the log probabilities.
+
+This calculation replaces a cubic array with a vector per observation
+and quadratic workspaces at each integration step. The design products,
+Hessian and smoothing directions also require storage. Keep the same
+adaptive integration batches as the packed path because several Newton
+stopping tests are shared across observations.
+
+## Parallel integration
+
+The family reads `nthreads` and `ncv.threads` from `mgcv::gam.control()`
+at fit setup. Use `nthreads` for the ordinary likelihood and REML
+derivatives. Use `ncv.threads` for the additional derivative pass
+requested by NCV and QNCV, any regeneration of third derivatives and
+the held-out NCV likelihood. The neighbourhood deletion solver remains
+serial. Each limit defaults to one. Neither changes global OpenMP settings.
+
+OpenMP divides independent rows of the conditional likelihood between
+workers. Compute the adaptive modes in the original Newton groups and
+evaluate log factorials on the R thread. Each worker uses a private
+quadrature workspace and writes a disjoint set of rows. A conditional
+call with any count above 100,000 uses R's Poisson log mass for tail
+accuracy and stays on the R thread.
+
+At a factor node block, the workers share read-only conditional
+derivatives. They divide the packed Hessian and third derivative columns
+by first index, interleaving long and short slices. Each sum uses the
+original node order. The direct REML trace still combines the Hessian
+and scores in one thread after the parallel Hessian step. The family
+allocates workspaces and checks interrupts outside parallel regions.
+Small jobs run serially. Worker count does not alter neighbourhoods,
+cache selection, quadrature order or the order of reductions.
+
 ## Computing smoothing gradients in blocks
 
 The compiled kernels use the same quadrature rules, moments and packed
 index order as the R calculations. The default block size is the number
 of rows of third partials that fit in 64 MiB, with a minimum of one.
 For the 70-category example, this is five rows. Set `ncv_block_size` to
-a number of rows or to `Inf` to retain the full array. This target only
-applies to the packed third partials. Other storage includes conditional
+a number of rows or to `Inf` to process all rows together. This target
+only applies to the packed third partials in NCV and QNCV. Other storage includes conditional
 quadrature at the factor nodes and the coefficient Hessian derivatives.
 
 For each block, accumulate the log likelihood, coefficient gradient and
-Hessian. For REML with BFGS, contract the third partials with the inverse
-penalized Hessian and each smoothing direction to accumulate traces.
+Hessian. For REML with BFGS accumulate the traces described above.
 For NCV and QNCV accumulate one coefficient Hessian derivative matrix per
 smoothing parameter. The penalized system and its derivatives are global.
 For disjoint predictor columns each matrix entry receives one contribution
@@ -246,7 +314,7 @@ contribute more than once to an entry. Accumulate their terms in a
 reusable work matrix first, then add the block total to preserve the
 summation order. Only the completed matrices leave the accumulator.
 
-Retain the row scores and Hessians. For blocked NCV and QNCV, a bounded
+NCV and QNCV retain the row scores and Hessians. A bounded block
 cache may also hold the first few blocks of third partials. With P
 predictors, rank r and M factor quadrature points, the budget accounts
 for 8 times (choose(P + 2, 3) + M (r + 1)) bytes per retained row.
@@ -308,6 +376,14 @@ the work is O(S P^3), but consecutive directions share packed reads
 and index calculations. Retaining the summation order matters because
 BFGS can follow different paths in response to very small changes in
 the gradient.
+
+For a shift u and smoothing direction v, the direct contraction with
+(uv' + vu')/2 gives T_i[., u, v]. QNCV also uses the case u = v for
+a prediction shift. These identities cover individual row products.
+The first NCV pass additionally needs an entire Hessian derivative
+per direction. Running quadrature afresh for each product would repeat
+the integration for every direction and potentially every neighbourhood.
+The current NCV and QNCV kernels share packed derivatives across them.
 
 An alternative retained for benchmarking evaluates the left side.
 It contracts the third partials with the shift just once per deleted

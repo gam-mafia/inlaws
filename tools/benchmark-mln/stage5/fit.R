@@ -24,6 +24,14 @@ f <- switch(model, multinomial = inlaws::multinomial(K),
             mln1 = multinomial_logistic_normal(K, rank = 1L),
             mln2 = multinomial_logistic_normal(K, rank = 2L),
             stop("Unknown family"))
+control <- gam.control(trace = TRUE)
+if (startsWith(model, "mln") && nzchar(Sys.getenv("MLN_THREADS"))) {
+  threads <- as.integer(Sys.getenv("MLN_THREADS"))
+  backend <- getFromNamespace(".mln_parallel", "inlaws")()
+  stopifnot(threads > 0L, threads == 1L || backend != "serial")
+  control <- gam.control(trace = TRUE, nthreads = threads, ncv.threads = threads)
+  cat("MLN threads", threads, "backend", backend, "\n")
+}
 if (profile) {
   f <- profile_family(f)
   limit <- as.numeric(Sys.getenv("MLN_PROFILE_GRADIENTS", "Inf"))
@@ -45,7 +53,7 @@ if (profile) start_profile(paste0(path, ".prof"))
 start <- proc.time()
 fit <- tryCatch(withCallingHandlers(
   mgcv::gam(form, family = f, data = d, method = method, optimizer = optimizer,
-            nei = nei, control = gam.control(trace = TRUE)),
+            nei = nei, control = control),
   warning = function(w) {
     warnings_seen <<- unique(c(warnings_seen, conditionMessage(w)))
     invokeRestart("muffleWarning")

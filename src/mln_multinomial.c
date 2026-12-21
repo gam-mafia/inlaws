@@ -52,3 +52,46 @@ SEXP mln_multinomial(SEXP prob, SEXP comp, SEXP total, SEXP order)
     UNPROTECT(1);
     return ans;
 }
+
+/* For the exact multinomial limit the contracted third derivative is
+   -N (diag(p) - p p') (diag(A) - 2 A p). Evaluate the diagonal with
+   the tail complement so a nearly certain category retains curvature. */
+SEXP mln_multinomial_trace(SEXP prob, SEXP comp, SEXP total, SEXP metric)
+{
+    if (TYPEOF(prob) != REALSXP || !Rf_isMatrix(prob) ||
+        TYPEOF(comp) != REALSXP || !Rf_isMatrix(comp) ||
+        TYPEOF(metric) != REALSXP || !Rf_isMatrix(metric) || TYPEOF(total) != REALSXP)
+        Rf_error("Invalid conditional multinomial trace arguments");
+    const int n = Rf_nrows(prob), p = Rf_ncols(prob);
+    if (n < 1 || p < 1 || XLENGTH(total) != n ||
+        Rf_nrows(comp) != n || Rf_ncols(comp) != p || Rf_nrows(metric) != n ||
+        Rf_ncols(metric) != (double) p * (p + 1.0) / 2.0)
+        Rf_error("Invalid conditional multinomial trace dimensions");
+    SEXP ans = PROTECT(Rf_allocMatrix(REALSXP, n, p));
+    const double *a = REAL(prob), *q = REAL(comp), *w = REAL(total);
+    const double *A = REAL(metric);
+    double *out = REAL(ans), *v = (double *) R_alloc(p, sizeof(double));
+    for (int r = 0; r < n; ++r) {
+        if ((r & 255) == 0) R_CheckUserInterrupt();
+        for (int i = 0; i < p; ++i) v[i] = 0;
+        R_xlen_t pos = r;
+        for (int i = 0; i < p; ++i) {
+            R_xlen_t ii = r + (R_xlen_t) i * n;
+            v[i] += A[pos] * (q[ii] - a[ii]);
+            pos += n;
+            for (int j = i + 1; j < p; ++j, pos += n) {
+                v[i] -= 2 * A[pos] * a[r + (R_xlen_t) j * n];
+                v[j] -= 2 * A[pos] * a[ii];
+            }
+        }
+        for (int i = 0; i < p; ++i) {
+            R_xlen_t ii = r + (R_xlen_t) i * n;
+            double sum = q[ii] * v[i];
+            for (int j = 0; j < p; ++j)
+                if (i != j) sum -= a[r + (R_xlen_t) j * n] * v[j];
+            out[ii] = -w[r] * a[ii] * sum;
+        }
+    }
+    UNPROTECT(1);
+    return ans;
+}

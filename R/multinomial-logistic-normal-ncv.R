@@ -3,11 +3,12 @@
 # 3 = coefficient derivatives, 4 = blockwise neighbourhood gradients,
 # 5 = contract third partials with the shift before smoothing directions,
 # 6 = batch smoothing directions in the reference summation order,
-# 7 = reuse compatible quadrature batches and accumulate Hessian derivatives.
+# 7 = reuse compatible quadrature batches and accumulate Hessian derivatives,
+# 8 = contract REML third derivatives during quadrature.
 .mln_stage <- function() {
-  s <- getOption("inlaws.mln.stage", 7L)
-  if (!is.numeric(s) || length(s) != 1L || !(s %in% 0:7))
-    stop("inlaws.mln.stage must be an integer from 0 to 7")
+  s <- getOption("inlaws.mln.stage", 8L)
+  if (!is.numeric(s) || length(s) != 1L || !(s %in% 0:8))
+    stop("inlaws.mln.stage must be an integer from 0 to 8")
   as.integer(s)
 }
 
@@ -56,10 +57,11 @@
   list(l3 = z$l3, reused = 0L)
 }
 
-# Pass one. Contract the packed third derivatives immediately. For REML
-# only the traces are needed. For NCV keep the coefficient Hessian
-# derivatives, and the first two predictor derivatives for deletion.
-.mln_block_ll <- function(y, X, eta, wt, family, d1b, deriv, fh, D, ncv) {
+# Pass one. For REML only the traces are needed. For NCV keep the
+# coefficient Hessian derivatives and the first two predictor derivatives
+# for deletion.
+.mln_block_ll <- function(y, X, eta, wt, family, d1b, deriv, fh, D, ncv,
+                          direct = FALSE) {
   n <- nrow(y)
   p <- family$nlp
   size <- family$ncv.block
@@ -78,8 +80,10 @@
   for (start in seq.int(1L, n, by = size)) {
     ix <- seq.int(start, min(n, start + size - 1L))
     k <- (start - 1L) %/% size + 1L
+    design <- .mln_design_rows(X, ix)
+    metric <- if (direct) .Call(C_mln_trace_metric, design, attr(design, "lpi"), fh)
     z <- .mln_deriv(y[ix, , drop = FALSE], eta[ix, , drop = FALSE],
-                    wt[ix], family, 3L, retain = k <= keep)
+                    wt[ix], family, 3L, retain = k <= keep, metric = metric)
     ok <- active[ix]
     l0[ix[ok]] <- wt[ix[ok]] * z$l0[ok]
     if (!is.finite(z$l)) return(list(l = z$l, l0 = l0))
@@ -88,7 +92,6 @@
       l2[ix, ] <- z$l2
     }
     if (k <= keep) cache[[k]] <- list(l3 = z$l3, grid = z$grid)
-    design <- .mln_design_rows(X, ix)
     if (accumulate) {
       part <- .mln_gh_accumulate(design, z, d1b, state, last = ix[length(ix)] == n)
       state <- part$d1H
@@ -152,7 +155,11 @@
 # its inverse and its global derivatives supplied by gam.fit5.
 .mln_ncv <- function(X, y, wt, nei, beta, family, llf, H = NULL, Hi = NULL,
                      R = NULL, offset = NULL, dH = NULL, db = NULL,
-                     deriv = FALSE, nt = 1) {
+                     deriv = FALSE, nt = family$ncv.threads) {
+  # gam.fit5 omits nt when it supplies H and Hi instead of a Cholesky
+  # factor. Use the same setting for replay and held-out likelihoods.
+  nt <- .mln_threads(nt)
+  family$nthreads <- nt
   if (is.null(llf$mln.block) || deriv <= 0L)
     return(.inlaws_gamlss_ncv(X, y, wt, nei, beta, family, llf, H, Hi, R,
                              offset, dH, db, deriv, nt))

@@ -11,7 +11,10 @@ checks under known two-factor variation. [Stage 6a](stage6a/README.md)
 compares the new C deletion gradients with mgcv at matched parameters
 and through independent NCV and QNCV fits. [Stage 6b](stage6b/README.md)
 measures reuse of third derivatives and accumulation of the coefficient
-Hessian derivatives across blocks.
+Hessian derivatives across blocks. [Stage 6c](stage6c/README.md)
+compares packed and directly contracted third derivatives in REML
+gradients and complete fits with outer BFGS. [Stage 7](stage7/README.md)
+measures OpenMP scaling for quadrature and factor calculations.
 
 ## Results
 
@@ -118,7 +121,7 @@ full suite needs several GiB for the R reference. The driver fixes the
 BLAS and OpenMP thread limits to one and starts a fresh R process for
 each case and stage. Its internal `inlaws.mln.stage` option selects
 the retained R path (0) or the cumulative native stages (1 to 4) for
-this original benchmark. See stage 6a for settings 5 and 6.
+this original benchmark. See stages 6a, 6b and 6c for settings 5 to 8.
 It saves the R results, logs, summary and per-component errors, and
 fails if the maximum scaled discrepancy exceeds 1e-7. The default
 benchmark requests nine rows. Use `MLN_BLOCK_ROWS=auto` to measure

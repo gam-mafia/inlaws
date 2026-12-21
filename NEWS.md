@@ -16,12 +16,16 @@
   and Procrustes alignment, including rotation of the conditional score
   covariance. `multinomial_logistic_normal_covariance()` includes the
   factor contribution. Compiled quadrature and derivative calculations
-  speed up fitting. Set `ncv_block_size` to control how many rows of
-  third derivatives to process together for REML with BFGS, NCV and
-  QNCV. NCV and QNCV share deletion calculations across smoothing
+  speed up fitting. REML with BFGS computes traces during integration,
+  avoiding storage of all third derivatives. Set `ncv_block_size` to
+  control how many rows to process together for REML with BFGS, NCV
+  and QNCV. NCV and QNCV share deletion calculations across smoothing
   parameters and accumulate Hessian derivatives across blocks. Set
   `ncv_cache` to control how much memory to use for reusing third
-  derivatives between passes.
+  derivatives between passes. On OpenMP builds, use `nthreads` and
+  `ncv.threads` in `mgcv::gam.control()` to parallelise quadrature and
+  factor calculations during fitting and neighbourhood cross-validation,
+  respectively. Both default to one thread.
 
 * Added `grouped_response_draws()` for predictive simulation from
   beta-binomial, zero-inflated beta-binomial, multinomial, multinomial

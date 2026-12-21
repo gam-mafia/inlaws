@@ -87,10 +87,11 @@ are fixed below 0.05. Increase to check accuracy.}
 \code{rank = 2}. Give response column indices or names in pivot order.
 By default the preliminary fit selects both. See \emph{Residual factors}.}
 
-\item{ncv_block_size}{Target number of rows per block of third
-derivatives for NCV, QNCV and REML with BFGS. By default, aim for
-at most 64 MiB per array. Use a positive integer to set the number
-of rows, or \code{Inf} to process all rows together. See below.}
+\item{ncv_block_size}{Target number of rows per block for NCV, QNCV
+and REML with BFGS. The default aims for at most 64 MiB per packed
+third derivative array in NCV and QNCV. REML uses the same grouping
+for integration. Use a positive integer to set the number of rows,
+or \code{Inf} to process all rows together. See below.}
 
 \item{ncv_cache}{Memory budget in MiB for reusing packed third
 derivatives between passes of a blocked NCV or QNCV gradient. By
@@ -276,14 +277,19 @@ or very small totals compare fits, smoothness and predictions at
 increasing \code{nodes} and, for positive rank, \code{factor_nodes}. For near-zero
 independent dispersion compare with a fit using \code{sigma = 0}.
 
-REML uses outer BFGS. Extended Fellner-Schall (\code{optimizer = "efs"})
-avoids third derivatives and can help with many categories. For EFS,
-omit \code{nei} and estimate all smoothing parameters independently or
-fix them all. For example, with 70 categories, two factors, a common
-SD and 105 observations, the full third derivative array takes about
-1.17 GiB. By default the family processes five rows at a time in this
-example. It accumulates derivatives of the coefficient Hessian across
-blocks, then evaluates NCV or QNCV gradients for whole neighbourhoods.
+REML uses outer BFGS. For its smoothing parameter gradient the family
+computes the required traces during integration, avoiding storage of
+all third derivatives. Extended Fellner-Schall (\code{optimizer = "efs"})
+avoids third derivatives entirely and can help with many categories.
+For EFS, omit \code{nei} and estimate all smoothing parameters independently
+or fix them all.
+
+NCV and QNCV require derivatives of the full coefficient Hessian.
+With 70 categories, two factors, a common SD and 105 observations,
+the full array of third derivatives takes about 1.17 GiB. By default
+the family processes five rows at a time in this example. It accumulates
+Hessian derivatives across blocks, then evaluates gradients for whole
+neighbourhoods.
 Each neighbourhood block accommodates at least one deletion set and
 its prediction rows, even if they exceed \code{ncv_block_size}.
 
@@ -302,6 +308,28 @@ NCV and QNCV use BFGS and delete complete count vectors. Supply
 neighbourhoods indexed by rows of the analysis data after exclusions.
 For unpenalised NCV on mgcv 1.9-3 and 1.9-4 use
 \code{nei = list(jackknife = FALSE)}. ML smoothing selection is unavailable.
+}
+
+\section{Parallel computation}{
+
+In \code{\link[mgcv:gam]{mgcv::gam()}}, use
+\code{control = mgcv::gam.control(nthreads = 4, ncv.threads = 4)}
+to request up to four threads. \code{nthreads} controls quadrature and
+factor calculations during fitting. \code{ncv.threads} controls those
+calculations for NCV and QNCV derivatives and the held-out NCV
+likelihood. The neighbourhood deletion solves remain serial.
+Both settings default to one, suitable when fitting several models
+in parallel. Additional threads are most useful for many categories
+or factors. Small jobs may be faster with one thread.
+
+Parallel computation requires an OpenMP-enabled installation. On
+Linux and macOS the installer compiles, loads and runs a test using
+R's OpenMP settings. On macOS it also tries Apple Clang and libomp
+if needed. Windows uses R's OpenMP settings directly. A serial build
+warns and uses one thread if more are requested. The runtime can use
+fewer workers than requested. Small batches and independent-logit integration
+with an individual count above 100,000 can run serially.
+The model, quadrature rules and summation order are unchanged.
 }
 
 \section{Prediction and diagnostics}{

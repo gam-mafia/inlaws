@@ -16,3 +16,4 @@ docs/
 /src/*.dll
 /src/*.dylib
 /src/symbols.rds
+/src/Makevars

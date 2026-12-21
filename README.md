@@ -136,16 +136,26 @@ To compare with another fit in the same category order, use
 the integration cost grows quadratically with `factor_nodes`. Check
 sensitivity to this setting when interpreting weak factors.
 
-For REML with BFGS, NCV and QNCV the family processes third derivatives
-in blocks, targeting 64 MiB per array. For example, with 70 categories,
+For an [OpenMP build](#openmp-builds), pass
+`control = mgcv::gam.control(nthreads = 4, ncv.threads = 4)` to `gam()`
+to use up to four threads. The family uses `nthreads` for quadrature and
+factor calculations during fitting and `ncv.threads` for the extra NCV
+and QNCV calculations. The neighbourhood deletion solves remain serial.
+Both settings default to one, suitable when fitting models in parallel.
+
+REML with BFGS computes the traces needed for smoothness selection
+during integration, avoiding storage of all third derivatives. REML
+with EFS avoids the third derivatives entirely.
+
+NCV and QNCV process third derivatives in blocks, targeting 64 MiB
+per array. For example, with 70 categories,
 two factors and a common SD, the default is five observations per block.
 NCV and QNCV keep each neighbourhood intact in a second pass. With
 factors the default retains up to one initial block within 64 MiB to
 reuse compatible derivatives. Set `ncv_cache` in MiB to change the
 budget or use `ncv_cache = 0` to recompute all blocks. The active block
 and coefficient derivatives need additional memory. If the entire array
-fits comfortably, set `ncv_block_size = Inf` for one pass. REML with EFS
-avoids the third derivatives.
+fits comfortably, set `ncv_block_size = Inf` for one pass.
 
 `predict(fit, type = "response")` averages proportions over fresh residuals.
 Multiply each row by its total for expected counts. For the composition at
@@ -206,6 +216,22 @@ notes are under `inst/maths`, and optional external comparisons under
 are outside this package's scope.
 
 ## Development
+
+### OpenMP builds
+
+The package uses the C OpenMP settings from R's build system. On
+Linux and macOS, `configure` calls [an R script](tools/configure.R)
+that builds a small shared library with `R CMD SHLIB`, loads it in a
+separate R process and runs a parallel loop. If the standard flags fail
+on macOS, it tries `-Xclang -fopenmp` and `-lomp`. Building from source on
+macOS may require installing the [OpenMP headers for the local Xcode
+toolchain](https://mac.r-project.org/openmp/). Binary users do not
+run the probe. Windows uses `src/Makevars.win` with Rtools.
+
+If OpenMP is unavailable the package works with one thread. To select
+a serial build explicitly on Linux or macOS, install from source with
+`R CMD INSTALL --preclean --configure-args=--disable-openmp .`.
+Use `--preclean` when switching configurations in an existing checkout.
 
 ### Running tests
 

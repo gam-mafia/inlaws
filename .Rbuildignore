@@ -12,6 +12,7 @@
 ^vignettes/\.quarto$
 ^output$
 ^Makefile$
+^src/Makevars$
 ^tools/run-tests[.]R$
 ^tools/check-family-coverage[.]R$
 ^tools/secondary-tests$

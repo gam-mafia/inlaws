@@ -207,7 +207,8 @@
 }
 
 .mln_factor_deriv <- function(y, eta, wt, family, order, scores = FALSE,
-                              retain = FALSE, reuse = NULL) {
+                              retain = FALSE, reuse = NULL, metric = NULL) {
+  direct <- !is.null(metric)
   n <- nrow(y)
   K <- family$K
   q <- K + family$n.sd
@@ -250,6 +251,7 @@
   # Keep the conditional derivatives in blocks. Do not materialise a full
   # sample-by-node-by-triple array in the expanded predictor coordinates.
   m <- nrow(grid$u) %/% n
+  # Keep the same adaptive Newton batches for packed and direct traces.
   entries <- max(q, choose(q + order - 1L, order))
   size <- max(1L, floor(1e6 / (m * entries)))
   if (retain || !is.null(reuse)) signature <- matrix(c(grid$u, grid$logw), nrow = n)
@@ -263,7 +265,7 @@
   if (!native || size < n) {
     if (order >= 1L) l1 <- matrix(0, n, p)
     if (order >= 2L) l2 <- matrix(0, n, choose(p + 1L, 2L))
-    if (order == 3L) l3 <- matrix(0, n, choose(p + 2L, 3L))
+    if (order == 3L) l3 <- matrix(0, n, if (direct) p else choose(p + 2L, 3L))
   }
   for (first in seq.int(1L, n, by = size)) {
     ix <- seq.int(first, min(first + size - 1L, n))
@@ -277,7 +279,12 @@
     pos <- at + rep((seq_len(m) - 1L) * n, each = len)
     u <- grid$u[pos, , drop = FALSE]
     shifted <- .mln_factor_shift(conditional, loading, at, u)
-    z <- .mln_deriv(y[at, , drop = FALSE], shifted, NULL, base, order)
+    conditional_metric <- if (direct) {
+      A <- metric[ix, , drop = FALSE]
+      .Call(C_mln_factor_metric, A, u, lm, as.integer(q))
+    }
+    z <- .mln_deriv(y[at, , drop = FALSE], shifted, NULL, base, order,
+                    metric = conditional_metric)
     post <- .mln_normalise(z$l0 + grid$logw[pos], len)
     l0[ix] <- post$logmass
     if (scores) {
@@ -291,8 +298,13 @@
     }
     if (!order) next
     if (native) {
-      block <- .Call(C_mln_factor, post$prob, u, z$l1, z$l2, z$l3,
-                     lm, as.double(wt[ix]), as.integer(order))
+      block <- if (direct) {
+        .Call(C_mln_factor_trace, post$prob, u, z$l1, z$l2, z$contracted,
+              lm, as.double(wt[ix]), A, family$nthreads)
+      } else {
+        .Call(C_mln_factor, post$prob, u, z$l1, z$l2, z$l3,
+              lm, as.double(wt[ix]), as.integer(order), family$nthreads)
+      }
       if (size >= n) {
         l1 <- block[[1L]]
         if (order >= 2L) l2 <- block[[2L]]
@@ -344,6 +356,6 @@
   }
   if (order >= 1L) result$l1 <- l1
   if (order >= 2L) result$l2 <- l2
-  if (order == 3L) result$l3 <- l3
+  if (order == 3L) result[[if (direct) "contracted" else "l3"]] <- l3
   result
 }

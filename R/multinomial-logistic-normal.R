@@ -37,10 +37,11 @@
 #' @param anchors Optional pair of distinct non-reference categories for
 #'   `rank = 2`. Give response column indices or names in pivot order.
 #'   By default the preliminary fit selects both. See *Residual factors*.
-#' @param ncv_block_size Target number of rows per block of third
-#'   derivatives for NCV, QNCV and REML with BFGS. By default, aim for
-#'   at most 64 MiB per array. Use a positive integer to set the number
-#'   of rows, or `Inf` to process all rows together. See below.
+#' @param ncv_block_size Target number of rows per block for NCV, QNCV
+#'   and REML with BFGS. The default aims for at most 64 MiB per packed
+#'   third derivative array in NCV and QNCV. REML uses the same grouping
+#'   for integration. Use a positive integer to set the number of rows,
+#'   or `Inf` to process all rows together. See below.
 #' @param ncv_cache Memory budget in MiB for reusing packed third
 #'   derivatives between passes of a blocked NCV or QNCV gradient. By
 #'   default (`NULL`), retain at most the first block for factor models
@@ -185,14 +186,19 @@
 #' increasing `nodes` and, for positive rank, `factor_nodes`. For near-zero
 #' independent dispersion compare with a fit using `sigma = 0`.
 #'
-#' REML uses outer BFGS. Extended Fellner-Schall (`optimizer = "efs"`)
-#' avoids third derivatives and can help with many categories. For EFS,
-#' omit `nei` and estimate all smoothing parameters independently or
-#' fix them all. For example, with 70 categories, two factors, a common
-#' SD and 105 observations, the full third derivative array takes about
-#' 1.17 GiB. By default the family processes five rows at a time in this
-#' example. It accumulates derivatives of the coefficient Hessian across
-#' blocks, then evaluates NCV or QNCV gradients for whole neighbourhoods.
+#' REML uses outer BFGS. For its smoothing parameter gradient the family
+#' computes the required traces during integration, avoiding storage of
+#' all third derivatives. Extended Fellner-Schall (`optimizer = "efs"`)
+#' avoids third derivatives entirely and can help with many categories.
+#' For EFS, omit `nei` and estimate all smoothing parameters independently
+#' or fix them all.
+#'
+#' NCV and QNCV require derivatives of the full coefficient Hessian.
+#' With 70 categories, two factors, a common SD and 105 observations,
+#' the full array of third derivatives takes about 1.17 GiB. By default
+#' the family processes five rows at a time in this example. It accumulates
+#' Hessian derivatives across blocks, then evaluates gradients for whole
+#' neighbourhoods.
 #' Each neighbourhood block accommodates at least one deletion set and
 #' its prediction rows, even if they exceed `ncv_block_size`.
 #'
@@ -211,6 +217,26 @@
 #' neighbourhoods indexed by rows of the analysis data after exclusions.
 #' For unpenalised NCV on mgcv 1.9-3 and 1.9-4 use
 #' `nei = list(jackknife = FALSE)`. ML smoothing selection is unavailable.
+#'
+#' @section Parallel computation:
+#' In [mgcv::gam()], use
+#' `control = mgcv::gam.control(nthreads = 4, ncv.threads = 4)`
+#' to request up to four threads. `nthreads` controls quadrature and
+#' factor calculations during fitting. `ncv.threads` controls those
+#' calculations for NCV and QNCV derivatives and the held-out NCV
+#' likelihood. The neighbourhood deletion solves remain serial.
+#' Both settings default to one, suitable when fitting several models
+#' in parallel. Additional threads are most useful for many categories
+#' or factors. Small jobs may be faster with one thread.
+#'
+#' Parallel computation requires an OpenMP-enabled installation. On
+#' Linux and macOS the installer compiles, loads and runs a test using
+#' R's OpenMP settings. On macOS it also tries Apple Clang and libomp
+#' if needed. Windows uses R's OpenMP settings directly. A serial build
+#' warns and uses one thread if more are requested. The runtime can use
+#' fewer workers than requested. Small batches and independent-logit integration
+#' with an individual count above 100,000 can run serially.
+#' The model, quadrature rules and summation order are unchanged.
 #'
 #' @section Prediction and diagnostics:
 #' Response predictions average the proportions over fresh Gaussian
@@ -368,7 +394,7 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     nlp = p, link = rep("identity", p),
     linfo = replicate(p, stats::make.link("identity"), simplify = FALSE),
     ll = .mln_ll, ncv = .mln_ncv, ncv.block = ncv_block_size,
-    ncv.cache = ncv_cache, tri = .dirmult_tri(p),
+    ncv.cache = ncv_cache, nthreads = 1L, ncv.threads = 1L, tri = .dirmult_tri(p),
     available.derivs = 1L, d2link = 1, d3link = 1, d4link = 1, ls = 1,
     discrete.ok = FALSE, no.r.sq = TRUE,
     preinitialize = .mln_prepare, initial = .mln_initial, null.deviance = .mln_null,
@@ -398,6 +424,18 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     predict = .mln_predict, residuals = .mln_residuals),
     class = c("general.family", "extended.family", "family"))
   .inlaws_general_family(.mln_callbacks(family))
+}
+
+.mln_parallel <- function() .Call(C_mln_parallel)
+
+# gam.control() rounds thread counts but can return doubles. The native
+# routines expect integers. Other callers may supply no control at all.
+.mln_threads <- function(n) {
+  if (is.null(n)) return(1L)
+  if (!is.numeric(n) || length(n) != 1L || !is.finite(n) ||
+      n < 1 || n > .Machine$integer.max || n != floor(n))
+    stop("nthreads and ncv.threads must be positive integers", call. = FALSE)
+  as.integer(n)
 }
 
 .mln_groups <- function(dispersion, J) {
@@ -450,6 +488,11 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
       identical(get0("method", parent.frame(3L), inherits = FALSE), "ML"))
     stop("multinomial_logistic_normal requires REML, NCV or QNCV in gam()")
   family <- G$family
+  family$nthreads <- .mln_threads(G$control$nthreads)
+  family$ncv.threads <- .mln_threads(G$control$ncv.threads)
+  if (max(family$nthreads, family$ncv.threads) > 1L && .mln_parallel() == "serial")
+    warning("This build of inlaws has no OpenMP support. ",
+            "The family will use one thread.", call. = FALSE)
   y <- G$y
   wt <- G$w
   if (!is.numeric(y) || !is.matrix(y) || ncol(y) != family$K + 1L)
@@ -505,9 +548,12 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   }
   # A single packed third derivative can occupy hundreds of MiB. Check
   # the resolved optimizer here because mgcv can override an EFS request.
-  rows <- if (.mln_stage() >= 4L) min(nrow(y), family$ncv.block) else nrow(y)
+  stage <- .mln_stage()
+  direct <- stage >= 8L && identical(G$method, "REML") && is.matrix(X) && is.double(X)
+  rows <- if (stage >= 4L) min(nrow(y), family$ncv.block) else nrow(y)
   bytes <- 8 * rows * choose(family$nlp + 2L, 3L)
-  if (length(G$sp) && !identical(G$optimizer[1L], "efs") && bytes > 256 * 1024^2)
+  if (length(G$sp) && !direct && !identical(G$optimizer[1L], "efs") &&
+      bytes > 256 * 1024^2)
     warning("One array of third derivatives needs ", ceiling(bytes / 1024^2),
             " MiB. Reduce ncv_block_size or use REML with optimizer = 'efs' ",
             "and no neighbourhood argument.", call. = FALSE)
@@ -522,14 +568,23 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
                     D = NULL, eta = NULL, ncv = FALSE, sandwich = FALSE) {
   if (deriv > 3L) stop("Use outer BFGS or EFS for multinomial_logistic_normal")
   supplied <- !is.null(eta)
+  # gam.fit5 flags the extra NCV pass. Held-out calls already use the
+  # thread count supplied to the neighbourhood callback.
+  if (ncv && !supplied && !is.null(family$ncv.threads))
+    family$nthreads <- family$ncv.threads
   if (!supplied) eta <- .dirichlet_eta(X, coef, offset)
   if (is.null(wt)) wt <- rep(1, nrow(y))
   order <- if (supplied && deriv == 1L) 1L else c(0L, 2L, 3L, 3L)[deriv + 1L]
   stage <- .mln_stage()
+  # mgcv requests only traces for the REML gradient. NCV needs the
+  # individual Hessian derivatives even when the design is dense.
+  direct <- stage >= 8L && deriv == 2L && !ncv && !supplied && !sandwich &&
+    is.matrix(X) && is.double(X)
   if (stage >= 4L && order == 3L && !supplied && !sandwich &&
       !is.null(family$ncv.block) && nrow(y) > family$ncv.block)
-    return(.mln_block_ll(y, X, eta, wt, family, d1b, deriv, fh, D, ncv))
-  z <- .mln_deriv(y, eta, wt, family, order)
+    return(.mln_block_ll(y, X, eta, wt, family, d1b, deriv, fh, D, ncv, direct))
+  metric <- if (direct) .Call(C_mln_trace_metric, X, attr(X, "lpi"), fh)
+  z <- .mln_deriv(y, eta, wt, family, order, metric = metric)
   l0 <- numeric(nrow(y))
   active <- wt > 0
   l0[active] <- wt[active] * z$l0[active]

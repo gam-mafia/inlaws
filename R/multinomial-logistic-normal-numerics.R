@@ -140,13 +140,19 @@
 # Conditional on h, only derivatives involving a single category and
 # its log SD can be non-zero. Integrating h induces the remaining
 # cross-terms via the covariance and third central moment of the scores.
-.mln_block <- function(mu, y, sd, rule, order, group, tri) {
+.mln_block <- function(mu, y, sd, rule, order, group, tri, metric = NULL,
+                       nthreads = 1L) {
   if (.mln_stage() >= 2L) {
     if (!is.double(mu)) storage.mode(mu) <- "double"
     if (!is.double(y)) storage.mode(y) <- "double"
     if (!is.double(sd)) storage.mode(sd) <- "double"
-    ans <- .Call(C_mln_block, mu, y, sd, rule$x, rule$logw, order, group)
-    names(ans) <- c("l0", "l1", "l2", "l3")[seq_along(ans)]
+    if (is.null(metric)) {
+      ans <- .Call(C_mln_block, mu, y, sd, rule$x, rule$logw, order, group, nthreads)
+      names(ans) <- c("l0", "l1", "l2", "l3")[seq_along(ans)]
+    } else {
+      ans <- .Call(C_mln_block_trace, mu, y, sd, rule$x, rule$logw, group, metric, nthreads)
+      names(ans) <- c("l0", "l1", "l2", "contracted")
+    }
     return(ans)
   }
   n <- nrow(y)
@@ -235,21 +241,26 @@
   out
 }
 
-.mln_deriv <- function(y, eta, wt, family, order = 3L, retain = FALSE) {
+.mln_deriv <- function(y, eta, wt, family, order = 3L, retain = FALSE,
+                       metric = NULL) {
+  direct <- !is.null(metric)
+  if (direct && (order != 3L || .mln_stage() < 2L || retain))
+    stop("Direct contractions require native third derivatives without caching")
   n <- nrow(y)
   J <- ncol(y)
   K <- J - 1L
   eta <- as.matrix(eta)
   wt <- if (is.null(wt)) rep(1, n) else rep_len(wt, n)
   active <- wt > 0
-  if (family$rank) return(.mln_factor_deriv(y, eta, wt, family, order, retain = retain))
+  if (family$rank)
+    return(.mln_factor_deriv(y, eta, wt, family, order, retain = retain, metric = metric))
   ref <- family$refcat
   if (is.character(ref)) ref <- match(ref, colnames(y))
   perm <- c(seq_len(J)[-ref], ref)
   estimate <- is.null(family$sigma)
   if (!estimate && all(family$sigma == 0))
     return(.multinomial_deriv(y[, c(ref, perm[-J]), drop = FALSE], eta, wt, order,
-                              native = .mln_stage() >= 2L))
+                              native = .mln_stage() >= 2L, metric = metric))
   mu <- cbind(eta[, seq_len(K), drop = FALSE], 0)
   group <- family$sd.group[perm]
   sd <- if (estimate) exp(eta[, K + group, drop = FALSE]) else
@@ -262,7 +273,7 @@
   # nodes) allow writing directly into the result.
   if (.mln_stage() >= 2L && all(wt == 1)) {
     block <- .mln_block(mu, y[, perm, drop = FALSE], sd, family$rule,
-                        order, group, family$tri)
+                        order, group, family$tri, metric, family$nthreads)
     return(c(list(l = sum(block$l0)), block))
   }
   # Write directly to the final packed matrices. Stacking the entire set
@@ -271,22 +282,26 @@
   l0 <- numeric(n)
   if (order >= 1L) l1 <- matrix(0, n, p)
   if (order >= 2L) l2 <- matrix(0, n, choose(p + 1L, 2L))
-  if (order >= 3L) l3 <- matrix(0, n, choose(p + 2L, 3L))
+  if (order >= 3L) {
+    third <- if (direct) "contracted" else "l3"
+    l3 <- matrix(0, n, if (direct) p else choose(p + 2L, 3L))
+  }
   # Keep the outer Newton stopping groups in sync with mln_block() in C.
   size <- max(1L, floor(2e5 / (J * family$nodes^2)))
   for (start in seq.int(1L, n, by = size)) {
     ix <- seq.int(start, min(start + size - 1L, n))
     block <- .mln_block(
       mu[ix, , drop = FALSE], y[ix, perm, drop = FALSE], sd[ix, , drop = FALSE],
-      family$rule, order, group, family$tri)
+      family$rule, order, group, family$tri, if (direct) metric[ix, , drop = FALSE],
+      family$nthreads)
     l0[ix] <- block$l0
     if (order >= 1L) l1[ix, ] <- wt[ix] * block$l1
     if (order >= 2L) l2[ix, ] <- wt[ix] * block$l2
-    if (order >= 3L) l3[ix, ] <- wt[ix] * block$l3
+    if (order >= 3L) l3[ix, ] <- wt[ix] * block[[third]]
   }
   result <- list(l = sum(wt[active] * l0[active]), l0 = l0)
   if (order >= 1L) result$l1 <- l1
   if (order >= 2L) result$l2 <- l2
-  if (order >= 3L) result$l3 <- l3
+  if (order >= 3L) result[[third]] <- l3
   result
 }

@@ -7,6 +7,8 @@
 #include <R.h>
 #include <Rinternals.h>
 #include <limits.h>
+#include <string.h>
+#include "mln_parallel.h"
 
 static R_xlen_t pairs(R_xlen_t p)
 {
@@ -49,17 +51,163 @@ static double *result_matrix(SEXP ans, int which, int n, int p)
     return REAL(mat);
 }
 
-SEXP mln_factor(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3, SEXP map,
-                SEXP wt, SEXP ord)
+static void loading_map(SEXP map, int q, int rank, int *base, int *axis)
 {
+    const int count = Rf_nrows(map);
+    /* The axis indexed by zero is the constant 1. */
+    for (int j = 0; j < q; ++j) { base[j] = j; axis[j] = 0; }
+    for (int j = 0; j < count; ++j) {
+        const int a = INTEGER(map)[j], b = INTEGER(map)[(R_xlen_t)count + j];
+        if (a < 1 || a > q || b < 1 || b > rank)
+            Rf_error("Invalid loading index for factor moments");
+        base[q + j] = a - 1;
+        axis[q + j] = b;
+    }
+}
+
+/* The sparse map B takes a conditional score to the full score. Return
+   B' A B at each node, using ordinary upper triangular entries for both
+   metrics. Two different loadings can map to the same conditional index.
+   In that case both symmetric entries contribute to the diagonal. */
+SEXP mln_factor_metric(SEXP metric, SEXP u, SEXP map, SEXP nq)
+{
+    check_matrix(metric, REALSXP);
+    check_matrix(u, REALSXP);
+    check_matrix(map, INTSXP);
+    if (TYPEOF(nq) != INTSXP || XLENGTH(nq) != 1)
+        Rf_error("Invalid conditional factor dimension");
+    const int q = INTEGER(nq)[0], count = Rf_nrows(map);
+    const int n = Rf_nrows(metric), nm = Rf_nrows(u), rank = Rf_ncols(u);
+    if (q < 1 || q > INT_MAX - count || rank > 2 || Rf_ncols(map) != 2 ||
+        nm % n != 0 || (double)(q + count) * (q + count + 1.0) / 2 > INT_MAX ||
+        Rf_ncols(metric) != pairs(q + count) || (double)nm * pairs(q) > R_XLEN_T_MAX)
+        Rf_error("Invalid dimensions for factor metric");
+    const int p = q + count;
+    int *base = (int *) R_alloc(p, sizeof(int));
+    int *axis = (int *) R_alloc(p, sizeof(int));
+    loading_map(map, q, rank, base, axis);
+
+    SEXP ans = PROTECT(Rf_allocMatrix(REALSXP, nm, (int)pairs(q)));
+    double *out = REAL(ans);
+    const double *A = REAL(metric), *nodes = REAL(u);
+    memset(out, 0, (size_t)XLENGTH(ans) * sizeof(double));
+    R_xlen_t pair = 0;
+    for (int a = 0; a < p; ++a) {
+        R_CheckUserInterrupt();
+        const double *ua = axis[a] ? nodes + (R_xlen_t)nm * (axis[a] - 1) : NULL;
+        for (int b = a; b < p; ++b, ++pair) {
+            const double *ub = axis[b] ? nodes + (R_xlen_t)nm * (axis[b] - 1) : NULL;
+            const double *ab = A + n * pair;
+            const double scale = a != b && base[a] == base[b] ? 2. : 1.;
+            double *target = out + nm * pair_id(q, base[a], base[b]);
+            for (int first = 0; first < nm; first += n) {
+                for (int i = 0; i < n; ++i) {
+                    const int at = first + i;
+                    target[at] += scale * ab[i] * (ua ? ua[at] : 1.) * (ub ? ub[at] : 1.);
+                }
+            }
+        }
+    }
+    UNPROTECT(1);
+    return ans;
+}
+
+/* A single posterior grid block. Workers share the conditional moments
+   and own disjoint packed columns. Interleave first indices to balance
+   the decreasing lengths of the triangular slices. Each sum traverses
+   nodes in serial order, including across successive blocks. */
+typedef struct {
+    int n, nm, p, q, rank, block, len, row, first, workers, from, to;
+    double weight;
+    const int *base, *axis;
+    const double *w, *g, *H, *T;
+    double (*mult)[64], (*monomial)[64];
+    double *h, *d2, *d3;
+} FactorBlock;
+
+/* Marginal Hessian = E[H] + E[g g'], g centred. */
+static void factor_hessian(void *context, size_t worker)
+{
+    const FactorBlock *x = context;
+    const int p = x->p, block = x->block;
+    for (int a = (int)worker; a < p; a += x->workers) {
+        R_xlen_t pair = pairs(p) - pairs(p - a);
+        const double *ga = x->g + (R_xlen_t)a * block;
+        const double *ua = x->mult[x->axis[a]];
+        for (int b = a; b < p; ++b, ++pair) {
+            const double *gb = x->g + (R_xlen_t)b * block;
+            const double *ub = x->mult[x->axis[b]];
+            const double *partial = x->H + x->first +
+                x->nm * pair_id(x->q, x->base[a], x->base[b]);
+            double sum = 0;
+            for (int t = 0; t < x->len; ++t) {
+                double hab = partial[t * x->n] * (ua[t] * ub[t]);
+                if (x->h) x->h[pair * block + t] = hab;
+                sum += x->w[t] * (ga[t] * gb[t] + hab);
+            }
+            const R_xlen_t at = x->row + x->n * pair;
+            x->d2[at] = (x->first == x->row ? 0. : x->d2[at]) + x->weight * sum;
+        }
+    }
+}
+
+/* Third derivative = E[T + g_a H_bc + g_b H_ac + g_c H_ab
+   + g_a g_b g_c]. Fuse these products into one pass over the
+   nodes. Only two vectors of node weights are private to a worker. */
+static void factor_third(void *context, size_t worker)
+{
+    const FactorBlock *x = context;
+    const int p = x->p, block = x->block, len = x->len, n = x->n;
+    const int *base = x->base, *axis = x->axis;
+    double wg[64], wh[64];
+    for (int a = x->from + (int)worker; a < x->to; a += x->workers) {
+        R_xlen_t triple = triples(p) - triples(p - a), pair = pairs(p) - pairs(p - a);
+        const double *ga = x->g + (R_xlen_t)a * block;
+        for (int t = 0; t < len; ++t) wg[t] = x->w[t] * ga[t];
+        for (int b = a; b < p; ++b, ++pair) {
+            const double *gb = x->g + (R_xlen_t)b * block;
+            const double *hab = x->h + pair * block;
+            for (int t = 0; t < len; ++t)
+                wh[t] = x->w[t] * (hab[t] + ga[t] * gb[t]);
+            const double *hac = hab;
+            const double *hbc = x->h + pair_id(p, b, b) * block;
+            for (int c = b; c < p; ++c, ++triple, hac += block, hbc += block) {
+                const double *gc = x->g + (R_xlen_t)c * block;
+                const double *power =
+                    x->monomial[triple_id(x->rank + 1, axis[a], axis[b], axis[c])];
+                const double *partial = x->T + x->first +
+                    x->nm * triple_id(x->q, base[a], base[b], base[c]);
+                double sum = 0;
+                for (int t = 0; t < len; ++t)
+                    sum += power[t] * partial[t * n] + wh[t] * gc[t] +
+                        wg[t] * hbc[t] + x->w[t] * gb[t] * hac[t];
+                const R_xlen_t at = x->row + n * triple;
+                x->d3[at] = (x->first == x->row ? 0. : x->d3[at]) + x->weight * sum;
+            }
+        }
+    }
+}
+
+/* Small grids cost less to integrate serially than to start a team.
+   Limit the team by both the number of slices and the node work. */
+static int factor_workers(int requested, int slices, R_xlen_t columns, int nodes)
+{
+    if (requested == 1) return 1;
+    int tasks = (int)((double)columns * nodes / 32768.);
+    if (tasks < 2) return 1;
+    return mln_workers(requested, tasks < slices ? tasks : slices);
+}
+
+static SEXP factor_moments(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3,
+                           SEXP map, SEXP wt, int order, SEXP metric, int threads)
+{
+    const int trace = metric != R_NilValue;
     check_matrix(post, REALSXP);
     check_matrix(u, REALSXP);
     check_matrix(l1, REALSXP);
     check_matrix(map, INTSXP);
-    if (TYPEOF(ord) != INTSXP || XLENGTH(ord) != 1)
-        Rf_error("Invalid factor derivative order");
     const int n = Rf_nrows(post), m = Rf_ncols(post), rank = Rf_ncols(u);
-    const int order = INTEGER(ord)[0], q = Rf_ncols(l1), count = Rf_nrows(map);
+    const int q = Rf_ncols(l1), count = Rf_nrows(map);
     if (order < 1 || order > 3 || rank > 2 || TYPEOF(wt) != REALSXP ||
         XLENGTH(wt) != n || Rf_ncols(map) != 2 || XLENGTH(post) != Rf_nrows(u) ||
         XLENGTH(post) != Rf_nrows(l1) || q > INT_MAX - count)
@@ -71,29 +219,27 @@ SEXP mln_factor(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3, SEXP map,
             Rf_nrows(l2) != nm || Rf_ncols(l2) != pairs(q))
             Rf_error("Invalid conditional factor Hessian");
     }
-    if (order >= 3) {
+    if (trace) {
+        check_matrix(l3, REALSXP);
+        check_matrix(metric, REALSXP);
+        if (Rf_nrows(l3) != nm || Rf_ncols(l3) != q ||
+            Rf_nrows(metric) != n || Rf_ncols(metric) != pairs(p))
+            Rf_error("Invalid conditional factor contraction");
+    } else if (order >= 3) {
         check_matrix(l3, REALSXP);
         if ((double)p * (p + 1.0) * (p + 2.0) / 6 > INT_MAX ||
             Rf_nrows(l3) != nm || Rf_ncols(l3) != triples(q))
             Rf_error("Invalid conditional third derivatives");
     }
 
-    /* The axis indexed by zero is the constant 1. */
     int *base = (int *) R_alloc(p, sizeof(int));
     int *axis = (int *) R_alloc(p, sizeof(int));
-    for (int j = 0; j < q; ++j) { base[j] = j; axis[j] = 0; }
-    for (int j = 0; j < count; ++j) {
-        const int a = INTEGER(map)[j], b = INTEGER(map)[(R_xlen_t)count + j];
-        if (a < 1 || a > q || b < 1 || b > rank)
-            Rf_error("Invalid loading index for factor moments");
-        base[q + j] = a - 1;
-        axis[q + j] = b;
-    }
+    loading_map(map, q, rank, base, axis);
 
     SEXP ans = PROTECT(Rf_allocVector(VECSXP, order));
     double *d1 = result_matrix(ans, 0, n, p);
     double *d2 = order >= 2 ? result_matrix(ans, 1, n, (int)pairs(p)) : NULL;
-    double *d3 = order >= 3 ? result_matrix(ans, 2, n, (int)triples(p)) : NULL;
+    double *d3 = order >= 3 ? result_matrix(ans, 2, n, trace ? p : (int)triples(p)) : NULL;
     const double *prob = REAL(post), *nodes = REAL(u), *weight = REAL(wt);
     const double *G = REAL(l1), *H = order >= 2 ? REAL(l2) : NULL;
     const double *T = order >= 3 ? REAL(l3) : NULL;
@@ -104,7 +250,19 @@ SEXP mln_factor(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3, SEXP map,
     double *mean = (double *) R_alloc(p, sizeof(double));
     double *g = order >= 2 ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
     double *h = order >= 3 ? (double *) R_alloc((size_t)pairs(p) * block, sizeof(double)) : NULL;
-    double w[64], mult[3][64], monomial[10][64], wg[64], wh[64];
+    const double *A = trace ? REAL(metric) : NULL;
+    double *ag = trace ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
+    double *hag = trace ? (double *) R_alloc((size_t)p * block, sizeof(double)) : NULL;
+    double w[64], mult[3][64], monomial[10][64];
+    const int h_workers = order >= 2 ? factor_workers(threads, p, pairs(p), block) : 1;
+    const int span = p <= 256 ? p : 16;
+    const int t_workers = order >= 3 && !trace ?
+        factor_workers(threads, span, triples(p), block) : 1;
+    FactorBlock job = {
+        .n = n, .nm = nm, .p = p, .q = q, .rank = rank, .block = block,
+        .base = base, .axis = axis, .w = w, .g = g, .H = H, .T = T,
+        .mult = mult, .monomial = monomial, .h = h, .d2 = d2, .d3 = d3
+    };
     for (int i = 0; i < n; ++i) {
         R_CheckUserInterrupt();
         for (int j = 0; j < p; ++j) {
@@ -135,24 +293,63 @@ SEXP mln_factor(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3, SEXP map,
                 for (int t = 0; t < len; ++t)
                     gj[t] = partial[t * n] * mult[axis[j]][t] - mean[j];
             }
-            /* Marginal Hessian = E[H] + E[g g'], g centred. */
-            R_xlen_t pair = 0;
-            for (int a = 0; a < p; ++a) {
-                const double *ga = g + (R_xlen_t)a * block;
-                for (int b = a; b < p; ++b, ++pair) {
-                    const double *gb = g + (R_xlen_t)b * block;
-                    const double *partial = H + nm * pair_id(q, base[a], base[b]) + first;
-                    double sum = 0;
-                    for (int t = 0; t < len; ++t) {
-                        double hab = partial[t * n] * (mult[axis[a]][t] * mult[axis[b]][t]);
-                        if (order == 3) h[pair * block + t] = hab;
-                        sum += w[t] * (ga[t] * gb[t] + hab);
-                    }
-                    const R_xlen_t at = i + n * pair;
-                    d2[at] = (start ? d2[at] : 0.) + weight[i] * sum;
-                }
-            }
+            job.len = len;
+            job.row = i;
+            job.first = first;
+            job.weight = weight[i];
+            job.workers = h_workers;
+            mln_run(h_workers, factor_hessian, &job);
             if (order < 3) { start += len; continue; }
+
+            if (trace) {
+                /* Contract the centred posterior moments with A. The
+                   conditional third derivatives already use B' A B. */
+                double scalar[64] = {0};
+                memset(ag, 0, (size_t)p * block * sizeof(double));
+                memset(hag, 0, (size_t)p * block * sizeof(double));
+                R_xlen_t pair = 0;
+                for (int a = 0; a < p; ++a) {
+                    const int ia = a * block;
+                    for (int b = a; b < p; ++b, ++pair) {
+                        const int ib = b * block;
+                        const double ab = A[i + n * pair];
+                        const double *hab = h + pair * block;
+                        const double scale = a == b ? ab : 2 * ab;
+                        for (int t = 0; t < len; ++t) {
+                            ag[ia + t] += ab * g[ib + t];
+                            if (a != b) ag[ib + t] += ab * g[ia + t];
+                            scalar[t] += scale * hab[t];
+                        }
+                    }
+                }
+                /* scalar = tr(A H) + g' A g. */
+                pair = 0;
+                for (int a = 0; a < p; ++a) {
+                    const int ia = a * block;
+                    for (int t = 0; t < len; ++t)
+                        scalar[t] += g[ia + t] * ag[ia + t];
+                    for (int b = a; b < p; ++b, ++pair) {
+                        const int ib = b * block;
+                        const double *hab = h + pair * block;
+                        for (int t = 0; t < len; ++t) {
+                            hag[ia + t] += hab[t] * ag[ib + t];
+                            if (a != b) hag[ib + t] += hab[t] * ag[ia + t];
+                        }
+                    }
+                }
+                for (int a = 0; a < p; ++a) {
+                    const double *partial = T + (R_xlen_t)nm * base[a] + first;
+                    const int ia = a * block;
+                    double sum = 0;
+                    for (int t = 0; t < len; ++t)
+                        sum += w[t] * (mult[axis[a]][t] * partial[t * n] +
+                                       g[ia + t] * scalar[t] + 2 * hag[ia + t]);
+                    const R_xlen_t at = i + (R_xlen_t)n * a;
+                    d3[at] = (start ? d3[at] : 0.) + weight[i] * sum;
+                }
+                start += len;
+                continue;
+            }
 
             /* At most ten distinct weighted monomials through degree 3
                for two factors. The derivatives themselves remain packed. */
@@ -163,38 +360,33 @@ SEXP mln_factor(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3, SEXP map,
                         for (int t = 0; t < len; ++t)
                             monomial[index][t] = w[t] * mult[a][t] * mult[b][t] * mult[c][t];
 
-            /* Third derivative = E[T + g_a H_bc + g_b H_ac + g_c H_ab
-               + g_a g_b g_c]. Fuse these products into one pass over the
-               nodes. No predictor-by-pair intermediate is required. */
-            R_xlen_t triple = 0;
-            pair = 0;
-            for (int a = 0; a < p; ++a) {
-                if ((a & 15) == 0) R_CheckUserInterrupt();
-                const double *ga = g + (R_xlen_t)a * block;
-                for (int t = 0; t < len; ++t) wg[t] = w[t] * ga[t];
-                for (int b = a; b < p; ++b, ++pair) {
-                    const double *gb = g + (R_xlen_t)b * block;
-                    const double *hab = h + pair * block;
-                    for (int t = 0; t < len; ++t)
-                        wh[t] = w[t] * (hab[t] + ga[t] * gb[t]);
-                    const double *hac = hab;
-                    const double *hbc = h + pair_id(p, b, b) * block;
-                    for (int c = b; c < p; ++c, ++triple, hac += block, hbc += block) {
-                        const double *gc = g + (R_xlen_t)c * block;
-                        const double *power = monomial[triple_id(rank + 1, axis[a], axis[b], axis[c])];
-                        const double *partial = T + nm * triple_id(q, base[a], base[b], base[c]) + first;
-                        double sum = 0;
-                        for (int t = 0; t < len; ++t)
-                            sum += power[t] * partial[t * n] + wh[t] * gc[t] +
-                                wg[t] * hbc[t] + w[t] * gb[t] * hac[t];
-                        const R_xlen_t at = i + n * triple;
-                        d3[at] = (start ? d3[at] : 0.) + weight[i] * sum;
-                    }
-                }
+            /* Check interrupts on the R thread between large slices. */
+            job.workers = t_workers;
+            for (job.from = 0; job.from < p; job.from += span) {
+                R_CheckUserInterrupt();
+                job.to = job.from + span < p ? job.from + span : p;
+                mln_run(t_workers, factor_third, &job);
             }
             start += len;
         }
     }
     UNPROTECT(1);
     return ans;
+}
+
+SEXP mln_factor(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP l3, SEXP map,
+                SEXP wt, SEXP ord, SEXP threads)
+{
+    if (TYPEOF(ord) != INTSXP || XLENGTH(ord) != 1)
+        Rf_error("Invalid factor derivative order");
+    return factor_moments(post, u, l1, l2, l3, map, wt, INTEGER(ord)[0],
+                          R_NilValue, mln_threads(threads));
+}
+
+SEXP mln_factor_trace(SEXP post, SEXP u, SEXP l1, SEXP l2, SEXP contracted,
+                      SEXP map, SEXP wt, SEXP metric, SEXP threads)
+{
+    if (metric == R_NilValue) Rf_error("Missing factor metric");
+    return factor_moments(post, u, l1, l2, contracted, map, wt, 3, metric,
+                          mln_threads(threads));
 }

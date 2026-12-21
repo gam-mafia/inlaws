@@ -7,6 +7,12 @@ profile_family <- function(family) {
   env <- new.env(parent = asNamespace("inlaws"))
   mg <- new.env(parent = asNamespace("mgcv"))
   labels <- c(C_mln_block = "quadrature_c",
+              C_mln_block_trace = "quadrature_c",
+              C_mln_factor_metric = "factor_metric_c",
+              C_mln_factor_trace = "factor_moments_c",
+              C_mln_trace_metric = "coefficient_derivatives_c",
+              C_mln_gh_trace = "coefficient_derivatives_c",
+              C_mln_multinomial_trace = "multinomial_conditional_c",
               C_mln_factor = "factor_moments_c",
               C_mln_gh = "coefficient_derivatives_c",
               C_mln_gh_accumulate = "coefficient_derivatives_c",

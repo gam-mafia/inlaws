@@ -54,7 +54,7 @@ compare_stage <- function(stage) {
        fixed = score(TRUE, 0L))
 }
 ref <- compare_stage(0L)
-for (s in 1:7) {
+for (s in 1:8) {
   value <- compare_stage(s)
   for (field in names(ref)) {
     expect_equal(value[[field]], ref[[field]], tolerance = 1e-8, info = paste(s, field))

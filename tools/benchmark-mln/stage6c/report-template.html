@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REML with outer BFGS · Stage 6c</title>
+<style>
+:root{color-scheme:light;--text:#142f3e;--accent:#006963;--old:#8799b2;--line:#dce4e5;--dim:#4d626f}
+*{box-sizing:border-box}body{margin:0;color:var(--text);font:15px/1.53 system-ui,sans-serif;background:#f4f4ef}
+main{width:min(1100px,96%);margin:38px auto;padding:10px}h1,h2{font:400 42px/1.12 Georgia,serif;margin:8px 0 15px}h2{font-size:27px}
+h3{margin:12px 0 4px;font-size:16px}p{color:var(--dim);margin:5px 0 12px}.kicker{font-size:12px;font-weight:650;letter-spacing:1.55px;color:var(--accent);text-transform:uppercase}
+section{padding:clamp(16px,3vw,30px);border:1px solid #d5dddd;background:white;border-radius:12px;margin:17px 0}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+button,select{padding:9px 13px;min-height:40px;border-radius:7px;border:1px solid #b1c2c3;background:white;color:var(--text);cursor:pointer;font:inherit}
+button[aria-pressed=true]{color:white;background:#193d47;border-color:#193d47}nav{display:flex;flex-wrap:wrap;gap:7px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:570px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-top:1px solid var(--line);padding:12px 8px;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+thead th{font-weight:550;font-size:13px;border-top:0;color:#355561}tbody th{font-weight:500}td.chart{width:26%}
+td small,th small{display:block;color:var(--dim);font-size:12px;font-weight:400}.new{font-weight:650;color:var(--accent)}
+.bar{height:9px;border-radius:2px;background:var(--old);margin:4px 0}.bar.b{background:var(--accent)}
+.dot{height:10px;width:10px;display:inline-block;margin:0 6px 0 9px;border-radius:2px;background:var(--old)}.dot.b{background:var(--accent)}
+.sub,footer{font-size:13px;color:var(--dim)}.sub{margin:13px 0 0}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+.big{font:400 32px Georgia,serif;color:var(--accent);margin-bottom:8px}
+@media(max-width:700px){main{margin:15px auto;width:100%}h1{font-size:34px}.pair{grid-template-columns:1fr;gap:10px}button{font-size:14px}}
+
+th small{white-space:normal}summary{cursor:pointer;color:var(--accent);font-weight:600}
+#diagnostics{margin-top:20px}#diagnostics table{min-width:330px}.good{color:var(--accent)}
+</style></head>
+<body><main>
+<div class="kicker">inlaws · Stage 6c</div>
+<h1>Computing REML gradients during integration</h1>
+<p>Multinomial logistic-normal GAMs with one smooth per log ratio, a common logit SD and up to two residual factors. Stage 6b packed the third derivatives. Stage 6c computes only the combinations required by outer BFGS.</p>
+<section><div class="line"><h2>Fitting cost</h2>
+<select id="metric" aria-label="Measurement">
+<option value="cpu">CPU seconds</option>
+<option value="peak_MiB">Peak resident MiB</option>
+<option value="elapsed">Elapsed seconds</option>
+</select></div>
+<nav aria-label="Comparison"><button id="whole" aria-pressed="true">Complete fits</button>
+<button id="one" aria-pressed="false">One gradient evaluation</button></nav>
+<p id="setup" style="margin-top:16px"></p>
+<div class="scroll"><table id="bars"></table></div><p class="sub" id="foot"></p>
+</section>
+<section>
+<h2>Where time went</h2>
+<p>Percentage of CPU samples in each calculation for one gradient evaluation with 70 categories, two factors and 69 smoothing parameters. Each stage has its own total.</p>
+<div class="pair">
+<div><h3>Factor moments</h3><div id="moments" class="big"></div><p>Stage 6c combines conditional derivatives over the factor grid without constructing every third partial.</p></div>
+<div><h3>Independent logit quadrature</h3><div id="quad" class="big"></div><p>This now takes the largest share. Its absolute cost fell as well.</p></div>
+</div></section>
+<section>
+<h2>R allocations per gradient</h2>
+<p>Cumulative MiB in a separate run with Rprofmem. Reusing memory during a calculation lets these totals exceed peak resident memory.</p>
+<div class="scroll"><table id="alloc"></table></div>
+</section>
+<section>
+<h2>Numerical agreement</h2>
+<p id="accuracy"></p>
+<details id="diagnostics"><summary>Maximum absolute difference by component</summary>
+<div class="pair"><div class="scroll"><table id="fiterr"></table></div>
+<div class="scroll"><table id="evalerr"></table></div></div></details>
+</section>
+<footer>Independent single-threaded R workers on synthetic data. CPU time combines user and system time. Parallel jobs affect elapsed time. Peak resident memory covers the entire worker including loading and saving. Allocation totals exclude memory allocated outside R and page events.</footer>
+</main><script type="application/json" id="data">DATA_HERE</script><script>
+const id=x=>document.getElementById(x), data=JSON.parse(id("data").textContent);
+const fmt=(x,n=2)=>x.toLocaleString("en-US",{minimumFractionDigits:n,maximumFractionDigits:n});
+const sci=x=>x===0?"0":x.toExponential(3);
+const head=arr=>"<thead><tr>"+arr.map(x=>"<th>"+x+"</th>").join("")+"</tr></thead><tbody>";
+const legend=(stage,cls)=>'<i class="dot '+cls+'"></i>'+stage;
+const factors=model=>["No factors","One factor","Two factors"][Number(model.slice(-1))];
+const title=key=>key.split("-")[0]+" categories · "+factors(key);
+function compare(target,rows,labels,time=false) {
+ const max=Math.max(...rows.flatMap(x=>[x.a,x.b]));
+ const n=time?(max<100?3:2):1;
+ const bar=(v,cls)=>'<div class="bar '+cls+'" style="width:'+100*v/max+'%"></div>';
+ id(target).innerHTML=head(["Model","",legend(labels[0],""),legend(labels[1],"b"),time?"Speed-up":"Change"])+rows.map(({label,a,b,info})=>{
+ const d=100*(b/a-1);
+ return '<tr><th scope="row">'+label+'<small>'+info+'</small></th><td class="chart">'+bar(a,"")+bar(b,"b")+'</td><td>'+fmt(a,n)+'</td><td class="new">'+fmt(b,n)+'</td><td>'+(time?fmt(a/b)+"×":(d>0?"+":"")+fmt(d,1)+"%")+'</td></tr>';
+ }).join("")+"</tbody>";
+}
+const labels=["Stage 6b","Stage 6c"];
+let mode="whole";
+function update() {
+ const metric=id("metric").value, timing=metric!=="peak_MiB";
+ let values;
+ for(const k of ["whole","one"])id(k).setAttribute("aria-pressed",k===mode);
+ if(mode==="whole") {
+   id("setup").textContent="30 categories and 105 samples. Each model converged with the same number of iterations in both stages. One full fit per version.";
+   const key=metric==="elapsed"?"seconds":metric;
+   values=data.fits.filter(x=>x.implementation==="stage6b").map(a=>{
+     const b=data.fits.find(x=>x.implementation==="stage6c"&&x.model===a.model);
+     return {label:factors(a.model),a:a[key],b:b[key],info:a.iter+" outer iterations"};
+   });
+ } else {
+   id("setup").textContent="Medians of three runs at identical coefficients and smoothing directions. 105 samples for 30 categories and 180 samples for 70 categories.";
+   values=data.bench.map(x=>({label:title(x.case),a:x[metric+"_6b"],b:x[metric+"_6c"],info:x.repetitions+" pairs"}));
+ }
+ compare("bars",values,labels,timing);
+ id("foot").textContent=timing?"Values above 1 indicate faster computation. Single runs are sensitive to machine load.":"Negative changes indicate lower peak memory. Independent processes can have different high-water marks even for the same calculation.";
+}
+compare("alloc",data.alloc.map(x=>({label:title(x.case),a:x.allocated_MiB_6b,b:x.allocated_MiB_6c,info:"MiB"})),labels);
+const names={REML:"REML criterion",gradient:"Smoothing gradient",coefficients:"Coefficients",proportions:"Expected proportions",links:"Linear predictors",sp:"Smoothing parameters",log_sp:"Log smoothing parameters",edf:"Total effective degrees of freedom",edf_by_coef:"Effective degrees of freedom by coefficient",logLik:"Log likelihood",Vp:"Vp",Vc:"Vc",l:"Log likelihood",l0:"Row log masses",lb:"Coefficient score",lbb:"Coefficient Hessian",d1H:"Hessian traces"};
+for (const [table,label,stats] of [["fiterr","Complete fits",data.full],["evalerr","Fixed coefficients",data.evaluation]])
+ id(table).innerHTML=head([label,"Maximum"])+stats.map(x=>'<tr><th scope="row">'+names[x.component]+'</th><td>'+sci(x.max_abs)+'</td></tr>').join("")+"</tbody>";
+const error=(table,key)=>sci(table.find(x=>x.component===key).max_abs);
+id("accuracy").textContent="At fixed coefficients the largest absolute trace difference was "+error(data.evaluation,"d1H")+". Across complete fits the maximum absolute difference in predicted proportions was "+error(data.full,"proportions")+". Log smoothing parameters differed by at most "+error(data.full,"log_sp")+".";
+for(const [target,category] of [["moments","factor_moments_c"],["quad","quadrature_c"]])
+ id(target).textContent=data.profile.filter(x=>x.category===category).map(x=>fmt(x.pct,1)+"%").join(" → ");
+for(const k of ["whole","one"])id(k).onclick=()=>{mode=k;update()};
+id("metric").onchange=update;update();
+</script></body></html>

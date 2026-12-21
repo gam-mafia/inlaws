@@ -80,38 +80,15 @@ static double **derivative_matrices(SEXP dst, int m, int p, int clear)
     return dH;
 }
 
-static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
-                                    SEXP d1b, int order, SEXP fh, SEXP store)
+/* Convert mgcv's mixture of integer and double indices to zero-based
+   column numbers. A predictor with no estimable columns is allowed.
+   Optionally detect columns shared between predictors. */
+static int **design_columns(SEXP jj, int p, int *len, int *shared)
 {
-    if (TYPEOF(X) != REALSXP || !Rf_isMatrix(X) ||
-        TYPEOF(jj) != VECSXP || XLENGTH(jj) < 1)
-        Rf_error("Expected a design matrix, predictor column lists and derivative order");
-    const int n = Rf_nrows(X), p = Rf_ncols(X);
-    const size_t K = XLENGTH(jj);
-    if (order < 0 || order > 2 || n < 1 || p < 1 ||
-        (double) K * (K + 1) / 2 > INT_MAX ||
-        (order && (double) K * (K + 1) * (K + 2) / 6 > INT_MAX))
-        Rf_error("Invalid dimensions or derivative order");
-    check_matrix(l1, n, (int) K, "first derivative matrix");
-    check_matrix(l2, n, (int) (K * (K + 1) / 2), "second derivative matrix");
-    int m = 0;
-    if (order) {
-        check_matrix(l3, n, (int) ((double) K * (K + 1) * (K + 2) / 6),
-                     "third derivative matrix");
-        if (!Rf_isMatrix(d1b)) Rf_error("Expected a coefficient derivative matrix");
-        m = Rf_ncols(d1b);
-        check_matrix(d1b, p, m, "coefficient derivative matrix");
-        if (order == 1) check_matrix(fh, p, p, "inverse Hessian");
-    }
-
-    /* Convert mgcv's mixture of integer and double indices to zero-based
-       column numbers. A predictor with no estimable columns is allowed. */
-    int append = !Rf_isNull(store) && !Rf_isNull(VECTOR_ELT(store, 0));
-    int shared = 0;
-    int *used = append ? (int *) R_alloc(p, sizeof(int)) : NULL;
-    if (append) memset(used, 0, sizeof(int) * p);
+    size_t K = XLENGTH(jj);
+    int *used = shared ? (int *) R_alloc(p, sizeof(int)) : NULL;
+    if (shared) memset(used, 0, sizeof(int) * p);
     int **col = (int **) R_alloc(K, sizeof(int *));
-    int *len = (int *) R_alloc(K, sizeof(int));
     for (size_t i = 0; i < K; i++) {
         SEXP v = VECTOR_ELT(jj, i);
         if ((TYPEOF(v) != INTSXP && TYPEOF(v) != REALSXP && !Rf_isNull(v)) ||
@@ -124,12 +101,77 @@ static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
             if (!(c >= 1 && c <= p) || c != (int) c)
                 Rf_error("Invalid predictor column index");
             col[i][a] = (int) c - 1;
-            if (append) {
-                if (used[col[i][a]]) shared = 1;
+            if (shared) {
+                if (used[col[i][a]]) *shared = 1;
                 used[col[i][a]] = 1;
             }
         }
     }
+    return col;
+}
+
+/* Pack D V D' for each row, where D maps coefficients to predictors.
+   Store ordinary upper triangular entries. Quadrature handles symmetry. */
+SEXP mln_trace_metric(SEXP X, SEXP jj, SEXP fh)
+{
+    if (TYPEOF(X) != REALSXP || !Rf_isMatrix(X) ||
+        TYPEOF(jj) != VECSXP || XLENGTH(jj) < 1)
+        Rf_error("Expected a design matrix and predictor column lists");
+    const int n = Rf_nrows(X), p = Rf_ncols(X);
+    const size_t K = XLENGTH(jj);
+    if (n < 1 || p < 1 || (double) K * (K + 1) / 2 > INT_MAX)
+        Rf_error("Invalid trace dimensions");
+    check_matrix(fh, p, p, "inverse Hessian");
+    int *len = (int *) R_alloc(K, sizeof(int));
+    int **col = design_columns(jj, p, len, NULL);
+    SEXP ans = PROTECT(Rf_allocMatrix(REALSXP, n, (int) (K * (K + 1) / 2)));
+    const double *x = REAL(X), *V = REAL(fh);
+    double *out = REAL(ans);
+    for (size_t i = 0; i < K; i++) {
+        R_CheckUserInterrupt();
+        for (size_t j = i; j < K; j++, out += n) {
+            memset(out, 0, sizeof(double) * n);
+            for (int a = 0; a < len[i]; a++) for (int b = 0; b < len[j]; b++) {
+                size_t ia = col[i][a], jb = col[j][b];
+                const double *xi = x + ia * n, *xj = x + jb * n;
+                double v = V[ia + jb * p];
+                for (int r = 0; r < n; r++) out[r] += xi[r] * v * xj[r];
+            }
+        }
+    }
+    UNPROTECT(1);
+    return ans;
+}
+
+static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
+                                    SEXP d1b, int order, SEXP fh, SEXP store, int direct)
+{
+    if (TYPEOF(X) != REALSXP || !Rf_isMatrix(X) ||
+        TYPEOF(jj) != VECSXP || XLENGTH(jj) < 1)
+        Rf_error("Expected a design matrix, predictor column lists and derivative order");
+    const int n = Rf_nrows(X), p = Rf_ncols(X);
+    const size_t K = XLENGTH(jj);
+    if (order < 0 || order > 2 || n < 1 || p < 1 ||
+        (double) K * (K + 1) / 2 > INT_MAX ||
+        (order && !direct && (double) K * (K + 1) * (K + 2) / 6 > INT_MAX))
+        Rf_error("Invalid dimensions or derivative order");
+    check_matrix(l1, n, (int) K, "first derivative matrix");
+    check_matrix(l2, n, (int) (K * (K + 1) / 2), "second derivative matrix");
+    int m = 0;
+    if (order) {
+        if (direct) check_matrix(l3, n, (int) K, "contracted third derivatives");
+        else check_matrix(l3, n, (int) ((double) K * (K + 1) * (K + 2) / 6),
+                     "third derivative matrix");
+        if (!Rf_isMatrix(d1b)) Rf_error("Expected a coefficient derivative matrix");
+        m = Rf_ncols(d1b);
+        check_matrix(d1b, p, m, "coefficient derivative matrix");
+        if (order == 1 && !direct) check_matrix(fh, p, p, "inverse Hessian");
+    }
+
+    int append = !Rf_isNull(store) && !Rf_isNull(VECTOR_ELT(store, 0));
+    int shared = 0;
+    int *len = (int *) R_alloc(K, sizeof(int));
+    int **col = design_columns(jj, p, len, append ? &shared : NULL);
 
     const char *names[] = {"lb", "lbb", "d1H", "d2H", "trHid2H", ""};
     SEXP ans = PROTECT(Rf_mkNamed(VECSXP, names));
@@ -158,13 +200,15 @@ static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
 
     const double *x = REAL(X), *g = REAL(l1), *h = REAL(l2);
     const double *t = m ? REAL(l3) : NULL, *db = m ? REAL(d1b) : NULL;
-    const double *V = trace ? REAL(fh) : NULL;
+    const double *V = trace && !direct ? REAL(fh) : NULL;
     size_t *base = (size_t *) R_alloc(K, sizeof(size_t));
     double *deta = NULL, *tV = NULL, *weight = NULL, *v = NULL, *sums = NULL;
     if (m) {
         deta = workspace(K * n, m);
         memset(deta, 0, sizeof(double) * n * K * m);
-        if (trace) {
+        if (direct) {
+            tV = REAL(l3);
+        } else if (trace) {
             tV = workspace(K, n);
             memset(tV, 0, sizeof(double) * K * n);
             weight = workspace(n, 1);
@@ -199,7 +243,7 @@ static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
     size_t pair = 0;
     for (size_t i = 0; i < K; i++) for (size_t j = i; j < K; j++, pair++) {
         if ((pair & 255) == 0) R_CheckUserInterrupt();
-        if (m && trace) memset(weight, 0, sizeof(double) * n);
+        if (weight) memset(weight, 0, sizeof(double) * n);
         if (m && dH) {
             memset(v, 0, sizeof(double) * n * m);
             for (size_t k = 0; k < K; k++)
@@ -214,7 +258,7 @@ static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
             if (m && dH) memset(sums, 0, sizeof(double) * m);
             for (int r = 0; r < n; r++) {
                 sum += xi[r] * (h[pair * n + r] * xj[r]);
-                if (m && trace) weight[r] += xi[r] * V[ij] * xj[r];
+                if (weight) weight[r] += xi[r] * V[ij] * xj[r];
                 if (m && dH) for (int l = 0; l < m; l++)
                     sums[l] += xi[r] * (v[(size_t) r * m + l] * xj[r]);
             }
@@ -225,7 +269,7 @@ static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
                 if (j != i) dH[l][ji] += sums[l];
             }
         }
-        if (m && trace) {
+        if (weight) {
             if (j != i) for (int r = 0; r < n; r++) weight[r] *= 2;
             for (size_t k = 0; k < K; k++) {
                 const double *tk = t + third_index(i, j, k, K, base) * n;
@@ -252,7 +296,14 @@ SEXP mln_gh(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
     if (TYPEOF(deriv) != INTSXP || XLENGTH(deriv) != 1)
         Rf_error("Expected a derivative order");
     return coefficient_derivatives(X, jj, l1, l2, l3, d1b, INTEGER(deriv)[0], fh,
-                                   R_NilValue);
+                                   R_NilValue, 0);
+}
+
+/* The integration already produced the row weights T : (D V D'). */
+SEXP mln_gh_trace(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP contracted, SEXP d1b)
+{
+    return coefficient_derivatives(X, jj, l1, l2, contracted, d1b, 1,
+                                   R_NilValue, R_NilValue, 1);
 }
 
 /* Never modify matrices exposed to R. Each private handle transfers its
@@ -276,7 +327,7 @@ SEXP mln_gh_accumulate(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
         R_SetExternalPtrProtected(state, R_NilValue);
     }
     SEXP ans = PROTECT(coefficient_derivatives(X, jj, l1, l2, l3, d1b, 2,
-                                               R_NilValue, store));
+                                               R_NilValue, store, 0));
     if (!LOGICAL(last)[0])
         SET_VECTOR_ELT(ans, 2, R_MakeExternalPtr(&token, R_NilValue, store));
     UNPROTECT(2);
