@@ -32,7 +32,8 @@ calculations at 30 and 70 categories.
 [Stage 8g](stage8g/README.md) reduces the cost of quadrature over
 independent logit variation. [Stage 8h](stage8h/README.md) measures
 time and allocations for blocked multinomial derivatives with zero
-independent SDs.
+independent SDs. [Stage 8i](stage8i/README.md) compares EFS starts on
+the full and reduced grids, including sensitivity to loading signs.
 
 ## Results
 

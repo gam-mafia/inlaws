@@ -1,7 +1,7 @@
 # Elapsed times for one complete EFS fit. Instrument private copies only.
 suppressPackageStartupMessages(library("inlaws"))
 args <- commandArgs(trailingOnly = TRUE)
-stopifnot(length(args) == 2L)
+stopifnot(length(args) == 2L || (length(args) == 3L && args[3L] == "no-pilot"))
 label <- args[1L]
 prefix <- args[2L]
 stopifnot(label %in% c("large4", "large5", "mixed4", "mixed5"))
@@ -19,6 +19,12 @@ if (large) {
   f <- z$f
   d <- z$data
   form <- z$form
+}
+# Allow a paired control in a single stage 8i installation. The
+# fixtures have already constructed their families with default starts.
+if (length(args) == 3L) {
+  stopifnot(isTRUE(f$efs.pilot))
+  f$efs.pilot <- FALSE
 }
 source("tools/benchmark-mln/stage8f/timers.R")
 stopifnot(identical(f$ll, ns$.mln_ll), ns$.mln_stage() == 8L)

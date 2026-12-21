@@ -313,6 +313,31 @@ each block use the same reduction tree for all thread counts. Larger
 totals retain the conditional binomial calculation. Third derivatives
 continue to use the original packed or contracted kernels.
 
+### EFS initialisation
+
+For four or five factors with free smoothing parameters, mgcv chooses
+the initial smoothing parameters using the usual initial Hessian.
+For the first penalised coefficient solve, the pilot automatically uses
+the current reparameterised design and penalty S and the smaller product
+rule described below. Keep offsets, weights, log SD groups and anchors
+unchanged. A user-supplied coefficient start takes precedence.
+
+Write g and H for the unpenalised score and Hessian. Take up to 12
+Newton steps using the gradient g - S b and information S - H.
+Scale each coordinate by the inverse square root of the absolute
+information diagonal, flooring the diagonal scale at one millionth of
+the largest absolute information entry. Floor eigenvalues of the scaled
+information at 0.01. Bound the maximum coordinate change by two and
+halve the step up to six times to increase the penalised log likelihood.
+Stop for a predicted gain below the tolerance or a rejected step.
+
+Compare the proposed and original starts using the requested quadrature
+and the same penalty. Use the proposal only for a finite improvement.
+On numerical failure retain the original start. mgcv then runs the full
+optimisation. As with other multivariate likelihoods, changing starting
+values can change the local optimum. Compare loading covariances as well
+as smoothing parameters because entire columns may reverse sign.
+
 ## Null deviance
 
 After smoothness selection, fit a separate unpenalised intercept for

@@ -236,6 +236,21 @@
 #' For EFS, omit `nei` and estimate all smoothing parameters independently
 #' or fix them all.
 #'
+#' For four or five factors with free smoothing parameters, EFS
+#' automatically tries a smaller integration grid to find initial
+#' coefficients for the first penalised fit. This pilot uses three points
+#' per factor and up to nine per independent integral. It keeps the chosen
+#' anchors and initial smoothing parameters. The family uses the proposed
+#' coefficients only if they improve the penalised log likelihood on the
+#' requested grid. If the pilot fails, the usual starting values apply.
+#' All subsequent optimisation uses the requested grid.
+#'
+#' Supplying `start` to [mgcv::gam()] bypasses this pilot. Different starts
+#' can reverse loading signs or lead to different local optima. Compare
+#' fitted covariances and smoothing parameters when assessing sensitivity
+#' to starting values. The pilot leaves NCV, QNCV, outer BFGS and the
+#' separate null fit unchanged.
+#'
 #' NCV and QNCV require derivatives of the full coefficient Hessian.
 #' With 70 categories, two factors, a common SD and 105 observations,
 #' the full array of third derivatives takes about 1.17 GiB. By default
@@ -471,6 +486,8 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     n.sd = n.sd, sd.group = group, refcat = refcat, nodes = nodes, rule = .mln_rule(nodes),
     rank = rank, factor_nodes = as.integer(factor_nodes), sparse_level = sparse_level,
     sparse.grid = if (!is.null(sparse_level)) .mln_sparse_rule(sparse_level, rank),
+    # Internal switch for paired benchmarks and regression tests.
+    efs.pilot = TRUE,
     anchor.request = anchors, anchors = pivot, loading.map = loading.map,
     base.tri = if (rank) .dirmult_tri(K + n.sd),
     nlp = p, link = rep("identity", p),
@@ -493,7 +510,15 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
           utils::packageVersion("mgcv") < "1.9.5")
         stop("Unpenalized NCV/QNCV requires mgcv 1.9-5 or nei with jackknife = FALSE")
       if (is.null(offset)) offset <- family$training.offset
-      if (is.null(start)) start <- family$initial(y, x, weights, offset, E, family)
+      if (is.null(start)) {
+        start <- family$initial(y, x, weights, offset, E, family)
+        # initial.spg also evaluates initialize, before the smoothing
+        # parameters have been chosen. Leave its Hessian unchanged.
+        if (is.function(family$efs.start) && exists("penalized", inherits = FALSE) &&
+            penalized && exists("St", inherits = FALSE))
+          start <- tryCatch(family$efs.start(y, x, weights, offset, family, start, St),
+                            error = function(e) start)
+      }
     }),
     postproc = expression({
       attr(object, "gratia.default_residual_type") <- "quantile"
@@ -639,6 +664,10 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     warning("One array of third derivatives needs ", ceiling(bytes / 1024^2),
             " MiB. Reduce ncv_block_size or use REML with optimizer = 'efs' ",
             "and no neighbourhood argument.", call. = FALSE)
+  # Only EFS needs this start. Recompute the flag when a setup is reused.
+  use_pilot <- isTRUE(family$efs.pilot) && family$rank >= 4L && length(G$sp) &&
+    identical(G$method, "REML") && identical(G$optimizer[1L], "efs")
+  family$efs.start <- if (use_pilot) .mln_efs_start
   family$training.offset <- offset
   out <- list(X = X, offset = offset, family = .mln_callbacks(family))
   if (!is.null(family$sd.pool)) out$Sl <- .mln_pool_penalties(G)
@@ -747,9 +776,9 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   2 * fit$value
 }
 
-# Use a small positive product only to locate a starting point. Keep the
-# null model's offsets, fixed anchors and free loading coordinates intact.
-.mln_null_refine <- function(y, wt, off, family, b) {
+# Initialisation only. Share the smaller positive product rule between
+# the unpenalised null fit and the first EFS coefficient solve.
+.mln_pilot_rule <- function(family) {
   m <- if (family$rank == 1L) 5L else 3L
   if (.mln_factor_count(family) < 2 * m^family$rank) return(NULL)
   pilot <- family
@@ -757,6 +786,52 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
   pilot$factor_nodes <- m
   pilot$nodes <- min(family$nodes, 9L)
   pilot$rule <- .mln_rule(pilot$nodes)
+  pilot
+}
+
+# Obtain a starting vector in gam.fit5's current coordinates. Its
+# penalty and design both depend on the initial smoothing parameters.
+# The cheap product is never used for the smoothing criterion.
+.mln_efs_start <- function(y, X, wt, offset, family, b, S) {
+  pilot <- .mln_pilot_rule(family)
+  if (is.null(pilot)) return(b)
+  penalty <- function(a) sum(a * (S %*% a)) / 2
+  objective <- function(a, f)
+    .mln_ll(y, X, a, wt, f, offset, deriv = 0L)$l - penalty(a)
+  original <- b
+  for (iter in seq_len(12L)) {
+    z <- .mln_ll(y, X, b, wt, pilot, offset, deriv = 1L)
+    value <- z$l - penalty(b)
+    if (!is.finite(value)) return(original)
+    score <- drop(z$lb - S %*% b)
+    info <- S - z$lbb
+    # Some loading directions can initially have negative curvature.
+    # Scale the coordinates before damping a nonpositive Newton matrix.
+    scale <- 1 / sqrt(pmax(abs(diag(info)), 1e-6 * max(abs(info))))
+    scaled <- info * tcrossprod(scale)
+    eig <- eigen(scaled, symmetric = TRUE)
+    direction <- crossprod(eig$vectors, scale * score) / pmax(0.01, eig$values)
+    step <- scale * drop(eig$vectors %*% direction)
+    if (sum(step * score) < 1e-9 * (1 + abs(value))) break
+    step <- step / max(1, max(abs(step)) / 2)
+    for (half in 0:6) {
+      trial <- b + step
+      next_value <- objective(trial, pilot)
+      if (is.finite(next_value) && next_value > value) break
+      step <- step / 2
+    }
+    if (!is.finite(next_value) || next_value <= value) break
+    b <- trial
+  }
+  if (identical(original, b)) return(original)
+  # Compare both starts on the requested rule with the same penalty.
+  proposed <- objective(b, family)
+  if (is.finite(proposed) && proposed > objective(original, family)) b else original
+}
+
+.mln_null_refine <- function(y, wt, off, family, b) {
+  pilot <- .mln_pilot_rule(family)
+  if (is.null(pilot)) return(NULL)
   start <- .mln_null_bfgs(y, wt, off, pilot, b, pilot = TRUE)
   if (start$convergence) return(NULL)
 

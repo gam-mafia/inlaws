@@ -21,8 +21,11 @@
   speed up fitting. With zero independent dispersion, the family can
   compute the conditional Hessian in small blocks of factor nodes.
   Factor models can initialise the null fit on a smaller grid before
-  refining it on the requested rule. REML with BFGS computes traces during integration,
-  avoiding storage of all third derivatives. Set `ncv_block_size` to
+  refining it on the requested rule. With four or five factors and free
+  smoothing parameters, EFS automatically tries a smaller grid for
+  initialisation unless you supply `start` to `gam()`. REML with BFGS
+  computes traces during integration, avoiding storage of all third
+  derivatives. Set `ncv_block_size` to
   control how many rows to process together for REML with BFGS, NCV
   and QNCV. NCV and QNCV share deletion calculations across smoothing
   parameters and accumulate Hessian derivatives across blocks. Set

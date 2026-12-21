@@ -329,6 +329,21 @@ avoids third derivatives entirely and can help with many categories.
 For EFS, omit \code{nei} and estimate all smoothing parameters independently
 or fix them all.
 
+For four or five factors with free smoothing parameters, EFS
+automatically tries a smaller integration grid to find initial
+coefficients for the first penalised fit. This pilot uses three points
+per factor and up to nine per independent integral. It keeps the chosen
+anchors and initial smoothing parameters. The family uses the proposed
+coefficients only if they improve the penalised log likelihood on the
+requested grid. If the pilot fails, the usual starting values apply.
+All subsequent optimisation uses the requested grid.
+
+Supplying \code{start} to \code{\link[mgcv:gam]{mgcv::gam()}} bypasses this pilot. Different starts
+can reverse loading signs or lead to different local optima. Compare
+fitted covariances and smoothing parameters when assessing sensitivity
+to starting values. The pilot leaves NCV, QNCV, outer BFGS and the
+separate null fit unchanged.
+
 NCV and QNCV require derivatives of the full coefficient Hessian.
 With 70 categories, two factors, a common SD and 105 observations,
 the full array of third derivatives takes about 1.17 GiB. By default
