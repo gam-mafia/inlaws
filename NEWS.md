@@ -16,8 +16,12 @@
   and Procrustes alignment, including rotation of the conditional score
   covariance. `multinomial_logistic_normal_covariance()` includes the
   factor contribution. Compiled quadrature and derivative calculations
-  speed up fitting. Set `ncv_block_size` to control how many rows of third
-  derivatives to process together for REML with BFGS, NCV and QNCV.
+  speed up fitting. Set `ncv_block_size` to control how many rows of
+  third derivatives to process together for REML with BFGS, NCV and
+  QNCV. NCV and QNCV share deletion calculations across smoothing
+  parameters and accumulate Hessian derivatives across blocks. Set
+  `ncv_cache` to control how much memory to use for reusing third
+  derivatives between passes.
 
 * Added `grouped_response_draws()` for predictive simulation from
   beta-binomial, zero-inflated beta-binomial, multinomial, multinomial

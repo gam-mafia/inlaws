@@ -42,3 +42,31 @@ z$l3 <- z$l3[, -1L]
 expect_error(native(X, z, family, db, 2L), "third derivative")
 attr(X, "lpi")[[1L]] <- c(1, 2, p + 1)
 expect_error(native(X, z, family), "predictor column index")
+
+# A row block contributes a separate score and Hessian but accumulates
+# Hessian derivatives privately. Shared columns must be added within
+# each block in the same order as in the original matrix reductions.
+accumulate <- getFromNamespace(".mln_gh_accumulate", "inlaws")
+for (columns in list(jj, list(1:2, 3L, integer(), 4:6, 7L))) {
+  state <- target <- NULL
+  for (size in c(5L, 3L, 1L)) {
+    X <- matrix(rnorm(size * p), size, p)
+    attr(X, "lpi") <- columns
+    z <- list(l1 = matrix(rnorm(size * k), size),
+              l2 = matrix(rnorm(size * choose(k + 1, 2)), size),
+              l3 = matrix(rnorm(size * choose(k + 2, 3)), size))
+    part <- native(X, z, family, db, 2L)
+    target <- if (is.null(target)) part$d1H else Map(`+`, target, part$d1H)
+    got <- accumulate(X, z, db, state, size == 1L)
+    expect_identical(got$lb, part$lb)
+    expect_identical(got$lbb, part$lbb)
+    if (!is.null(state))
+      expect_error(accumulate(X, z, db, state, TRUE), "expired derivative accumulator")
+    state <- got$d1H
+  }
+  expect_identical(got$d1H, target)
+}
+state <- accumulate(X, z, db, NULL, FALSE)$d1H
+expect_error(accumulate(X, z, db[, 1L, drop = FALSE], state, TRUE),
+             "Inconsistent smoothing directions")
+expect_error(accumulate(X, z, db, got$d1H, TRUE), "Invalid or expired")

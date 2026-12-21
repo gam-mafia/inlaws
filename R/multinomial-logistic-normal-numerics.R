@@ -235,14 +235,14 @@
   out
 }
 
-.mln_deriv <- function(y, eta, wt, family, order = 3L) {
+.mln_deriv <- function(y, eta, wt, family, order = 3L, retain = FALSE) {
   n <- nrow(y)
   J <- ncol(y)
   K <- J - 1L
   eta <- as.matrix(eta)
   wt <- if (is.null(wt)) rep(1, n) else rep_len(wt, n)
   active <- wt > 0
-  if (family$rank) return(.mln_factor_deriv(y, eta, wt, family, order))
+  if (family$rank) return(.mln_factor_deriv(y, eta, wt, family, order, retain = retain))
   ref <- family$refcat
   if (is.character(ref)) ref <- match(ref, colnames(y))
   perm <- c(seq_len(J)[-ref], ref)

@@ -13,3 +13,10 @@
   }
   .Call(C_mln_gh, X, jj, z$l1, z$l2, z$l3, d1b, as.integer(deriv), fh)
 }
+
+# Each block returns its own score and Hessian. d1H holds a single-use
+# accumulator until the last block returns the ordinary list of matrices.
+.mln_gh_accumulate <- function(X, z, d1b, state, last) {
+  .Call(C_mln_gh_accumulate, X, attr(X, "lpi"), z$l1, z$l2, z$l3,
+        d1b, state, last)
+}

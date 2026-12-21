@@ -1,10 +1,13 @@
 # Internal switch for numerical regression and incremental benchmarks.
 # 0 = R reference, 1 = inner quadrature, 2 = outer and factor moments,
-# 3 = coefficient derivatives, 4 = blockwise neighbourhood gradients.
+# 3 = coefficient derivatives, 4 = blockwise neighbourhood gradients,
+# 5 = contract third partials with the shift before smoothing directions,
+# 6 = batch smoothing directions in the reference summation order,
+# 7 = reuse compatible quadrature batches and accumulate Hessian derivatives.
 .mln_stage <- function() {
-  s <- getOption("inlaws.mln.stage", 4L)
-  if (!is.numeric(s) || length(s) != 1L || !(s %in% 0:4))
-    stop("inlaws.mln.stage must be an integer from 0 to 4")
+  s <- getOption("inlaws.mln.stage", 7L)
+  if (!is.numeric(s) || length(s) != 1L || !(s %in% 0:7))
+    stop("inlaws.mln.stage must be an integer from 0 to 7")
   as.integer(s)
 }
 
@@ -14,6 +17,43 @@
   out <- X[rows, , drop = FALSE]
   attr(out, "lpi") <- attr(X, "lpi")
   out
+}
+
+# Keep whole first-pass blocks by reference, private to this likelihood
+# evaluation. The automatic budget allows at most one factor block.
+# Include the factor nodes and log weights used to check compatibility.
+.mln_cache_blocks <- function(family, n) {
+  limit <- family$ncv.cache
+  size <- family$ncv.block
+  if (is.null(limit) && !family$rank) return(0L)
+  nodes <- if (family$rank) family$factor_nodes^family$rank else 0
+  bytes <- 8 * (choose(family$nlp + 2, 3) + nodes * (family$rank + 1))
+  rows <- floor((if (is.null(limit)) 64 else limit) * 2^20 / bytes)
+  if (is.null(limit)) rows <- min(rows, size)
+  if (rows >= n) ceiling(n / size) else floor(rows / size)
+}
+
+# Map second-pass rows back into first-pass blocks. Direct reuse of an
+# entire unchanged block needs no further checks. Regrouped factor rows
+# must also agree on the adaptive grid and conditional quadrature batches.
+.mln_cv_third <- function(counts, eta, wt, family, llf, i) {
+  blocks <- llf$mln.cache
+  size <- llf$mln.block
+  if (length(blocks)) {
+    id <- (i - 1L) %/% size + 1L
+    row <- (i - 1L) %% size + 1L
+    if (length(i) && id[1L] <= length(blocks) && all(id == id[1L])) {
+      z <- blocks[[id[1L]]]$l3
+      if (length(i) == nrow(z) && all(row == seq_along(i)))
+        return(list(l3 = z, reused = length(i)))
+    }
+    if (family$rank && any(id <= length(blocks))) {
+      reuse <- list(blocks = blocks, id = id, row = row)
+      return(.mln_factor_deriv(counts, eta, wt, family, 3L, reuse = reuse))
+    }
+  }
+  z <- .mln_deriv(counts, eta, wt, family, 3L)
+  list(l3 = z$l3, reused = 0L)
 }
 
 # Pass one. Contract the packed third derivatives immediately. For REML
@@ -26,15 +66,20 @@
   wt <- rep_len(wt, n)
   active <- wt > 0
   l0 <- numeric(n)
-  gh <- NULL
+  gh <- state <- NULL
+  accumulate <- ncv && deriv == 3L && .mln_stage() >= 7L &&
+    is.matrix(X) && is.double(X)
+  keep <- if (accumulate) .mln_cache_blocks(family, n) else 0L
+  cache <- vector("list", keep)
   if (ncv) {
     l1 <- matrix(0, n, p)
     l2 <- matrix(0, n, choose(p + 1L, 2L))
   }
   for (start in seq.int(1L, n, by = size)) {
     ix <- seq.int(start, min(n, start + size - 1L))
+    k <- (start - 1L) %/% size + 1L
     z <- .mln_deriv(y[ix, , drop = FALSE], eta[ix, , drop = FALSE],
-                    wt[ix], family, 3L)
+                    wt[ix], family, 3L, retain = k <= keep)
     ok <- active[ix]
     l0[ix[ok]] <- wt[ix[ok]] * z$l0[ok]
     if (!is.finite(z$l)) return(list(l = z$l, l0 = l0))
@@ -42,15 +87,22 @@
       l1[ix, ] <- z$l1
       l2[ix, ] <- z$l2
     }
-    part <- .mln_gh(.mln_design_rows(X, ix), z, family, d1b, deriv - 1L, fh, D)
+    if (k <= keep) cache[[k]] <- list(l3 = z$l3, grid = z$grid)
+    design <- .mln_design_rows(X, ix)
+    if (accumulate) {
+      part <- .mln_gh_accumulate(design, z, d1b, state, last = ix[length(ix)] == n)
+      state <- part$d1H
+    } else {
+      part <- .mln_gh(design, z, family, d1b, deriv - 1L, fh, D)
+    }
     rm(z)
     if (is.null(gh)) {
       gh <- part
     } else {
       gh$lb <- gh$lb + part$lb
       gh$lbb <- gh$lbb + part$lbb
-      gh$d1H <- if (is.list(part$d1H)) Map(`+`, gh$d1H, part$d1H) else
-        gh$d1H + part$d1H
+      gh$d1H <- if (accumulate) state else if (is.list(part$d1H))
+        Map(`+`, gh$d1H, part$d1H) else gh$d1H + part$d1H
     }
     rm(part)
   }
@@ -60,6 +112,7 @@
     out$l2 <- l2
     out$mln.eta <- eta
     out$mln.block <- size
+    if (keep) out$mln.cache <- cache
   }
   out
 }
@@ -94,7 +147,7 @@
   blocks
 }
 
-# Pass two. Recreate only the third partials required for a batch of
+# Pass two. Reuse or recompute the third partials required for a batch of
 # whole neighbourhoods. Each solve still uses the global penalized H,
 # its inverse and its global derivatives supplied by gam.fit5.
 .mln_ncv <- function(X, y, wt, nei, beta, family, llf, H = NULL, Hi = NULL,
@@ -112,22 +165,25 @@
   evaluate <- function(block) {
     i <- block$rows
     counts <- y[i, , drop = FALSE]
-    z <- .mln_deriv(counts, llf$mln.eta[i, , drop = FALSE], wt[i], family, 3L)
+    z <- .mln_cv_third(counts, llf$mln.eta[i, , drop = FALSE], wt[i], family, llf, i)
     local <- list(l0 = llf$l0[i], l1 = llf$l1[i, , drop = FALSE],
                   l2 = llf$l2[i, , drop = FALSE], l3 = z$l3, gamma = llf$gamma)
     off <- lapply(offset, function(o) if (length(o)) rep_len(o, n)[i])
-    .inlaws_gamlss_ncv(.mln_design_rows(X, i), counts, wt[i], block$nei,
-                      beta, family, local, H, Hi, NULL, off, dH, db, deriv, nt)
+    ans <- .inlaws_gamlss_ncv(.mln_design_rows(X, i), counts, wt[i], block$nei,
+                             beta, family, local, H, Hi, NULL, off, dH, db, deriv, nt)
+    ans$reused <- z$reused
+    ans
   }
   m <- length(nei$d)
   p <- family$nlp
   eta <- matrix(0, m, p)
   deta <- matrix(0, m * p, ncol(db))
-  score <- iterations <- 0L
+  score <- iterations <- reused <- 0L
   grad <- numeric(ncol(db))
   Vg <- matrix(0, ncol(db), ncol(db))
   for (block in .mln_neighbourhoods(nei, llf$mln.block)) {
     ret <- evaluate(block)
+    reused <- reused + ret$reused
     score <- score + as.numeric(ret$NCV)
     grad <- grad + ret$NCV1
     Vg <- Vg + ret$Vg
@@ -144,5 +200,6 @@
   }
   attr(score, "eta.cv") <- eta
   attr(score, "deta.cv") <- deta
-  list(NCV = score, NCV1 = grad, error = 0L, Vg = Vg, cg.iterations = iterations)
+  list(NCV = score, NCV1 = grad, error = 0L, Vg = Vg, cg.iterations = iterations,
+       mln.reused = reused)
 }

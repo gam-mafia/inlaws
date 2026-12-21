@@ -37,7 +37,7 @@ compare_stage <- function(stage) {
   old <- options(inlaws.mln.stage = stage)
   on.exit(options(old))
   z <- family$ll(y, X, beta, wt, family, offset = off, deriv = 3L, ncv = TRUE, d1b = db)
-  expect_identical(is.null(z$l3), stage == 4L)
+  expect_identical(is.null(z$l3), stage >= 4L)
   z$gamma <- 1.2
   H <- diag(100, ncol(X)) - z$lbb
   tr <- family$ll(y, X, beta, wt, family, offset = off, deriv = 2L,
@@ -54,7 +54,7 @@ compare_stage <- function(stage) {
        fixed = score(TRUE, 0L))
 }
 ref <- compare_stage(0L)
-for (s in 1:4) {
+for (s in 1:7) {
   value <- compare_stage(s)
   for (field in names(ref)) {
     expect_equal(value[[field]], ref[[field]], tolerance = 1e-8, info = paste(s, field))
@@ -64,7 +64,7 @@ for (s in 1:4) {
 # If any neighbourhood rejects a trial, the gradient for the full trial
 # is zero, including contributions from otherwise finite blocks.
 invalid_trial <- function() {
-  old <- options(inlaws.mln.stage = 4L)
+  old <- options(inlaws.mln.stage = 7L)
   on.exit(options(old))
   z <- family$ll(y, X, beta, wt, family, offset = off, deriv = 3L, ncv = TRUE, d1b = db)
   ll <- family$ll

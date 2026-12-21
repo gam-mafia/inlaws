@@ -19,7 +19,8 @@ multinomial_logistic_normal(
   rank = 0L,
   factor_nodes = NULL,
   anchors = NULL,
-  ncv_block_size = NULL
+  ncv_block_size = NULL,
+  ncv_cache = NULL
 )
 
 multinomial_logistic_normal_formula(formula, family, scale = ~1)
@@ -90,6 +91,13 @@ By default the preliminary fit selects both. See \emph{Residual factors}.}
 derivatives for NCV, QNCV and REML with BFGS. By default, aim for
 at most 64 MiB per array. Use a positive integer to set the number
 of rows, or \code{Inf} to process all rows together. See below.}
+
+\item{ncv_cache}{Memory budget in MiB for reusing packed third
+derivatives between passes of a blocked NCV or QNCV gradient. By
+default (\code{NULL}), retain at most the first block for factor models
+if its derivatives and grid fit in 64 MiB. The default retains no
+blocks for \code{rank = 0}. Supply a nonnegative, finite number to set
+the budget for any rank. Zero disables caching.}
 
 \item{formula}{Two-sided formula with a matrix response and terms to
 repeat for each mean log ratio.}
@@ -275,12 +283,20 @@ fix them all. For example, with 70 categories, two factors, a common
 SD and 105 observations, the full third derivative array takes about
 1.17 GiB. By default the family processes five rows at a time in this
 example. It accumulates derivatives of the coefficient Hessian across
-blocks, then recomputes third derivatives for whole neighbourhoods
-when evaluating NCV or QNCV gradients. Smaller blocks can trade time
-for memory. Each block accommodates at least one whole neighbourhood,
-including its deletion and prediction rows. The target applies only
-to this array. The fit also needs memory for quadrature, the design,
-the coefficient Hessian and its derivatives.
+blocks, then evaluates NCV or QNCV gradients for whole neighbourhoods.
+Each neighbourhood block accommodates at least one deletion set and
+its prediction rows, even if they exceed \code{ncv_block_size}.
+
+The second pass can reuse derivatives retained by the first pass.
+It reuses unchanged blocks at any rank. With factors it can also
+reuse smaller quadrature batches when the rows, order, nodes and log
+weights agree. It recomputes the remaining derivatives. Increasing
+\code{ncv_cache} allows more consecutive blocks to be kept from the start
+of the data. A larger budget can help when neighbourhoods follow the
+row order. It has no effect on a single block, REML or EFS.
+The budget only covers retained numerical arrays for this gradient.
+Active blocks, quadrature workspaces, the design, the coefficient
+Hessian and its derivatives need additional memory.
 
 NCV and QNCV use BFGS and delete complete count vectors. Supply
 neighbourhoods indexed by rows of the analysis data after exclusions.

@@ -139,9 +139,13 @@ sensitivity to this setting when interpreting weak factors.
 For REML with BFGS, NCV and QNCV the family processes third derivatives
 in blocks, targeting 64 MiB per array. For example, with 70 categories,
 two factors and a common SD, the default is five observations per block.
-NCV and QNCV recompute these derivatives in a second pass that keeps each
-neighbourhood intact. If memory allows, increase `ncv_block_size` or set
-it to `Inf` for one pass. REML with EFS avoids the third derivatives.
+NCV and QNCV keep each neighbourhood intact in a second pass. With
+factors the default retains up to one initial block within 64 MiB to
+reuse compatible derivatives. Set `ncv_cache` in MiB to change the
+budget or use `ncv_cache = 0` to recompute all blocks. The active block
+and coefficient derivatives need additional memory. If the entire array
+fits comfortably, set `ncv_block_size = Inf` for one pass. REML with EFS
+avoids the third derivatives.
 
 `predict(fit, type = "response")` averages proportions over fresh residuals.
 Multiply each row by its total for expected counts. For the composition at

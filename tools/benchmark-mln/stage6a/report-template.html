@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCV and QNCV · Stage 6a</title>
+<style>
+:root{color-scheme:light;--text:#142f3e;--accent:#006963;--old:#8799b2;--line:#dce4e5;--dim:#4d626f}
+*{box-sizing:border-box}body{margin:0;color:var(--text);font:15px/1.53 system-ui,sans-serif;background:#f4f4ef}
+main{width:min(1100px,96%);margin:38px auto;padding:10px}h1,h2{font:400 42px/1.12 Georgia,serif;margin:8px 0 15px}h2{font-size:27px}
+h3{margin:12px 0 4px;font-size:16px}p{color:var(--dim);margin:5px 0 12px}.kicker{font-size:12px;font-weight:650;letter-spacing:1.55px;color:var(--accent);text-transform:uppercase}
+section{padding:clamp(16px,3vw,30px);border:1px solid #d5dddd;background:white;border-radius:12px;margin:17px 0}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+button,select{padding:9px 13px;min-height:40px;border-radius:7px;border:1px solid #b1c2c3;background:white;color:var(--text);cursor:pointer;font:inherit}
+button[aria-pressed=true]{color:white;background:#193d47;border-color:#193d47}nav{display:flex;flex-wrap:wrap;gap:7px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:650px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-top:1px solid var(--line);padding:12px 8px;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+thead th{font-weight:550;font-size:13px;border-top:0;color:#355561}tbody th{font-weight:500}#bars td:nth-child(2){width:34%}
+td small,th small{display:block;color:var(--dim);font-size:12px;font-weight:400}.new{font-weight:650;color:var(--accent)}
+.bar{height:9px;border-radius:2px;background:var(--old);margin:4px 0}.bar.b{background:var(--accent)}
+.dot{height:10px;width:10px;display:inline-block;margin:0 6px 0 9px;border-radius:2px;background:var(--old)}.dot.b{background:var(--accent)}
+.sub,footer{font-size:13px;color:var(--dim)}.sub{margin:13px 0 0}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+.big{font:400 32px Georgia,serif;color:var(--accent);margin-bottom:8px}
+@media(max-width:700px){main{margin:15px auto;width:100%}h1{font-size:34px}.pair{grid-template-columns:1fr;gap:10px}button{font-size:14px}}
+</style></head>
+<body><main><div class="kicker">inlaws · Stage 6a</div><h1>Faster neighbourhood deletion</h1>
+<p>Multinomial logistic-normal GAMs with a separate smooth for each log ratio. The new C routine shares work across all smoothing parameters within each neighbourhood.</p><div class="line"><label for="kernel"><strong>Stage 6a calculation</strong></label><select id="kernel"><option value="ordered">Reference order · Default</option><option value="reordered">Shift first · Experimental</option></select></div><p id="caution" class="sub"></p>
+<section><div class="line"><nav aria-label="Benchmark type"><button id="whole" aria-pressed="true">Complete fits</button><button id="one" aria-pressed="false">One score and gradient</button></nav>
+<select id="metric" aria-label="Benchmark metric"><option value="cpu">CPU seconds</option><option value="peak_MiB">Peak resident MiB</option><option value="elapsed">Elapsed seconds</option><option id="cvoption" value="cv_cpu">CV callback CPU seconds</option></select></div>
+<p id="setup"></p><div class="scroll"><table id="bars"></table></div><p class="sub" id="foot"></p></section>
+<section><div class="line"><h2>Numerical agreement</h2><select id="part" aria-label="Numerical comparison"></select></div>
+<p id="meaning"></p><div class="scroll"><table id="errors"></table></div>
+<p class="sub">Each row reports the largest component difference. Scaled differences divide each absolute difference by one plus the absolute reference value. The reference is stage 5.</p></section>
+<section id="alloc" hidden><h2>Temporary allocations during cross-validation</h2>
+<p>Rprofmem recorded the cumulative size of allocations in one complete CV callback per model. The same memory can be reused many times. The peak resident memory chart above measures the entire process separately.</p>
+<div class="scroll"><table id="volumes"></table></div></section>
+<section><h2>Where the time goes now</h2>
+<div class="pair"><div><h3>30 taxa · Two factors · QNCV</h3><div class="big"><span id="s30"></span></div><p>Share of CPU samples in the deletion solver during a score and gradient at the same EFS solution. Regenerating third derivatives consumed <span id="regen"></span> of the new blocked evaluation.</p></div>
+<div><h3>70 taxa · Common SD · QNCV</h3><div class="big"><span id="s70"></span></div><p>Fit CPU time through the first three family gradient calls. Solver share changed from <span id="before"></span> to <span id="share"></span>. This short profile includes initialisation and ends before the first outer step.</p></div></div></section>
+<footer>Single-threaded R workers · Synthetic data with varying totals. CPU is user time plus system time. Peak resident memory covers the entire worker. Several jobs ran concurrently, which affects wall time.</footer>
+</main><script type="application/json" id="data">DATA_HERE</script><script>
+const id=x=>document.getElementById(x), all=JSON.parse(id("data").textContent);
+let data;
+const titles={score:"Criterion",criterion:"Criterion",gradient:"Smoothing gradient",coefficients:"Coefficients",proportions:"Expected proportions",links:"Linear predictors",held_out:"Held-out links",held_out_deriv:"Held-out derivatives",sp:"Smoothing parameters",log_sp:"Log smoothing parameters",edf:"Total effective degrees of freedom",logLik:"Log likelihood",Vp:"Coefficient covariance",Vg:"Vg",Vc:"Adjusted coefficient covariance",eta:"Held-out links",deta:"Held-out derivatives",l:"Log likelihood",l0:"Row log masses",lb:"Coefficient score",lbb:"Coefficient Hessian",dH:"Hessian derivatives"};
+const head=arr=>"<thead><tr>"+arr.map(x=>"<th>"+x+"</th>").join("")+"</tr></thead><tbody>";
+const row=(name,arr)=>"<tr><th scope='row'>"+name+"</th>"+arr.map(x=>"<td>"+x+"</td>").join("")+"</tr>";
+const fmt=(x,n=2)=>x.toLocaleString("en-US",{minimumFractionDigits:n,maximumFractionDigits:n});
+const sci=x=>x===0?"0":x.toExponential(3);
+let whole;
+function agreement(){
+  const part=id("part").value, values=whole?data.fit:data.eval;
+  id("errors").innerHTML=head(whole?["Fit","Absolute","Scaled","Outer iterations · 5 / 6a"]:["Evaluation","Absolute","Scaled","Neighbourhoods"])+values.map(x=>row(x.label,[sci(x.err[part][0]),sci(x.err[part][1]),x.info])).join("")+"</tbody>";
+}
+function draw(){
+ const values=whole?data.fit:data.eval, metric=id("metric").value, memory=metric==="peak_MiB", n=memory?1:2;
+ const largest=Math.max(...values.flatMap(x=>x[metric]));
+ const legend=(stage,cls)=>'<i class="dot '+cls+'"></i>'+stage;
+ id("setup").textContent=whole?"30 taxa, 105 samples and 29 smoothing parameters. All fits converged using 35 groups of three samples. One run per method and implementation.":"Medians of "+all.reps+" runs per implementation at the same EFS coefficients. All 29 or 69 smoothing directions were used. The two 70-taxon factor cases restrict deletion to two neighbourhoods.";
+ id("bars").innerHTML=head(["Model · method","",legend("Stage 5",""),legend("Stage 6a","b"),memory?"RSS change":"Speed-up"])+values.map(x=>{
+    const [a,b]=x[metric],change=100*(b/a-1);
+    const bar=(v,cls)=>'<div class="bar '+cls+'" style="width:'+100*v/largest+'%"></div>';
+    return row(x.label,[bar(a,"")+bar(b,"b"),fmt(a,n),'<span class="new">'+fmt(b,n)+'</span>',memory?((change>0?"+":"")+fmt(change,1)+"%"):fmt(a/b)+"×"]);
+ }).join("")+"</tbody>";
+ id("foot").textContent=memory?"Negative changes mean lower peak RSS. The same packed third-derivative blocks are retained. The high-water mark can vary with allocation and garbage collection.":metric==="cv_cpu"?"The callback includes deletion, scoring and any regeneration of third derivatives. The initial coefficient derivatives are excluded.":whole?"Complete fits include smoothing selection, null fit and post-processing. CPU times are more comparable than wall times.":"Evaluation time includes the likelihood derivatives and CV callback. The penalised system is built before timing.";
+ agreement();
+}
+function select(value){
+ whole=value;
+ id("whole").setAttribute("aria-pressed",whole);id("one").setAttribute("aria-pressed",!whole);
+ id("cvoption").disabled=whole;if(whole&&id("metric").value==="cv_cpu")id("metric").value="cpu";
+ const parts=Object.keys((whole?data.fit:data.eval)[0].err);
+ id("part").innerHTML=parts.map(x=>'<option value="'+x+'">'+titles[x]+'</option>').join("");
+ id("part").value=whole?"proportions":"gradient";
+ id("meaning").textContent=whole?"Smoothing parameters are optimised independently. Tiny changes in gradients can affect line searches and stopping points. The fitted Vg incorporates the BFGS estimate of the inverse Hessian. Compare the same inputs in the score and gradient view.":"Both implementations use identical coefficients, smoothing directions, likelihood derivatives and neighbourhoods. Differences cover all repetitions. Vg here is the gradient cross-product before the BFGS adjustment.";
+ draw();
+}
+id("metric").onchange=draw;id("part").onchange=agreement;id("whole").onclick=()=>select(true);id("one").onclick=()=>select(false);
+function choose(){
+   let stable=id("kernel").value==="ordered";
+   data=all[stable?"ordered":"reordered"];
+   id("alloc").hidden=!stable||!all.allocations;
+   if(stable&&all.allocations)id("volumes").innerHTML=head(["Model · method","Stage 5 · MiB","Stage 6a · MiB","Change"])+all.allocations.map(x=>row(x.label,[fmt(x.reference_MiB,1),fmt(x.default_MiB,1),fmt(x.change_pct,1)+"%"])).join("")+"</tbody>";
+   id("caution").textContent=stable?"This version batches smoothing directions while preserving the original summation order.":"Contracting with the deletion shift first changes rounding. The one-factor QNCV optimiser followed a different path, affecting smoothing parameters and covariance estimates.";
+   id("s30").textContent=data.stats.solver.map(x=>fmt(x,1)+"%").join(" → ");
+   id("regen").textContent=fmt(data.stats.regen,1)+"%";
+   id("s70").textContent=data.stats.cpu.map(x=>fmt(x,1)+" s").join(" → ");
+   id("before").textContent=fmt(data.stats.share[0],0)+"%";
+   id("share").textContent=fmt(data.stats.share[1],0)+"%";
+   select(whole===undefined?true:whole);
+}
+id("kernel").onchange=choose;id("kernel").value="ordered";choose();
+</script></body></html>

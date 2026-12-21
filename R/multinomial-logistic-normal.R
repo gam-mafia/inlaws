@@ -41,6 +41,12 @@
 #'   derivatives for NCV, QNCV and REML with BFGS. By default, aim for
 #'   at most 64 MiB per array. Use a positive integer to set the number
 #'   of rows, or `Inf` to process all rows together. See below.
+#' @param ncv_cache Memory budget in MiB for reusing packed third
+#'   derivatives between passes of a blocked NCV or QNCV gradient. By
+#'   default (`NULL`), retain at most the first block for factor models
+#'   if its derivatives and grid fit in 64 MiB. The default retains no
+#'   blocks for `rank = 0`. Supply a nonnegative, finite number to set
+#'   the budget for any rank. Zero disables caching.
 #' @param rotation Orientation of the reported loadings and scores. Use the
 #'   same option in both helpers. Choose `"triangular"` (default),
 #'   `"principal"`, `"varimax"`, `"procrustes"` or `"raw"`.
@@ -186,12 +192,20 @@
 #' SD and 105 observations, the full third derivative array takes about
 #' 1.17 GiB. By default the family processes five rows at a time in this
 #' example. It accumulates derivatives of the coefficient Hessian across
-#' blocks, then recomputes third derivatives for whole neighbourhoods
-#' when evaluating NCV or QNCV gradients. Smaller blocks can trade time
-#' for memory. Each block accommodates at least one whole neighbourhood,
-#' including its deletion and prediction rows. The target applies only
-#' to this array. The fit also needs memory for quadrature, the design,
-#' the coefficient Hessian and its derivatives.
+#' blocks, then evaluates NCV or QNCV gradients for whole neighbourhoods.
+#' Each neighbourhood block accommodates at least one deletion set and
+#' its prediction rows, even if they exceed `ncv_block_size`.
+#'
+#' The second pass can reuse derivatives retained by the first pass.
+#' It reuses unchanged blocks at any rank. With factors it can also
+#' reuse smaller quadrature batches when the rows, order, nodes and log
+#' weights agree. It recomputes the remaining derivatives. Increasing
+#' `ncv_cache` allows more consecutive blocks to be kept from the start
+#' of the data. A larger budget can help when neighbourhoods follow the
+#' row order. It has no effect on a single block, REML or EFS.
+#' The budget only covers retained numerical arrays for this gradient.
+#' Active blocks, quadrature workspaces, the design, the coefficient
+#' Hessian and its derivatives need additional memory.
 #'
 #' NCV and QNCV use BFGS and delete complete count vectors. Supply
 #' neighbourhoods indexed by rows of the analysis data after exclusions.
@@ -284,7 +298,8 @@
 multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes = 15L,
                                         dispersion = "common", rank = 0L,
                                         factor_nodes = NULL,
-                                        anchors = NULL, ncv_block_size = NULL) {
+                                        anchors = NULL, ncv_block_size = NULL,
+                                        ncv_cache = NULL) {
   integer_scalar <- function(x) is.numeric(x) && length(x) == 1L &&
     is.finite(x) && x == floor(x)
   if (!integer_scalar(K) || K < 1L || K >= .Machine$integer.max)
@@ -334,6 +349,9 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     stop("Too many loadings and SDs for the log-ratio covariance. ",
          "Use fewer dispersion groups or fix sigma.", call. = FALSE)
   p <- K + n.sd + nrow(loading.map)
+  if (!is.null(ncv_cache) && (!is.numeric(ncv_cache) || length(ncv_cache) != 1L ||
+      !is.null(dim(ncv_cache)) || !is.finite(ncv_cache) || ncv_cache < 0))
+    stop("ncv_cache must be NULL or a nonnegative number of MiB", call. = FALSE)
   if (is.null(ncv_block_size)) {
     ncv_block_size <- max(1, floor(64 * 1024^2 / (8 * choose(p + 2, 3))))
   } else if (!is.null(dim(ncv_block_size)) || !is.numeric(ncv_block_size) ||
@@ -349,7 +367,8 @@ multinomial_logistic_normal <- function(K = 1, sigma = NULL, refcat = 1L, nodes 
     base.tri = if (rank) .dirmult_tri(K + n.sd),
     nlp = p, link = rep("identity", p),
     linfo = replicate(p, stats::make.link("identity"), simplify = FALSE),
-    ll = .mln_ll, ncv = .mln_ncv, ncv.block = ncv_block_size, tri = .dirmult_tri(p),
+    ll = .mln_ll, ncv = .mln_ncv, ncv.block = ncv_block_size,
+    ncv.cache = ncv_cache, tri = .dirmult_tri(p),
     available.derivs = 1L, d2link = 1, d3link = 1, d4link = 1, ls = 1,
     discrete.ok = FALSE, no.r.sq = TRUE,
     preinitialize = .mln_prepare, initial = .mln_initial, null.deviance = .mln_null,

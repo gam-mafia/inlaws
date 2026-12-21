@@ -239,20 +239,84 @@ For each block, accumulate the log likelihood, coefficient gradient and
 Hessian. For REML with BFGS, contract the third partials with the inverse
 penalized Hessian and each smoothing direction to accumulate traces.
 For NCV and QNCV accumulate one coefficient Hessian derivative matrix per
-smoothing parameter. Retain the row scores and Hessians and release the
-third partials. The penalized system and its derivatives are global.
+smoothing parameter. The penalized system and its derivatives are global.
+For disjoint predictor columns each matrix entry receives one contribution
+per block. Add it directly to the running matrix. Shared columns can
+contribute more than once to an entry. Accumulate their terms in a
+reusable work matrix first, then add the block total to preserve the
+summation order. Only the completed matrices leave the accumulator.
 
-When a neighbourhood gradient is needed, regenerate the third partials
-at the full fit for the union of deletion and prediction rows in each
-batch of whole neighbourhoods. A single neighbourhood can exceed the
-target. Solve each deletion system with mgcv's existing routine, using
-the full penalized system. QNCV also contracts the packed row Hessian
-and third partials with the prediction change once and twice respectively.
+Retain the row scores and Hessians. For blocked NCV and QNCV, a bounded
+cache may also hold the first few blocks of third partials. With P
+predictors, rank r and M factor quadrature points, the budget accounts
+for 8 times (choose(P + 2, 3) + M (r + 1)) bytes per retained row.
+Here M is zero without factors. With factors the calculation uses the
+requested node count raised to r, an upper bound if tail nodes are
+omitted. The cache belongs to one likelihood evaluation and is independent
+of the neighbourhoods and smoothing directions. No derivatives are stored
+on the family or carried into another evaluation.
+
+The second pass takes the union of deletion and prediction rows in
+each batch of whole neighbourhoods. A single neighbourhood can exceed
+the target. An exact match to a retained first-pass block reuses its
+packed derivatives directly. If a batch has different rows or order,
+a factor model constructs the adaptive grid for that batch. Conditional
+quadrature groups can reuse derivatives only for identical ordered rows
+and bitwise identical nodes and log weights. These checks matter because
+convergence tests in the conditional integrator are shared within a group.
+Evaluate the remaining groups at the full fit. With rank zero, recompute
+any unmatched block. QNCV contracts the packed row Hessian and third
+partials with the prediction change once and twice respectively.
 Restore predictions and derivatives to their original order, including
 repeated rows. Sum the criterion, gradient and crossproducts of gradient
 contributions across batches. This trades extra quadrature for a smaller
 peak array. Summation order and convergence of adaptive quadrature can
 vary slightly with the block boundaries.
+
+## Deletion derivatives for all smoothing parameters
+
+Let D_i map coefficients to row i's predictors. Let g_i, W_i and T_i
+be the first three weighted log likelihood derivatives on that scale.
+For deleted rows A, use one Newton update with the full fit's negative
+penalized Hessian H. The shift d solves
+
+    P_A = H + sum_A D_i' W_i D_i
+    P_A d = sum_A D_i' g_i.
+
+Predict each requested row j at D_j (beta - d) plus its offset.
+The deletion and prediction rows may differ. The inverse of H
+preconditions the conjugate gradient solves for this neighbourhood.
+
+Write b_s for the derivative of beta with respect to the log smoothing
+parameter s. The matrix supplied as dH_s by mgcv is the derivative of
+-H, including the penalty. Differentiating the system gives
+
+    P_A d_s = dH_s d + sum_A D_i' (W_i - T_i[., ., D_i d]) D_i b_s.
+
+The derivative of the held-out predictor is D_j (b_s - d_s). Offsets
+are fixed. The default kernel processes all smoothing directions together.
+By symmetry, the third-order term can be written as
+
+    T_i[., ., D_i d] D_i b_s = T_i[., ., D_i b_s] D_i d.
+
+Use the right side to retain mgcv's summation order. For one output
+predictor, read a symmetric slice of the packed tensor, accumulating
+contributions for all directions with the contracted predictor index
+in increasing order. Then apply the deletion shift. With P predictors
+and S directions the slice accumulator uses P S entries. As in mgcv,
+the work is O(S P^3), but consecutive directions share packed reads
+and index calculations. Retaining the summation order matters because
+BFGS can follow different paths in response to very small changes in
+the gradient.
+
+An alternative retained for benchmarking evaluates the left side.
+It contracts the third partials with the shift just once per deleted
+row, then multiplies the resulting symmetric matrix by all columns
+D_i b_s. This costs O(P^3 + S P^2) and changes rounding. These costs
+exclude design products and linear solves. Both paths reuse workspace
+across neighbourhoods and keep the existing packed derivative blocks.
+Score-only evaluations still use mgcv's deletion updates. Jackknife
+calculations use a separate path.
 
 ## Prediction and checks
 

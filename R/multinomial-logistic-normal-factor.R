@@ -184,7 +184,30 @@
   map
 }
 
-.mln_factor_deriv <- function(y, eta, wt, family, order, scores = FALSE) {
+# Each group of shifted responses is integrated together. Reuse its
+# packed third derivatives only if the rows, their order, and all adaptive
+# nodes and log weights match exactly. The group boundaries affect both
+# Newton stopping and the numerical treatment of large counts.
+.mln_factor_hits <- function(reuse, grid, size) {
+  n <- length(reuse$row)
+  hits <- logical(n)
+  for (first in seq.int(1L, n, by = size)) {
+    ix <- seq.int(first, min(first + size - 1L, n))
+    id <- reuse$id[first]
+    if (id > length(reuse$blocks) || any(reuse$id[ix] != id)) next
+    block <- reuse$blocks[[id]]
+    row <- reuse$row[ix]
+    start <- row[1L]
+    if ((start - 1L) %% size || length(row) != min(size, nrow(block$l3) - start + 1L) ||
+        any(row != start + seq_along(row) - 1L)) next
+    hits[ix] <- identical(block$grid[row, , drop = FALSE], grid[ix, , drop = FALSE],
+                          num.eq = FALSE)
+  }
+  hits
+}
+
+.mln_factor_deriv <- function(y, eta, wt, family, order, scores = FALSE,
+                              retain = FALSE, reuse = NULL) {
   n <- nrow(y)
   K <- family$K
   q <- K + family$n.sd
@@ -229,6 +252,14 @@
   m <- nrow(grid$u) %/% n
   entries <- max(q, choose(q + order - 1L, order))
   size <- max(1L, floor(1e6 / (m * entries)))
+  if (retain || !is.null(reuse)) signature <- matrix(c(grid$u, grid$logw), nrow = n)
+  if (!is.null(reuse)) {
+    hits <- .mln_factor_hits(reuse, signature, size)
+    if (all(hits) && all(reuse$id == reuse$id[1L])) {
+      cached <- reuse$blocks[[reuse$id[1L]]]$l3
+      return(list(l3 = cached[reuse$row, , drop = FALSE], reused = n))
+    }
+  }
   if (!native || size < n) {
     if (order >= 1L) l1 <- matrix(0, n, p)
     if (order >= 2L) l2 <- matrix(0, n, choose(p + 1L, 2L))
@@ -236,6 +267,11 @@
   }
   for (first in seq.int(1L, n, by = size)) {
     ix <- seq.int(first, min(first + size - 1L, n))
+    if (!is.null(reuse) && hits[first]) {
+      cached <- reuse$blocks[[reuse$id[first]]]$l3
+      l3[ix, ] <- cached[reuse$row[ix], , drop = FALSE]
+      next
+    }
     len <- length(ix)
     at <- rep(ix, m)
     pos <- at + rep((seq_len(m) - 1L) * n, each = len)
@@ -298,7 +334,9 @@
       }
     }
   }
+  if (!is.null(reuse)) return(list(l3 = l3, reused = sum(hits)))
   result <- list(l = sum(wt[active] * l0[active]), l0 = l0)
+  if (retain) result$grid <- signature
   if (scores) {
     result$scores <- if (family$rank == 1L) {
       cbind(mean = means[, 1L], sd = sqrt(variance[, 1L, 1L]))

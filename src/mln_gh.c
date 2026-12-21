@@ -60,14 +60,32 @@ static void add_weighted(double *restrict out, const double *restrict d,
     }
 }
 
-SEXP mln_gh(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
-            SEXP deriv, SEXP fh)
+/* The first slot of store holds the running dH. If a column is shared,
+   a second set of matrices is needed to sum its contributions within
+   each block before adding them to the running total. Reuse this space
+   on subsequent calls. Disjoint designs write directly into the total. */
+static double **derivative_matrices(SEXP dst, int m, int p, int clear)
+{
+    if (TYPEOF(dst) != VECSXP || XLENGTH(dst) != m)
+        Rf_error("Inconsistent smoothing directions in derivative accumulator");
+    double **dH = (double **) R_alloc(m, sizeof(double *));
+    for (int l = 0; l < m; l++) {
+        if (Rf_isNull(VECTOR_ELT(dst, l)))
+            SET_VECTOR_ELT(dst, l, Rf_allocMatrix(REALSXP, p, p));
+        SEXP mat = VECTOR_ELT(dst, l);
+        check_matrix(mat, p, p, "accumulated Hessian derivative");
+        dH[l] = REAL(mat);
+        if (clear) memset(dH[l], 0, sizeof(double) * p * p);
+    }
+    return dH;
+}
+
+static SEXP coefficient_derivatives(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3,
+                                    SEXP d1b, int order, SEXP fh, SEXP store)
 {
     if (TYPEOF(X) != REALSXP || !Rf_isMatrix(X) ||
-        TYPEOF(jj) != VECSXP || XLENGTH(jj) < 1 ||
-        TYPEOF(deriv) != INTSXP || XLENGTH(deriv) != 1)
+        TYPEOF(jj) != VECSXP || XLENGTH(jj) < 1)
         Rf_error("Expected a design matrix, predictor column lists and derivative order");
-    const int order = INTEGER(deriv)[0];
     const int n = Rf_nrows(X), p = Rf_ncols(X);
     const size_t K = XLENGTH(jj);
     if (order < 0 || order > 2 || n < 1 || p < 1 ||
@@ -88,6 +106,10 @@ SEXP mln_gh(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
 
     /* Convert mgcv's mixture of integer and double indices to zero-based
        column numbers. A predictor with no estimable columns is allowed. */
+    int append = !Rf_isNull(store) && !Rf_isNull(VECTOR_ELT(store, 0));
+    int shared = 0;
+    int *used = append ? (int *) R_alloc(p, sizeof(int)) : NULL;
+    if (append) memset(used, 0, sizeof(int) * p);
     int **col = (int **) R_alloc(K, sizeof(int *));
     int *len = (int *) R_alloc(K, sizeof(int));
     for (size_t i = 0; i < K; i++) {
@@ -102,6 +124,10 @@ SEXP mln_gh(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
             if (!(c >= 1 && c <= p) || c != (int) c)
                 Rf_error("Invalid predictor column index");
             col[i][a] = (int) c - 1;
+            if (append) {
+                if (used[col[i][a]]) shared = 1;
+                used[col[i][a]] = 1;
+            }
         }
     }
 
@@ -112,19 +138,21 @@ SEXP mln_gh(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
     double *lb = REAL(VECTOR_ELT(ans, 0)), *lbb = REAL(VECTOR_ELT(ans, 1));
     memset(lb, 0, sizeof(double) * p);
     memset(lbb, 0, sizeof(double) * p * p);
-    double *trace = NULL, **dH = NULL;
+    double *trace = NULL, **dH = NULL, **total = NULL;
     if (order == 1) {
         SET_VECTOR_ELT(ans, 2, Rf_allocVector(REALSXP, m));
         trace = REAL(VECTOR_ELT(ans, 2));
         memset(trace, 0, sizeof(double) * m);
     } else if (order == 2) {
-        SET_VECTOR_ELT(ans, 2, Rf_allocVector(VECSXP, m));
+        SET_VECTOR_ELT(ans, 2, append ? VECTOR_ELT(store, 0) : Rf_allocVector(VECSXP, m));
         SEXP dst = VECTOR_ELT(ans, 2);
-        dH = (double **) R_alloc(m, sizeof(double *));
-        for (int l = 0; l < m; l++) {
-            SET_VECTOR_ELT(dst, l, Rf_allocMatrix(REALSXP, p, p));
-            dH[l] = REAL(VECTOR_ELT(dst, l));
-            memset(dH[l], 0, sizeof(double) * p * p);
+        if (!Rf_isNull(store) && !append) SET_VECTOR_ELT(store, 0, dst);
+        dH = derivative_matrices(dst, m, p, !append);
+        if (shared) {
+            total = dH;
+            if (Rf_isNull(VECTOR_ELT(store, 1)))
+                SET_VECTOR_ELT(store, 1, Rf_allocVector(VECSXP, m));
+            dH = derivative_matrices(VECTOR_ELT(store, 1), m, p, 1);
         }
     }
 
@@ -209,6 +237,48 @@ SEXP mln_gh(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
         for (size_t a = 0; a < K * n; a++)
             for (int l = 0; l < m; l++) trace[l] += tV[a] * deta[a * m + l];
     }
+    if (total) {
+        for (int l = 0; l < m; l++)
+            for (size_t j = 0; j < (size_t) p * p; j++)
+                total[l][j] += dH[l][j];
+    }
     UNPROTECT(1);
+    return ans;
+}
+
+SEXP mln_gh(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
+            SEXP deriv, SEXP fh)
+{
+    if (TYPEOF(deriv) != INTSXP || XLENGTH(deriv) != 1)
+        Rf_error("Expected a derivative order");
+    return coefficient_derivatives(X, jj, l1, l2, l3, d1b, INTEGER(deriv)[0], fh,
+                                   R_NilValue);
+}
+
+/* Never modify matrices exposed to R. Each private handle transfers its
+   R-managed storage exactly once, even if an interrupt aborts the next
+   block. Only the final call returns the matrices themselves. The address
+   is a validity token, not a pointer to allocated memory. */
+SEXP mln_gh_accumulate(SEXP X, SEXP jj, SEXP l1, SEXP l2, SEXP l3, SEXP d1b,
+                       SEXP state, SEXP last)
+{
+    static char token;
+    SEXP store;
+    if (TYPEOF(last) != LGLSXP || XLENGTH(last) != 1 || LOGICAL(last)[0] == NA_LOGICAL)
+        Rf_error("Expected a final block flag");
+    if (Rf_isNull(state)) {
+        store = PROTECT(Rf_allocVector(VECSXP, 2));
+    } else {
+        if (TYPEOF(state) != EXTPTRSXP || R_ExternalPtrAddr(state) != &token)
+            Rf_error("Invalid or expired derivative accumulator");
+        store = PROTECT(R_ExternalPtrProtected(state));
+        R_ClearExternalPtr(state);
+        R_SetExternalPtrProtected(state, R_NilValue);
+    }
+    SEXP ans = PROTECT(coefficient_derivatives(X, jj, l1, l2, l3, d1b, 2,
+                                               R_NilValue, store));
+    if (!LOGICAL(last)[0])
+        SET_VECTOR_ELT(ans, 2, R_MakeExternalPtr(&token, R_NilValue, store));
+    UNPROTECT(2);
     return ans;
 }
