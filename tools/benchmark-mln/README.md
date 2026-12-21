@@ -26,6 +26,9 @@ with REML, NCV and QNCV, including signed integration in batches.
 selection, predictive accuracy and integration error.
 [Stage 8e](stage8e/README.md) compares null fits, complete EFS timings
 and numerical agreement after refining the intercept-only model.
+[Stage 8f](stage8f/README.md) profiles EFS iterations at four and five
+factors and separates the costs of likelihood, score and Hessian
+calculations at 30 and 70 categories.
 
 ## Results
 
