@@ -2,29 +2,44 @@
 #'
 #' Draw responses from [betabinomial()], [zibeta_binomial()], [multinomial()],
 #' [multinomial_logistic_normal()] or [dirmult()] with one trial total per
-#' prediction row.
+#' prediction row. For [multinomial_long()] and [dirmult_long()], supply
+#' one total per group.
 #'
 #' @param object A fitted `gam` using one of these families.
 #' @param draws Finite numeric matrix, one coefficient vector per row. Supply
 #'   columns in the order of `coef(object)` or name them by coefficient.
 #' @param newdata Optional prediction data frame. Without it, predictions use
 #'   the fitted rows, excluding observations omitted during fitting.
-#' @param totals Nonnegative integer counts, one per prediction row. Required
+#' @param group,category For long families, identifiers for each row of
+#'   `newdata`. Supply every category once in each group.
+#' @param totals Nonnegative integer counts, one per prediction row or, for
+#'   long families, one per group in order of first appearance. Required
 #'   with `newdata`. Otherwise the observed totals are used unless overridden.
 #'
 #' @details Use posterior coefficient draws for posterior predictive samples.
 #'   Repeating the fitted coefficients instead isolates response variability.
 #'   Case weights affect estimation only. The raw generator interface used by
 #'   gratia 0.12.1 cannot pass trial totals separately from case weights.
-#'   This function uses the generators from the [family diagnostics][family_diagnostics]
-#'   and applies formula offsets once. For [multinomial_logistic_normal()], each
-#'   draw first samples new latent proportions and then a multinomial count
+#'   This function uses the joint generators from the
+#'   [family diagnostics][family_diagnostics] and applies formula offsets
+#'   once. Predictions condition on the effects represented in each
+#'   coefficient vector. For [multinomial_logistic_normal()], each draw
+#'   first samples new latent proportions and then a multinomial count
 #'   vector for each row. Set the random seed before calling.
 #'
+#'   For Dirichlet-multinomial counts, a finite log concentration can
+#'   overflow or underflow when exponentiated. At overflow, the draw uses
+#'   the limiting multinomial distribution. At underflow, one category
+#'   sampled according to the mean probabilities receives the whole total.
+#'   These limits apply separately to each group and draw. See
+#'   [dirmult_long()] for cautions about inference near the boundaries.
+#'
 #' @return For beta-binomial families, a matrix of successes with observations
-#'   in rows and draws in columns. For the multinomial families, an array
-#'   indexed by observation, category and draw. Missing predictor values give
-#'   missing draws for that row.
+#'   in rows and draws in columns. For multinomial and Dirichlet-multinomial
+#'   families, an array indexed by observation, category and draw. Missing
+#'   predictor values give missing draws for that row. Long families require
+#'   complete predictions and return a matrix with a row per input row and
+#'   a column per draw. Each group sums to its specified total.
 #' @export
 #' @examples
 #' set.seed(522)
@@ -34,21 +49,44 @@
 #'                  family = betabinomial(), method = "REML", data = d)
 #' draws <- rbind(coef(fit), coef(fit))
 #' grouped_response_draws(fit, draws, d[3:1, ], totals = c(5, 10, 20))
-grouped_response_draws <- function(object, draws, newdata = NULL, totals = NULL) {
+#'
+#' # Interleave two samples and draw counts at new totals.
+#' x <- data.frame(site = rep(1:4, 3), taxon = factor(rep(letters[1:3], each = 4)),
+#'                 count = c(2, 1, 3, 0, 0, 2, 1, 3, 4, 1, 2, 2))
+#' m <- mgcv::gam(count ~ taxon, family = multinomial_long(x$site, x$taxon),
+#'                data = x, method = "REML")
+#' nd <- x[x$site <= 2, c("site", "taxon")]
+#' sim <- grouped_response_draws(m, rbind(coef(m), coef(m)), newdata = nd,
+#'                               group = nd$site, category = nd$taxon,
+#'                               totals = c(15, 20))
+#' rowsum(sim, nd$site, reorder = FALSE)
+grouped_response_draws <- function(object, draws, newdata = NULL, totals = NULL,
+                                   group = NULL, category = NULL) {
   f <- object$family
   if (!inherits(object, "gam") || !is.function(f$gratia_diagnostics) ||
       !f$family %in% c("betabinomial", "zibeta_binomial", "multinomial",
-                       "multinomial_logistic_normal", "dirmult"))
+                       "multinomial_logistic_normal", "dirmult",
+                       "multinomial_long", "dirmult_long"))
     stop("Expected an inlaws grouped count model", call. = FALSE)
   b <- stats::coef(object)
   if (!is.matrix(draws) || !is.numeric(draws) || !nrow(draws) ||
       ncol(draws) != length(b) || any(!is.finite(draws)))
     stop("Supply a finite matrix of coefficient draws, one draw per row", call. = FALSE)
-  if (!is.null(colnames(draws)) && !identical(colnames(draws), names(b))) {
-    if (anyDuplicated(names(b)) || !setequal(names(b), colnames(draws)))
-      stop("Column names of draws must match the fitted coefficients", call. = FALSE)
-    draws <- draws[, names(b), drop = FALSE]
+  if (!is.null(colnames(draws))) {
+    if (anyNA(names(b)) || any(!nzchar(names(b))) || anyDuplicated(names(b)) ||
+        anyDuplicated(colnames(draws)) || !setequal(names(b), colnames(draws)))
+      stop("Column names of draws must match the fitted coefficients exactly once",
+           call. = FALSE)
+    if (!identical(colnames(draws), names(b))) draws <- draws[, names(b), drop = FALSE]
   }
+
+  if (is.function(f$gratia_grouped)) {
+    context <- f$gratia_grouped(object, newdata, group, category, totals)
+    n <- if (is.null(newdata)) NROW(object$y) else nrow(newdata)
+    return(vapply(seq_len(nrow(draws)), function(i) context$draw(draws[i, ]), numeric(n)))
+  }
+  if (!is.null(group) || !is.null(category))
+    stop("Only supply group and category with a long family", call. = FALSE)
 
   binary <- f$family %in% c("betabinomial", "zibeta_binomial")
   training <- is.null(newdata)

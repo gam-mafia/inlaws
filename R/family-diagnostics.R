@@ -26,7 +26,7 @@
 #'   `zibeta_binomial()`, the chance of observing zero includes zeros from both
 #'   parts of the model. The cumulative probability just below zero is zero.
 #'   CDFs and quantiles use bounded blocks of beta-binomial probabilities,
-#'   including for [dirmult()] margins. A tail sum requiring more than
+#'   including for [dirmult()] and [dirmult_long()] margins. A tail sum requiring more than
 #'   one million terms raises an error. Short tails remain available for
 #'   larger groups with integer totals up to `2^53`.
 #'
@@ -62,6 +62,14 @@
 #'   variances and CDFs that account for variation in the latent proportions
 #'   and multinomial sampling. Joint simulations draw new proportions and
 #'   preserve the observed row totals.
+#'
+#'   For [multinomial_long()] and [dirmult_long()], each group contributes
+#'   a single deviance residual to `residuals(fit)`. Diagnostic plots use
+#'   one value per category in the original row order. The margins are
+#'   binomial for multinomial counts and beta-binomial for Dirichlet-multinomial
+#'   counts. The former supply signed marginal deviance residuals. The latter
+#'   default to randomised quantile residuals in gratia. Both simulate all
+#'   categories together at the observed total, preserving dependence.
 #'
 #'   For [logistic_normal()], diagnostics provide arithmetic response means, marginal
 #'   variances and CDFs, and joint simulation. The moments and CDFs for three
@@ -276,7 +284,6 @@ NULL
     if (kind %in% c("dirichlet", "dirmult")) {
       pars <- if (is.null(eta)) mu else eta
       pr <- .dirichlet_parameters(pars)
-      a <- pr$mu * pr$phi
       # A dominant component can round to one. Sum the remaining
       # components directly for those rows to preserve the complement.
       rest <- 1 - pr$mu
@@ -286,7 +293,6 @@ NULL
         others[dominant] <- 0
         rest[dominant] <- rowSums(others)[dominant[, 1L]]
       }
-      b <- rest * pr$phi
       out$independent <- FALSE
       out$joint_available <- TRUE
       out$dependence_reason <- "Response columns share a fixed row sum."
@@ -294,6 +300,8 @@ NULL
       out$mean <- pr$mu
       out$variance <- pr$mu * rest / (1 + pr$phi)
       if (kind == "dirichlet") {
+        a <- pr$mu * pr$phi
+        b <- rest * pr$phi
         out$continuous <- TRUE
         out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
           stats::pbeta(q, a, b, log.p = log_p, lower.tail = lower_tail)
@@ -301,17 +309,19 @@ NULL
       } else {
         if (!is.matrix(y) || NROW(y) != NROW(mu) || NCOL(y) != NCOL(pr$mu))
           stop("Dirichlet-multinomial diagnostics require the response count matrix", call. = FALSE)
+        if (any(!is.finite(pars[, NCOL(pars)])) || any(!is.finite(pr$mu)))
+          stop("Dirichlet-multinomial diagnostics require finite log concentration and valid probabilities",
+               call. = FALSE)
         total <- rowSums(y)
         out$mean <- pr$mu * total
         out$variance <- pr$mu * rest * total * (1 + (total - 1) / (1 + pr$phi))
-        margins <- .inlaws_bb_distribution(as.vector(pr$mu), rep(pr$phi, NCOL(pr$mu)),
-          rep(total, NCOL(pr$mu)), as.vector(pr$logmu - log(rest)))
+        cdf <- .inlaws_dirmult_cdf(pr, rest, total)
         out$cdf <- function(q, log_p = FALSE, lower_tail = TRUE)
-          matrix(margins$cdf(q, log_p, lower_tail), NROW(mu))
+          matrix(cdf(q, log_p, lower_tail), NROW(mu))
         out$cdf_left <- function(q, log_p = FALSE, lower_tail = TRUE)
-          matrix(margins$cdf_left(q, log_p, lower_tail), NROW(mu))
+          matrix(cdf(ceiling(q) - 1, log_p, lower_tail), NROW(mu))
         out$rd <- function() {
-          probabilities <- .inlaws_dirichlet_draw(a, pr$logmu)
+          probabilities <- .inlaws_dirmult_probabilities(pr$mu, pr$logmu, pr$phi)
           dimnames(probabilities) <- dimnames(y)
           .inlaws_multinomial_draw(probabilities, total)
         }
@@ -358,6 +368,43 @@ NULL
     stop("Beta-binomial diagnostics require one trial total per observation", call. = FALSE)
   d <- .zibb_distribution(p, phi, 0, trials, cbind(logit, log(phi), -Inf))
   d[c("mean", "variance", "cdf", "cdf_left", "qf", "rd")]
+}
+
+.inlaws_dirmult_cdf <- function(pr, rest, total) {
+  phi <- rep(pr$phi, ncol(pr$mu))
+  trials <- rep(total, ncol(pr$mu))
+  regular <- is.finite(phi) & phi > 0
+  if (any(regular)) {
+    bb <- .inlaws_bb_distribution(pr$mu[regular], phi[regular], trials[regular],
+      pr$logmu[regular] - log(rest[regular]))$cdf
+    if (all(regular)) return(bb)
+  }
+
+  # At infinite concentration the margins are binomial. At zero they
+  # are the total times Bernoulli(p). A zero total stays a point mass.
+  n <- trials[!regular]
+  if (any(!is.finite(n) | n < 0 | n != floor(n) | n > 2^53))
+    stop("Dirichlet-multinomial diagnostics require integer totals up to 2^53", call. = FALSE)
+  scale <- ifelse(phi[!regular] == 0, pmax(1, n), 1)
+  limit <- .multinomial_margin_cdf(pr$mu[!regular], rest[!regular], n / scale)
+  function(q, log_p = FALSE, lower_tail = TRUE) {
+    q <- rep_len(floor(q), length(phi))
+    result <- numeric(length(phi))
+    if (any(regular)) result[regular] <- bb(q[regular], log_p, lower_tail)
+    result[!regular] <- limit(q[!regular] / scale, log_p, lower_tail)
+    result
+  }
+}
+
+.inlaws_dirmult_probabilities <- function(p, logp, phi) {
+  # Overflow of exp(log concentration) removes the Dirichlet variation
+  # for just those groups. Underflow uses the single winner below.
+  draw <- is.finite(phi)
+  if (all(draw)) return(.inlaws_dirichlet_draw(p * phi, logp))
+  if (any(draw))
+    p[draw, ] <- .inlaws_dirichlet_draw(p[draw, , drop = FALSE] * phi[draw],
+      logp[draw, , drop = FALSE])
+  p
 }
 
 .inlaws_dirichlet_draw <- function(a, log_mu) {

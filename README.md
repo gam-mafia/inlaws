@@ -49,6 +49,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Multinomial with one row per category | `multinomial_long()` |
 | Multinomial logistic-normal | `multinomial_logistic_normal()` |
 | Dirichlet-multinomial | `dirmult()`, `dirichlet_multinomial()` |
+| Dirichlet-multinomial with one row per category | `dirmult_long()` |
 | Logistic-normal | `logistic_normal()` |
 | Generalized Poisson | `gpoisson()` |
 | Zero-inflated Poisson | `zipoisson()` |
@@ -352,6 +353,34 @@ distribution at fitted parameters, including response moments and count or
 endpoint masses. Multivariate families retain response-column dependence in
 joint draws. Constructing and fitting inlaws families does not require gratia.
 See `?family_diagnostics` for moment conditions and componentwise checks.
+
+For `multinomial_long()` and `dirmult_long()`, each sample contributes one
+deviance residual to `residuals(fit)`. Diagnostic plots use the count margins,
+one per category row. Simulating the entire sample preserves its total.
+Use `grouped_response_draws()` for joint draws at supplied coefficients.
+With new data, supply all categories and a total for each sample in order
+of first appearance.
+
+When samples are independent, `n_compositions(fit)` counts the samples
+with positive weight. Use `composition_bic(wide, long)` to compare models
+on that basis. The standard `BIC()` counts design rows, which depend on
+the layout. For whole-group jackknife fits, `long_jackknife_covariance(fit)`
+extracts the deletion covariance before the correction for smoothing bias.
+By default that correction depends on the units and coding of the
+coefficients. To base it on fitted category probabilities, try
+`long_nei(group, category, jackknife = TRUE, jackknife_scale = "probability")`.
+Both long-format prediction helpers accept `se.fit = TRUE, unconditional = TRUE`
+to include smoothing parameter uncertainty when available.
+
+With a version of gratia that supports the `gratia_grouped()` callback,
+`gratia::fitted_values(fit)` returns category probabilities and
+`gratia::fitted_values(fit, quantity = "expectation")` returns expected counts.
+`gratia::posterior_samples(fit)` and `gratia::appraise(fit, ppcheck = TRUE)`
+draw counts jointly. These predictions condition on fitted random effects.
+For `dirmult_long()`, `gratia::fitted_values(fit, scale = "link")` and
+`gratia::fitted_samples(fit, scale = "link")` report the category logit
+and the group's log concentration. Both ordinary and scalable residual
+plots use the fitted category probability on the horizontal axis.
 
 Censored families use observed intervals for PIT and quantile residuals.
 Traditional simulated QQ or worm references need the known observation rule:

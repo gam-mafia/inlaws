@@ -99,8 +99,14 @@ expect_error(gam(count ~ taxon, family = fam, data = bad), "integer")
 bad$count <- d$count
 bad$count[bad$id == 1] <- 0
 expect_error(gam(count ~ taxon, family = fam, data = bad), "positive finite count")
-setup <- gam(count ~ taxon, family = fam, data = d, fit = FALSE)
-for (method in c("NCV", "QNCV")) {
-  expect_error(gam(count ~ taxon, family = fam, data = d, method = method), "whole-group")
-  expect_error(gam(G = setup, method = method), "whole-group")
-}
+
+# Splitting the rows of each sample across predict.gam() blocks must
+# give the same conditional probabilities and standard errors.
+blocks <- d[rep(seq_len(nrow(d)), 3L), ]
+blocks$id <- blocks$id + rep(0:2, each = nrow(d)) * n
+blocks <- blocks[order(blocks$taxon, blocks$id), ]
+pred <- predict_multinomial_long(fit, blocks, blocks$id, blocks$taxon, TRUE)
+ordering <- order(d$taxon, d$id)
+ref <- matrix(ordering, nrow = n)[rep(seq_len(n), 3L), ]
+expect_max_error(pred$fit, pr$fit[ref], 1e-10)
+expect_max_error(pred$se.fit, pr$se.fit[ref], 1e-10)

@@ -16,5 +16,12 @@
 ^tools/run-tests[.]R$
 ^tools/check-family-coverage[.]R$
 ^tools/multinomial-rr[.]R$
+^tools/long-jackknife-coverage[.]R$
+^tools/long-jackknife-study[.]R$
+^tools/long-smoothing$
+^tools/long-unpenalised$
+^tools/long-fixed-penalty$
+^tools/long-selected$
+^tools/long-strength$
 ^tools/secondary-tests$
 ^tools/benchmark-mln$
