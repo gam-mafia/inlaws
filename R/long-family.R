@@ -16,6 +16,12 @@
     ncv = .ml_ncv, expand.nei = .ml_expand_nei, check.groups = .ml_check_groups,
     postproc = expression({
       object <- object$family$finish(object, G)
+      object$long.separated <- G$long.separated
+      if (object$family$nlp == 1L) {
+        object$family$gratia_mh_unavailable <- if (isTRUE(G$long.separated))
+          paste0("Logit separation gives an improper posterior under a flat ",
+                 "prior on the unpenalised effects.")
+      }
       if (!is.null(nei) && !is.null(object$NCV))
         object <- object$family$sum.ncv(object, nei)
       if (isTRUE(nei$group.jackknife))
@@ -91,13 +97,19 @@
   # gam(G = ..., sp = 0) encodes zero as a log multiplier of -30.
   zero <- fixed & G$lsp0 == -30
   np <- length(G$pP$S)
-  if (np && any(G$pP$sp == 0))
-    zero[seq_len(np)] <- zero[seq_len(np)] |
-      drop(abs(G$pP$L) %*% as.numeric(G$pP$sp == 0)) > 0
+  # Direct fits retain the supplied multipliers. Prefer these where
+  # possible since a positive multiplier may itself equal exp(-30).
+  if (np && length(G$pP$sp)) {
+    L <- abs(G$pP$L)
+    i <- seq_len(np)
+    zero[i] <- (zero[i] & drop(L %*% as.numeric(G$pP$sp < 0)) > 0) |
+      drop(L %*% as.numeric(G$pP$sp == 0)) > 0
+  }
   for (sm in G$smooth) {
-    if (!any(sm$sp == 0)) next
+    if (!any(sm$sp >= 0)) next
     i <- np + seq.int(sm$first.sp, sm$last.sp)
-    if (length(i) == length(sm$sp)) zero[i] <- zero[i] | sm$sp == 0
+    if (length(i) == length(sm$sp))
+      zero[i] <- (zero[i] & sm$sp < 0) | sm$sp == 0
   }
   if (!any(zero)) return(E)
   if (all(zero)) return(NULL)
@@ -121,20 +133,107 @@
   rows <- G$family$index$row
   active <- data$w > 0
   n <- sum(active) * (ncol(rows) - 1L)
+  observed <- rows[active, , drop = FALSE]
+  first <- max.col(data$counts[active, , drop = FALSE], ties.method = "first")
+  swap <- cbind(seq_along(first), first)
+  ref <- observed[swap]
+  observed[swap] <- observed[, 1L]
+  observed[, 1L] <- ref
+  zero <- which(G$y[observed[, -1L, drop = FALSE]] == 0)
   phi <- if (length(jj) == 2L) rows[active & rowSums(data$counts) > 1, 1L]
   Z <- matrix(0, n + length(phi), p)
   k <- jj[[1L]]
-  Z[seq_len(n), k] <- .long_contrasts(X, rows[active, , drop = FALSE], k)
+  Z[seq_len(n), k] <- .long_contrasts(X, observed, k)
   if (length(phi)) {
     k <- jj[[2L]]
     Z[n + seq_along(phi), k] <- X[phi, k, drop = FALSE]
   }
   # The default (non-LAPACK) QR compares the residual norm of each
   # column with its original norm, so changes of units are harmless.
-  if (!p || qr(rbind(Z, .long_penalty_root(G)), tol = sqrt(.Machine$double.eps))$rank < p)
+  design <- qr(rbind(Z, .long_penalty_root(G)), tol = sqrt(.Machine$double.eps))
+  if (!p || design$rank < p)
     stop("The model is not identifiable. Unpenalised logit effects must vary within ",
          "positive-weight groups and give independent category contrasts.",
          if (length(phi)) paste0(" Check concentration effects using only ",
                                  "positive-weight groups with totals above one."),
          call. = FALSE)
+  separated <- .long_separation(design, zero)
+  if (is.na(separated))
+    warning("The logit separation check was numerically inconclusive.", call. = FALSE)
+  else if (separated)
+    warning("Logit separation detected. The penalised likelihood has no finite ",
+            "maximiser. Coefficients and standard errors may be unreliable.",
+            call. = FALSE)
+  list(long.separated = separated)
+}
+
+# In each group compare the other logits with a category that occurs.
+# Positive counts must tie along a separating direction. Zero-count
+# categories can fall behind, at least one strictly. This increases the
+# mass in either family if the concentration and penalty stay fixed.
+.long_separation <- function(design, zero) {
+  if (!length(zero)) return(FALSE)
+  # Q spans the attainable changes to logits, log concentration and
+  # penalty roots together, independent of the units of the covariates.
+  Q <- qr.Q(design)
+  # A very small nonzero row may still rule out a direction. Rescale
+  # rows individually, leaving round-off on zero rows alone.
+  scale <- sqrt(rowSums(Q^2))
+  scale[scale <= 10 * ncol(Q) * .Machine$double.eps] <- 1
+  Q <- Q / scale
+  B <- -Q[zero, , drop = FALSE]
+  equal <- Q[-zero, , drop = FALSE]
+  # Resolve nearby, distinct covariates without treating numerical
+  # round-off as an additional independent constraint.
+  tol <- .Machine$double.eps^0.75
+  if (nrow(equal)) {
+    decomp <- svd(equal, nu = 0, nv = ncol(Q))
+    rank <- sum(decomp$d > tol)
+    if (rank == ncol(Q)) return(FALSE)
+    B <- B %*% decomp$v[, seq.int(rank + 1L, ncol(Q)), drop = FALSE]
+  }
+  # Remove structurally tied rows before normalising the inequalities.
+  size <- sqrt(rowSums(B^2))
+  keep <- size > tol
+  if (!any(keep)) return(FALSE)
+  B <- B[keep, , drop = FALSE] / size[keep]
+  .long_separating_cone(B, tol)
+}
+
+# Project v = mean of the rows of B onto {u : B u >= 0}. Any separating
+# direction has positive inner product with v, so separation is equivalent
+# to a nonzero projection. Its dual minimises ||v + B' a|| for a >= 0.
+# Use a nonnegative least squares active set, solving only for the rows
+# that bind. Check the resulting direction before declaring separation.
+.long_separating_cone <- function(B, tol) {
+  v <- colMeans(B)
+  u <- v
+  active <- integer()
+  a <- numeric()
+  for (iteration in seq_len(10L * ncol(B) + 10L)) {
+    gap <- drop(B %*% u)
+    if (max(abs(gap)) <= tol) return(FALSE)
+    if (min(gap) >= -tol && max(gap) > tol) return(TRUE)
+    j <- which.min(gap)
+    if (j %in% active || length(active) >= ncol(B)) return(NA)
+    active <- c(active, j)
+    a <- c(a, 0)
+    repeat {
+      A <- t(B[active, , drop = FALSE])
+      fit <- qr(A, tol = tol)
+      if (fit$rank < length(active)) return(NA)
+      b <- qr.coef(fit, -v)
+      if (all(b > 0)) break
+      # Step as far towards the unconstrained solution as feasible,
+      # discard the first coefficient to reach zero and solve again.
+      if (any(a == 0 & b <= 0)) return(NA)
+      step <- ifelse(b <= 0, a / (a - b), Inf)
+      k <- which.min(step)
+      a <- (a + step[k] * (b - a))[-k]
+      active <- active[-k]
+    }
+    a <- b
+    u <- v + drop(A %*% a)
+  }
+  NA
 }

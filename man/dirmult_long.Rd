@@ -76,6 +76,13 @@ checks the category contrasts and concentration design together with
 their penalties. See \code{\link[=multinomial_long]{multinomial_long()}} for constraints on smooths.
 Filter complete groups before constructing the family.
 
+The full-data logit separation check described in \code{\link[=multinomial_long]{multinomial_long()}}
+holds concentration fixed for groups with totals above one. Separation
+increases the probability of the observed counts at unchanged penalty,
+so a finite maximiser cannot exist. Check \code{fit$long.separated} before
+interpreting coefficients or standard errors. This check is separate
+from the concentration boundary warnings below.
+
 Use \code{method = "REML"}, \code{"NCV"} or \code{"QNCV"} with BFGS for smoothing
 selection. For NCV and QNCV, the default omits each complete group in
 turn. Use \code{\link[=long_nei]{long_nei()}} for custom neighbourhoods or whole-group

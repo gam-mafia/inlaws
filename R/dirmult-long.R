@@ -34,6 +34,13 @@
 #' their penalties. See [multinomial_long()] for constraints on smooths.
 #' Filter complete groups before constructing the family.
 #'
+#' The full-data logit separation check described in [multinomial_long()]
+#' holds concentration fixed for groups with totals above one. Separation
+#' increases the probability of the observed counts at unchanged penalty,
+#' so a finite maximiser cannot exist. Check `fit$long.separated` before
+#' interpreting coefficients or standard errors. This check is separate
+#' from the concentration boundary warnings below.
+#'
 #' Use `method = "REML"`, `"NCV"` or `"QNCV"` with BFGS for smoothing
 #' selection. For NCV and QNCV, the default omits each complete group in
 #' turn. Use [long_nei()] for custom neighbourhoods or whole-group
@@ -151,7 +158,6 @@ dirmult_long <- function(group, category) {
     stop("Concentration predictors and offsets must be constant within each group",
          call. = FALSE)
   .long_check_rank(G, data)
-  list()
 }
 
 # Take differences against the first category before calling the wide

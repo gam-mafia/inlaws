@@ -57,8 +57,10 @@
   the original row order. Diagnostic plots use signed marginal residuals
   and joint simulations at the observed totals. The family checks that
   category contrasts and penalties together identify the model. Both
-  long families sum scores across neighbourhoods and account for repeated
-  predictions of the same group when calculating smoothing uncertainty.
+  long families warn about unpenalised logit separation and record the
+  result in `fit$long.separated`. They sum scores across neighbourhoods
+  and account for repeated predictions of the same group when calculating
+  smoothing uncertainty.
   Use `long_jackknife_covariance()` to inspect the deletion covariance
   before the correction for smoothing bias, which depends on the units
   and coding of the coefficients. The experimental

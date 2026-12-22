@@ -64,6 +64,26 @@
 #' Alternatively, `select = TRUE` can penalise the null space. A
 #' penalty determines effects that the counts alone cannot identify.
 #'
+#' Before fitting, the family checks for logit separation in the full
+#' data. Along a separating direction, all categories observed in a
+#' positive-weight group have the same change in logit. Other logits in
+#' that group change by at most this amount. At least one zero-count
+#' logit in the data changes by strictly less. The penalty stays fixed.
+#' The likelihood then keeps increasing along this direction, even with
+#' a full-rank design. Fixed offsets do not affect the check.
+#'
+#' A warning and `fit$long.separated = TRUE` indicate separation.
+#' The fit is returned if optimisation succeeds, but its coefficients and
+#' standard errors are unreliable. Inspect the counts and consider a
+#' simpler model or a penalty on the separating effects. The numerical
+#' check returns `FALSE` if no direction is detected or `NA` with a
+#' warning if inconclusive. It does not check individual NCV deletions.
+#' When reusing a setup via `gam(G = ...)`, mgcv encodes a fixed zero
+#' as `exp(-30)`. The rank and separation checks treat this value as zero
+#' when the original multiplier is unavailable.
+#' Where supported, gratia disables Metropolis-Hastings sampling for
+#' separated fits. [mgcv::gam.mh()] bypasses this safeguard.
+#'
 #' Fit with `method = "REML"`, `"NCV"` or `"QNCV"`. All three use BFGS
 #' for smoothing selection. For offsets on new data use `offset()` in the
 #' formula.
@@ -205,7 +225,6 @@ multinomial_long <- function(group, category) {
   if (!is.null(attr(G$X, "lpi")) || is.list(G$offset))
     stop("Use a single formula with multinomial_long", call. = FALSE)
   .long_check_rank(G, .long_validate(G))
-  list()
 }
 
 .ml_initial <- function(y, X, wt, offset, E, index) {
