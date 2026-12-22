@@ -21,10 +21,10 @@ jobs:
           - {os: macos-latest, r: 'release'}
           - {os: windows-latest, r: 'release'}
           - {os: ubuntu-latest, r: 'devel', http-user-agent: 'release'}
-          # Pin one integration job to gratia v0.12.1. Other jobs follow CRAN.
+          # Pin one integration job to gratia v0.12.2. Other jobs follow CRAN.
           - os: ubuntu-latest
             r: 'release'
-            gratia: gavinsimpson/gratia@3728082a2eb6e9fc69c70f6782d29eb34800fba4
+            gratia: gavinsimpson/gratia@882478abf00f5f30bed035523c63a38828a6c22c
           - {os: ubuntu-latest, r: 'oldrel-1'}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -52,7 +52,7 @@ jobs:
         run: |
           required <- c("appraise", "quantile_residuals", "log_lik",
                         "posterior_samples", "dharma_residuals", "qq_plot", "worm_plot")
-          stopifnot(packageVersion("gratia") == "0.12.1",
+          stopifnot(packageVersion("gratia") == "0.12.2",
                     all(required %in% getNamespaceExports("gratia")),
                     exists("extend_family_distribution", asNamespace("gratia"), inherits = FALSE))
       - name: Check family inventory and documentation
