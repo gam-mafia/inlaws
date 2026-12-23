@@ -155,6 +155,45 @@ expect_error(fit(list(count ~ taxon, ~ 0)), "category formula")
 expect_error(fit(list(count ~ taxon + depth, ~ 1)), "vary within")
 expect_error(fit(list(count ~ taxon, ~ taxon)), "constant within")
 expect_error(fit(list(count ~ taxon, ~ offset(off))), "constant within")
+
+# Reproduce round-off in repeated design rows independently of the BLAS.
+# Perturb the predictor and offset on different non-reference categories.
+form <- list(count ~ taxon + offset(off), ~ temp + offset(phi_off))
+exact <- fit(form)
+near <- transform(d, temp = temp + (taxon == "b") * 8 * .Machine$double.eps,
+                  phi_off = phi_off + (taxon == "c") * 8 * .Machine$double.eps)
+rounded <- fit(form, near)
+expect_numeric_equal(coef(rounded), coef(exact), 1e-10)
+expected <- predict_dirmult_long(exact, se.fit = TRUE)
+actual <- predict_dirmult_long(exact, near, near$site, near$taxon, se.fit = TRUE)
+ref <- fam$index$row[fam$index$id, 1L]
+for (field in c("fit", "se.fit")) {
+  expect_numeric_equal(actual[[field]], expected[[field]], 1e-12)
+  expect_true(all(actual[[field]][, 2L] == actual[[field]][ref, 2L]))
+}
+
+# A large offset can nearly cancel the intercept. Check round-off on the
+# scale of the offset even when the resulting log concentration is small.
+shifted <- transform(d, phi_off = phi_off + 500 + (taxon == "b") * 1e-12)
+model <- fit(form, shifted)
+pr <- predict_dirmult_long(model, shifted, shifted$site, shifted$taxon)
+expect_numeric_equal(pr, predict_dirmult_long(model, se.fit = TRUE)$fit, 1e-12)
+
+# Even small genuine changes must fail. A compensating offset keeps the
+# fitted link constant, so prediction must check the design separately.
+bad <- d
+bad$phi_off[1L] <- bad$phi_off[1L] + 1e-10
+expect_error(fit(form, bad), "constant within")
+expect_error(predict_dirmult_long(exact, bad, bad$site, bad$taxon), "constant within")
+bad <- d
+bad$temp[1L] <- bad$temp[1L] + 1e-10
+expect_error(fit(form, bad), "constant within")
+bad$phi_off[1L] <- bad$phi_off[1L] - 1e-10 * coef(exact)["temp.1"]
+expect_error(predict_dirmult_long(exact, bad, bad$site, bad$taxon), "constant within")
+bad_fit <- exact
+bad_fit$linear.predictors[1L, 2L] <- bad_fit$linear.predictors[1L, 2L] + 1e-10
+expect_error(predict_dirmult_long(bad_fit, se.fit = TRUE), "constant within")
+
 bad <- d
 bad$w[1L] <- bad$w[1L] + 1
 expect_error(fit(simple, bad), "same finite non-negative weight")

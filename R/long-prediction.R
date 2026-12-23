@@ -40,11 +40,16 @@
     if (nrow(X) != n || ncol(X) != length(b) || length(jj) != f$nlp || any(!is.finite(X)))
       stop("Prediction design does not match the model", call. = FALSE)
     if (f$nlp == 2L) {
-      ref <- index$row[index$id, 1L]
-      if (any(X[, jj[[2L]], drop = FALSE] != X[ref, jj[[2L]], drop = FALSE]) ||
-          any(base[, 2L] != base[ref, 2L]))
-        stop("Concentration predictors and offsets must be constant within each group",
-             call. = FALSE)
+      # Recover the offset from the link if mgcv omits it or a smooth adds one.
+      k <- jj[[2L]]
+      phi <- X[, k, drop = FALSE]
+      offsets <- attr(X, "model.offset")
+      off <- if (is.list(offsets) && length(offsets) >= 2L && is.null(attr(X, "offset"))) {
+        offsets[[2L]]
+      } else {
+        base[, 2L] - drop(phi %*% b[k])
+      }
+      .dml_check_concentration(phi, index, off, base[, 2L])
     }
     design <<- list(X = X, jj = jj)
     design
@@ -93,10 +98,15 @@
       se <- sqrt(pmax(0, rowSums((D %*% Vb[k, k, drop = FALSE]) * D)))
       if (quantity == "concentration") se <- exp(lp[, 2L] + log(se))
     }
-    if (quantity == "concentration" &&
-        (any(!is.finite(fit) | fit == 0) || any(!is.finite(se))))
-      warning("Concentration or its standard error is outside the numerical range. ",
-              "Use predict(..., type = 'link') for log concentration.", call. = FALSE)
+    if (quantity == "concentration") {
+      # Use the same category as the likelihood, retaining input row names.
+      ref <- index$row[index$id, 1L]
+      fit[] <- fit[ref]
+      if (!is.null(se)) se[] <- se[ref]
+      if (any(!is.finite(fit) | fit == 0) || any(!is.finite(se)))
+        warning("Concentration or its standard error is outside the numerical range. ",
+                "Use predict(..., type = 'link') for log concentration.", call. = FALSE)
+    }
     list(fit = fit, se.fit = se, parameter = parameter)
   }
   draw <- function(beta) {

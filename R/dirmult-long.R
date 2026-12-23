@@ -139,6 +139,24 @@ dirmult_long <- function(group, category) {
   ))
 }
 
+# BLAS operations on repeated smooth basis rows can differ by a few ulps.
+# Scale each comparison separately so a large offset cannot mask a change
+# in a covariate, and allow absolute round-off near zero.
+.dml_check_concentration <- function(x, index, offset = NULL, link = NULL) {
+  ref <- index$row[index$id, 1L]
+  differs <- function(a, b, scale = 1) {
+    tol <- 64 * .Machine$double.eps * pmax(1, abs(a), abs(b), scale)
+    any(!is.finite(a)) || any(abs(a - b) > tol)
+  }
+  # A large offset may nearly cancel the intercept on the link scale.
+  if (is.null(offset)) offset <- 0
+  if (differs(x, x[ref, , drop = FALSE]) ||
+      (length(offset) > 1L && differs(offset, offset[ref])) ||
+      (!is.null(link) && differs(link, link[ref], abs(offset))))
+    stop("Concentration predictors and offsets must be constant within each group",
+         call. = FALSE)
+}
+
 .dml_prepare <- function(G) {
   jj <- attr(G$X, "lpi")
   if (length(jj) != 2L || any(lengths(jj) == 0L) ||
@@ -149,14 +167,9 @@ dirmult_long <- function(group, category) {
   if (all(rowSums(data$counts)[data$w > 0] == 1))
     stop("Concentration is not identifiable when all informative totals equal one",
          call. = FALSE)
-  index <- G$family$index
-  ref <- index$row[index$id, 1L]
   phi <- G$X[, jj[[2L]], drop = FALSE]
-  if (length(G$offset) >= 2L && !is.null(G$offset[[2L]]))
-    phi <- cbind(phi, G$offset[[2L]])
-  if (any(phi != phi[ref, , drop = FALSE]))
-    stop("Concentration predictors and offsets must be constant within each group",
-         call. = FALSE)
+  off <- if (length(G$offset) >= 2L) G$offset[[2L]]
+  .dml_check_concentration(phi, G$family$index, off)
   .long_check_rank(G, data)
 }
 
