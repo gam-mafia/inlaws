@@ -25,7 +25,7 @@ distribution and its moments. Blended GEV, GPD,
 generalized gamma and log-logistic families report whether moments exist.
 Probability diagnostics remain available when a required moment is undefined.
 
-For \code{\link[=betabinomial]{betabinomial()}} and \code{\link[=zibeta_binomial]{zibeta_binomial()}}, model checks use the number
+For \code{\link[=beta_binomial]{beta_binomial()}} and \code{\link[=zibeta_binomial]{zibeta_binomial()}}, model checks use the number
 of successes. The trial totals come from the rows used to fit the model or
 from a two-column response in \code{y} that gives successes and failures. For
 \code{zibeta_binomial()}, the chance of observing zero includes zeros from both
@@ -35,7 +35,7 @@ including for \code{\link[=dirmult]{dirmult()}} and \code{\link[=dirmult_long]{d
 one million terms raises an error. Short tails remain available for
 larger groups with integer totals up to \code{2^53}.
 
-For \code{\link[=betals]{betals()}}, \code{\link[=betabinomial]{betabinomial()}} and \code{\link[=zibeta_binomial]{zibeta_binomial()}}, simulated QQ
+For \code{\link[=betals]{betals()}}, \code{\link[=beta_binomial]{beta_binomial()}} and \code{\link[=zibeta_binomial]{zibeta_binomial()}}, simulated QQ
 and worm plots compute deviance residuals from each simulated response.
 They keep the fitted precision, case weights, trial totals and any
 zero-inflation probabilities fixed. For grouped observations the

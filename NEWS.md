@@ -216,7 +216,7 @@
   Hurdle negative-binomial diagnostics and Pearson residuals preserve the
   positive-count variance even when the conditional mean rounds to one.
   NCV and QNCV are available for `dirichlet()`, `gpdlss()`, `nbls()`,
-  and `ordbeta()`, and QNCV is available for `betabinomial()` and
+  and `ordbeta()`, and QNCV is available for `beta_binomial()` and
   `clognormalls()`. `ordbeta()` supports ordinary and discrete `bam()`.
   The `predict_ordbeta()` helper exposes the response components.
   `dirmult()` has stable analytic derivatives through fourth order for REML
@@ -237,7 +237,7 @@
   `logistic_normal()`, `gratia::posterior_samples()` uses the full set of
   distribution parameters from each coefficient draw. Fitted Dirichlet
   generators retain the response column names. Heavy-tail families
-  report undefined moments explicitly. For `betals()` and `betabinomial()`,
+  report undefined moments explicitly. For `betals()` and `beta_binomial()`,
   simulated QQ and worm plots recompute deviance residuals for each draw.
   These families and `zibeta_binomial()` reuse fitted row deviances only
   while their inputs are unchanged. For `von_mises()` and `zibeta_binomial()`,
@@ -267,6 +267,10 @@
   Constant scale and shape predictors are supported with both REML optimizers.
 
 ## User visible changes
+
+* Renamed `betabinomial()` to `beta_binomial()` to match `zibeta_binomial()`.
+  `betabinomial()` remains an exported alias. Both names keep the family
+  identifier `"betabinomial"`.
 
 * `gratia::appraise()` now defaults to quantile residuals for `bgevlss()`,
   `egpdlss()`, `dirichlet()`, `dirmult()`, `logistic_normal()` and `zoibetals()`.

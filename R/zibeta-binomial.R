@@ -27,7 +27,7 @@
 #'   part of the model, so the count alone cannot tell you why it occurred.
 #'
 #' @section Preparing the data:
-#'   Use one row per group, as with [betabinomial()]. Supply the response in
+#'   Use one row per group, as with [beta_binomial()]. Supply the response in
 #'   either of these forms.
 #'
 #'   - Use `cbind(successes, failures)` for counts. If you also supply case
@@ -134,7 +134,7 @@
 #'   row numbers or group sizes. The default `nei = NULL` uses the rows
 #'   retained for fitting. See `vignette("family-compatibility", package =
 #'   "inlaws")` for details.
-#' @seealso [betabinomial()], [zinb()], [family_diagnostics]
+#' @seealso [beta_binomial()], [zinb()], [family_diagnostics]
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-jackknife

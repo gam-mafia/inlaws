@@ -31,7 +31,7 @@ standard_errors <- function(gradient, covariance) {
 # These families rely on the default mgcv prediction method. The censored
 # generalised gamma needs its own transformation of the linear predictors.
 defaults <- list(
-  betabinomial, betals, cgamma, cgammals, clognormal, clognormalls,
+  beta_binomial, betals, cgamma, cgammals, clognormal, clognormalls,
   cmp, gpoisson, log_logistic, log_logisticls, nbls, pig
 )
 expect_true(all(vapply(defaults, function(f) is.null(f()$predict), logical(1))))

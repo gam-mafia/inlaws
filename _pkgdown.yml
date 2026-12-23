@@ -10,7 +10,7 @@ reference:
   - title: Count families
     contents:
       - beta_nb
-      - betabinomial
+      - beta_binomial
       - cmp
       - cmpls
       - gpoisson

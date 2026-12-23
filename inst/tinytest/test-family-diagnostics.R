@@ -107,7 +107,7 @@ for (f in list(cmp(nu), cmpls())) {
 }
 
 # Beta-binomial margins against a separate PMF, including zero trial totals.
-f <- betabinomial()
+f <- beta_binomial()
 mu <- cbind(c(0.2, 0.5, 0.8), c(3, 4, 5))
 trials <- c(0, 7, 12)
 y <- cbind(c(0, 3, 12), trials - c(0, 3, 12))
@@ -158,7 +158,7 @@ expect_equal(
 # Both count-composition diagnostics retain complementary tails near the
 # binomial limit, where subtracting two log beta functions loses precision.
 phi <- 1e18
-d <- diagnostic(betabinomial(), cbind(0.3, phi), cbind(30, 70))
+d <- diagnostic(beta_binomial(), cbind(0.3, phi), cbind(30, 70))
 expect_equal(
   d$cdf(30),
   pbinom(30, 100, 0.3),

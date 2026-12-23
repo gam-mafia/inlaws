@@ -1,6 +1,6 @@
 # Exercise shared setup checks before response-specific preprocessing.
 families <- list(
-  adjacent_category(3), beta_nb(), betabinomial(), betals(), bgevlss(),
+  adjacent_category(3), beta_nb(), beta_binomial(), betals(), bgevlss(),
   cgammals(), cgen_gammalss(), clognormalls(), cmpls(), continuation_ratio(3),
   dirichlet(), dirmult(), dirmult_long(rep(1:4, each = 3), rep(1:3, 4)),
   egpdlss(), extended_beta(), gen_gammalss(), gpdlss(),

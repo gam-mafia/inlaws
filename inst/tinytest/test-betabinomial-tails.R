@@ -1,7 +1,7 @@
 source("helpers.R", local = TRUE)
 
 bb <- function(m, p, phi) {
-  betabinomial()$gratia_diagnostics(
+  beta_binomial()$gratia_diagnostics(
     cbind(rep_len(p, length(m)), rep_len(phi, length(m))),
     1, 1, cbind(0, m), NULL
   )
@@ -62,7 +62,7 @@ expect_equal(point$cdf(0), c(1, 0, 1))
 # At one trial both margins are Bernoulli even if plogis(40) rounds to 1.
 eta <- cbind(40, log(5))
 counts <- cbind(0, 1)
-d <- betabinomial()$gratia_diagnostics(cbind(plogis(40), 5), 1, 1, counts, eta)
+d <- beta_binomial()$gratia_diagnostics(cbind(plogis(40), 5), 1, 1, counts, eta)
 dm <- dirmult(1)$gratia_diagnostics(eta, 1, 1, counts, eta)
 dir <- dirichlet()$gratia_diagnostics(eta, 1, 1, NULL, eta)
 expected <- plogis(-40, log.p = TRUE)

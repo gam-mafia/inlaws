@@ -38,7 +38,7 @@ complete predictions and return a matrix with a row per input row and
 a column per draw. Each group sums to its specified total.
 }
 \description{
-Draw responses from \code{\link[=betabinomial]{betabinomial()}}, \code{\link[=zibeta_binomial]{zibeta_binomial()}}, \code{\link[=multinomial]{multinomial()}},
+Draw responses from \code{\link[=beta_binomial]{beta_binomial()}}, \code{\link[=zibeta_binomial]{zibeta_binomial()}}, \code{\link[=multinomial]{multinomial()}},
 \code{\link[=multinomial_logistic_normal]{multinomial_logistic_normal()}} or \code{\link[=dirmult]{dirmult()}} with one trial total per
 prediction row. For \code{\link[=multinomial_long]{multinomial_long()}} and \code{\link[=dirmult_long]{dirmult_long()}}, supply
 one total per group.
@@ -67,7 +67,7 @@ set.seed(522)
 d <- data.frame(x = runif(120))
 d$y <- rbinom(120, 10, rbeta(120, 2 + d$x, 4))
 fit <- mgcv::gam(list(cbind(y, 10 - y) ~ x, ~ 1),
-                 family = betabinomial(), method = "REML", data = d)
+                 family = beta_binomial(), method = "REML", data = d)
 draws <- rbind(coef(fit), coef(fit))
 grouped_response_draws(fit, draws, d[3:1, ], totals = c(5, 10, 20))
 

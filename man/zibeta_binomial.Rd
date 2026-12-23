@@ -40,7 +40,7 @@ part of the model, so the count alone cannot tell you why it occurred.
 }
 \section{Preparing the data}{
 
-Use one row per group, as with \code{\link[=betabinomial]{betabinomial()}}. Supply the response in
+Use one row per group, as with \code{\link[=beta_binomial]{beta_binomial()}}. Supply the response in
 either of these forms.
 \itemize{
 \item Use \code{cbind(successes, failures)} for counts. If you also supply case
@@ -215,5 +215,5 @@ pars <- predict(fit, type = "response")
 head(trays$seeds * pars[, 1] * (1 - pars[, 3]))
 }
 \seealso{
-\code{\link[=betabinomial]{betabinomial()}}, \code{\link[=zinb]{zinb()}}, \link{family_diagnostics}
+\code{\link[=beta_binomial]{beta_binomial()}}, \code{\link[=zinb]{zinb()}}, \link{family_diagnostics}
 }

@@ -19,7 +19,7 @@ G <- gam(
   list(cbind(y, m - y) ~ s(x, k = 5) + offset(a), ~ s(z, k = 4) + offset(b)),
   data = d,
   weights = w,
-  family = betabinomial(),
+  family = beta_binomial(),
   fit = FALSE
 )
 internal <- function(s) getFromNamespace(s, "mgcv")

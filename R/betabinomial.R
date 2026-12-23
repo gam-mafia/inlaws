@@ -7,6 +7,8 @@
 #' variation. The predictors model `logit(mu)` and `log(phi)`, where the latent
 #' success probability has distribution `Beta(mu * phi, (1 - mu) * phi)`.
 #'
+#' `betabinomial()` is an alias for `beta_binomial()`.
+#'
 #' @param link Two links, which must be `"logit"` and `"log"`, respectively.
 #' @return A `general.family` object for [mgcv::gam()].
 #' @md
@@ -72,9 +74,9 @@
 #' phi <- exp(1 + dat$z)
 #' dat$y <- rbinom(300, dat$m, rbeta(300, mu * phi, (1 - mu) * phi))
 #' fit <- mgcv::gam(list(cbind(y, m - y) ~ s(x, k = 6), ~ s(z, k = 5)),
-#'                  family = betabinomial(), method = "REML", data = dat)
+#'                  family = beta_binomial(), method = "REML", data = dat)
 #' head(predict(fit, type = "response"))
-betabinomial <- function(link = list("logit", "log")) {
+beta_binomial <- function(link = list("logit", "log")) {
   if (length(link) != 2L ||
       !all(vapply(link, function(x) is.character(x) && length(x) == 1L &&
                     !is.na(x), logical(1))) ||
@@ -110,6 +112,10 @@ betabinomial <- function(link = list("logit", "log")) {
     class = c("general.family", "extended.family", "family"))
   .inlaws_general_family(.inlaws_diagnostic_family(family, "betabinomial"))
 }
+
+#' @rdname beta_binomial
+#' @export
+betabinomial <- beta_binomial
 
 .bb_grouped_response <- function(G, name) {
   y <- G$y; wt <- G$w

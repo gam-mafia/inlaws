@@ -1,6 +1,9 @@
 source("helpers.R", local = TRUE)
 source("helpers-betabinomial.R", local = TRUE)
 
+expect_identical(betabinomial, beta_binomial)
+expect_identical(family$family, "betabinomial")
+
 # Estimate separate smooths for the success probability and precision.
 counts_fit <- gam(form, data = d, family = family, method = "REML")
 expect_true(counts_fit$outer.info$conv == "full convergence")
@@ -193,7 +196,7 @@ expect_max_error(
   tolerance = 0.01
 )
 
-expect_error(betabinomial(c("probit", "log")), "requires links")
+expect_error(beta_binomial(c("probit", "log")), "requires links")
 expect_error(
   gam(
     list(cbind(y, 1 - y) ~ 1, ~1),

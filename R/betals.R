@@ -58,7 +58,7 @@
 #' The [response diagnostics][family_diagnostics] recompute deviance for
 #' each simulated response in QQ and worm plots. Mathematical details are in
 #' `inst/maths/betals.md` in the package source.
-#' @seealso [mgcv::betar()], [ordbeta()], [betabinomial()]
+#' @seealso [mgcv::betar()], [ordbeta()], [beta_binomial()]
 #' @template likelihood-scale
 #' @template list-offsets
 #' @template ncv-neighbourhoods
