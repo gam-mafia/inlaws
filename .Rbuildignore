@@ -1,11 +1,13 @@
 ^.*\.Rproj$
 ^\.Rproj\.user$
+^AGENTS\.md$
 ^MIGRATION\.md$
 ^\.git$
 ^\.gitignore$
 ^\.github$
 ^_pkgdown\.yml$
 ^docs$
+^man-roxygen$
 ^pkgdown$
 ^cobertura\.xml$
 ^coverage\.(csv|rds)$
