@@ -10,7 +10,7 @@ dat$w <- rep(c(0, 0.5, 1, 2), length.out = n)
 models <- list(
   betals = gam(list(z ~ x, ~ 1), family = betals(),
                data = dat, weights = w, method = "REML"),
-  betabinomial = gam(list(cbind(k, m - k) ~ x, ~ 1), family = betabinomial(),
+  betabinomial = gam(list(cbind(k, m - k) ~ x, ~ 1), family = beta_binomial(),
                      data = dat, weights = w, method = "REML")
 )
 

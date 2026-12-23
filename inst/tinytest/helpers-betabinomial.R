@@ -17,6 +17,6 @@ form <- list(
   cbind(y, m - y) ~ s(x, k = 6) + offset(a),
   ~ s(z, k = 4) + offset(b)
 )
-family <- betabinomial()
+family <- beta_binomial()
 propform <- form
 propform[[1]] <- y / m ~ s(x, k = 6) + offset(a)

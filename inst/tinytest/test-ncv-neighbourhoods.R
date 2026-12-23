@@ -123,7 +123,7 @@ for (name in names(cases)) {
 # must leave the original presetup expression unchanged.
 install_guard <- getFromNamespace(".inlaws_ncv_family", "inlaws")
 constructors <- list(
-  betals, betabinomial, cgammals, clognormalls, log_logisticls, cmpls,
+  betals, beta_binomial, cgammals, clognormalls, log_logisticls, cmpls,
   pigls, gen_gammalss, cgen_gammalss, scatlss, dirichlet, zinb, zanb,
   egpdlss, weibulls
 )

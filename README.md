@@ -29,7 +29,7 @@ vignettes. Building the vignette requires the Quarto CLI and the R package
 | Response | Family constructors |
 | --- | --- |
 | Beta mean and precision | `betals()` |
-| Beta-binomial and zero-inflated beta-binomial | `betabinomial()`, `zibeta_binomial()` |
+| Beta-binomial and zero-inflated beta-binomial | `beta_binomial()` (alias `betabinomial()`), `zibeta_binomial()` |
 | Beta-negative binomial | `beta_nb()` |
 | Censored gamma | `cgamma()`, `cgammals()` |
 | Log-logistic mean and scale | `log_logistic()`, `log_logisticls()` |

@@ -1,6 +1,6 @@
 #' Simulate grouped counts at coefficient draws
 #'
-#' Draw responses from [betabinomial()], [zibeta_binomial()], [multinomial()],
+#' Draw responses from [beta_binomial()], [zibeta_binomial()], [multinomial()],
 #' [multinomial_logistic_normal()] or [dirmult()] with one trial total per
 #' prediction row. For [multinomial_long()] and [dirmult_long()], supply
 #' one total per group.
@@ -46,7 +46,7 @@
 #' d <- data.frame(x = runif(120))
 #' d$y <- rbinom(120, 10, rbeta(120, 2 + d$x, 4))
 #' fit <- mgcv::gam(list(cbind(y, 10 - y) ~ x, ~ 1),
-#'                  family = betabinomial(), method = "REML", data = d)
+#'                  family = beta_binomial(), method = "REML", data = d)
 #' draws <- rbind(coef(fit), coef(fit))
 #' grouped_response_draws(fit, draws, d[3:1, ], totals = c(5, 10, 20))
 #'

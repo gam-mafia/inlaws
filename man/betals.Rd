@@ -129,5 +129,5 @@ fit <- mgcv::gam(list(y ~ s(x, k = 6), ~ s(z, k = 5)),
 head(predict(fit, type = "response"))
 }
 \seealso{
-\code{\link[mgcv:betar]{mgcv::betar()}}, \code{\link[=ordbeta]{ordbeta()}}, \code{\link[=betabinomial]{betabinomial()}}
+\code{\link[mgcv:betar]{mgcv::betar()}}, \code{\link[=ordbeta]{ordbeta()}}, \code{\link[=beta_binomial]{beta_binomial()}}
 }

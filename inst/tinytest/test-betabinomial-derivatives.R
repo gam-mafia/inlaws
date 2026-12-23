@@ -104,7 +104,7 @@ for (shared in c(FALSE, TRUE)) {
   m <- sample(10:90, nr, TRUE)
   wt <- c(0, runif(nr - 1, 0.5, 2))
   off <- list(runif(nr, -0.2, 0.2), runif(nr, -0.2, 0.2))
-  family <- betabinomial()
+  family <- beta_binomial()
   family$trials <- m
   beta <- c(-0.2, 0.3, 1, 0.2)
   ll <- family$ll(y, X, beta, wt, family, off, deriv = 1)

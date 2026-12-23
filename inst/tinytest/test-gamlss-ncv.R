@@ -7,10 +7,10 @@ dat <- gamlss_data()
 # Every neighbourhood must preserve the correct number of trials per row.
 dat$y <- cbind(dat$success, dat$failure)
 counts <- gam(
-  gamlss_model, family = betabinomial(), data = dat, method = "REML"
+  gamlss_model, family = beta_binomial(), data = dat, method = "REML"
 )
 check_gamlss_gradient(counts, dat, "betabinomial")
-check_gamlss_selection(betabinomial, dat, "betabinomial")
+check_gamlss_selection(beta_binomial, dat, "betabinomial")
 
 # A two-part Dirichlet model also has a matrix response, but both columns
 # are proportions and sum to one. Check the same derivatives and smoothing

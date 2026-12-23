@@ -34,7 +34,7 @@ helpers <- c("adjacent_category_formula", "logistic_normal_formula",
              "grouped_response_draws", "predict_multinomial_long",
              "predict_dirmult_long", "long_nei", "multinomial_long_nei",
              "long_jackknife_covariance", "n_compositions", "composition_bic")
-aliases <- c("gpd", "dirichlet_multinomial")
+aliases <- c("betabinomial", "gpd", "dirichlet_multinomial")
 exports <- sub("^export[(](.*)[)]$", "\\1", grep("^export[(]", lines("NAMESPACE"), value = TRUE))
 same(exports, c(families, aliases, helpers), "NAMESPACE")
 

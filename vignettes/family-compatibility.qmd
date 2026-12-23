@@ -21,7 +21,7 @@ distinguish the criterion used from the request and assess convergence.
 |:--|:--|:--|:--|:--|:--|
 | `adjacent_category()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `beta_nb()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
-| `betabinomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
+| `beta_binomial()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `betals()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `bgevlss()` | General | Tested / — | Tested / Tested | — / — / — | — / — |
 | `cgamma()` | Extended | Tested / Tested | Tested³ / Tested³ | Tested / Tested / Tested | Tested / Tested |
@@ -266,7 +266,7 @@ argument for log output. Use named arguments as the order varies.
 | `cumulative_link()`, `adjacent_category()`, `continuation_ratio()`, `stopping_ratio()` | Latent predictors | Category starting at 1 | Both | `log.p` or `logp` |
 | `hurdle_cumulative()` | Category probabilities | Grade starting at 0 | Both | `log.p` or `logp` |
 | `dirichlet()`, `logistic_normal()`, `mvt()` | All link predictors | Joint response matrix | Marginal via factory | — |
-| `betabinomial()`, `zibeta_binomial()` | Factory with trial totals | Success counts | Both via factory | — |
+| `beta_binomial()`, `zibeta_binomial()` | Factory with trial totals | Success counts | Both via factory | — |
 | `dirmult()`, `multinomial()`, `multinomial_logistic_normal()` | Factory with row totals | Joint count matrix | Marginal via factory | — |
 | `dirmult_long()`, `multinomial_long()` | Factory with group totals | Joint counts in input order | Marginal via factory | — |
 
@@ -391,11 +391,11 @@ and worm references.
   derivative storage grow rapidly. Tests are in `inst/tinytest/test-logistic-normal*.R`.
 - **Optimizers:** `zoibetals()` uses extended Fellner--Schall (`optimizer =
   "efs"`), selected automatically; Newton/BFGS smoothing optimization is not
-  implemented. `betabinomial()` has tested REML Newton and BFGS routes;
+  implemented. `beta_binomial()` has tested REML Newton and BFGS routes;
   `nbls()`, `zinb()`, and `zanb()` also have tested EFS routes. NCV for
   `zinb()` and `zanb()` uses BFGS, not EFS.
 - **NCV and QNCV:** NCV uses approximate neighbourhood deletions.
-  For `betabinomial()` and `zibeta_binomial()`, NCV leaves out all the trials
+  For `beta_binomial()` and `zibeta_binomial()`, NCV leaves out all the trials
   in a row together.
   The general-family scores and gradients align offsets with prediction
   rows. Discrete `bam()` NCV uses the working linear model, so its

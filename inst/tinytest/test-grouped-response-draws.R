@@ -14,7 +14,7 @@ zero <- runif(n) < 0.3
 dat$x[4] <- NA_real_
 kept <- which(!is.na(dat$x))
 
-for (f in list(betabinomial(), zibeta_binomial(), dirmult(2), multinomial(2),
+for (f in list(beta_binomial(), zibeta_binomial(), dirmult(2), multinomial(2),
                multinomial_logistic_normal(2, refcat = "three"),
                multinomial_logistic_normal(2, sigma = c(0.35, 0, 0.2), refcat = 2))) {
   label <- f$family
@@ -93,7 +93,7 @@ for (f in list(multinomial(1), multinomial_logistic_normal(1, sigma = 0.3))) {
 # A thin-plate basis cannot be evaluated once every prediction row is
 # omitted. Keep output dimensions and validate the supplied totals first.
 sm <- gam(list(cbind(hits, m - hits) ~ s(x, k = 4), ~ 1), data = dat,
-          family = betabinomial(), method = "REML")
+          family = beta_binomial(), method = "REML")
 empty <- data.frame(x = c(NA_real_, NA_real_))
 draw <- rbind(coef(sm))
 expect_identical(grouped_response_draws(sm, draw, empty, c(1, 2)),

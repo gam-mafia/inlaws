@@ -10,7 +10,7 @@ wt <- c(1, 0.5, 2, 1, 0, 1)
 m <- c(5, 8, 12, 9, 7, 0)
 for (grouped in c(FALSE, TRUE)) {
   if (grouped) {
-    family <- betabinomial()
+    family <- beta_binomial()
     observed <- cbind(m, 0)
     draw <- c(1, 0, 12, 7, 1, 0)
     expected <- m * p
@@ -55,9 +55,9 @@ for (grouped in c(FALSE, TRUE)) {
 
 # A finite predictor can round to probability one. With one trial the
 # fitted mass of a failure is plogis(-eta), independently of precision.
-d <- betabinomial()$gratia_diagnostics(cbind(1, 3), 1, 1, cbind(1, 0),
+d <- beta_binomial()$gratia_diagnostics(cbind(1, 3), 1, 1, cbind(1, 0),
                                        cbind(40, log(3)))
 expect_numeric_equal(d$diagnostic_residuals(0, "deviance"), -sqrt(80), 1e-12)
-d <- betabinomial()$gratia_diagnostics(cbind(c(0, 1), 3), 1, 1,
+d <- beta_binomial()$gratia_diagnostics(cbind(c(0, 1), 3), 1, 1,
                                        cbind(c(0, 1), c(1, 0)), NULL)
 expect_numeric_equal(d$diagnostic_residuals(c(0, 1), "deviance"), c(0, 0), 1e-12)

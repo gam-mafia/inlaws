@@ -36,7 +36,7 @@ reference <- function(object, type = "deviance", ...) {
   ifelse(y < expected, -1, 1) * sqrt(dev)
 }
 
-for (family in list(betals(), betabinomial(), zibeta_binomial())) {
+for (family in list(betals(), beta_binomial(), zibeta_binomial())) {
   name <- family$family
   form <- switch(name,
     betals = list(y ~ s(x, k = 5), ~ 1),

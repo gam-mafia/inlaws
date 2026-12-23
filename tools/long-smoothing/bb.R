@@ -173,7 +173,7 @@ one <- function(i) {
       gam(
         list(form, ~1),
         data = dat,
-        family = betabinomial(),
+        family = beta_binomial(),
         method = method,
         knots = knots
       ),
