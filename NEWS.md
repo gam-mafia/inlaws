@@ -93,6 +93,8 @@
 
 * Added `dirmult_long()` for overdispersed counts with one row per category.
   A second formula models the log concentration shared by a group.
+  Fitting and prediction allow for round-off when checking that
+  concentration predictors and offsets are constant within each group.
   `predict_dirmult_long()` returns probabilities and concentrations with
   optional standard errors. As with `multinomial_long()`, NCV, QNCV and
   jackknife covariance operate on complete groups. The family checks
